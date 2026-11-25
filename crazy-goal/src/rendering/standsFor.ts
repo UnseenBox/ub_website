@@ -16,6 +16,10 @@ export interface StandsSpec {
   life: number;
 }
 
+/**
+ * Tier 1 is the legacy look: StadiumArt draws the old stands for it and ignores these numbers. For tiers 2 to 5
+ * the numbers are additions on top of the old stadium (extra decks, lamps and screens, more rows), not totals.
+ */
 const STANDS: Readonly<Record<Tier, StandsSpec>> = {
   1: { rings: 1, roof: false, screens: 0, crowd: 0.35, floodlights: 0, life: 2 },
   2: { rings: 2, roof: false, screens: 1, crowd: 0.55, floodlights: 2, life: 4 },
