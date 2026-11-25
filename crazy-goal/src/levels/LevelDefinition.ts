@@ -116,6 +116,9 @@ export interface GuideDef {
   show: { angle: number; power: number; air: boolean; bend: number };
 }
 
+/** Pitch size: 1 fits one screen, 2 to 5 are bigger and the camera follows the ball (see data/levels/pitch.ts). */
+export type Tier = 1 | 2 | 3 | 4 | 5;
+
 export type Theme = 'street' | 'pitch' | 'stadium' | 'beach' | 'court' | 'clay' | 'roof' | 'snow' | 'sunset' | 'night';
 
 /**
@@ -149,4 +152,6 @@ export interface LevelDefinition {
   stars: readonly [number, number];
   /** The last match of a world: its BOSS MATCH (set on the campaign by data/levels/matches.ts, see progression/Worlds). */
   boss?: boolean;
+  /** Which pitch size the level is built on. Left out for the old campaign streets. */
+  tier?: Tier;
 }
