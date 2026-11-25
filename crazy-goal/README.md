@@ -95,6 +95,23 @@ What the portal edition changes, all behind `src/portal/Portal.ts`:
 
 `npm run dev` serves the plain build. Locally the SDK starts in `local` mode by itself, so ad calls show test overlays; no query parameter is needed.
 
+## Y8
+
+`npm run build:y8` builds the Y8 edition into `dist-y8/` (same sources, `VITE_PORTAL=y8`, settings in `.env.y8`). Zip the *contents* of `dist-y8/` (so `index.html` is at the archive root) and upload it in the Y8 Developer Portal.
+
+Before building, put the two IDs from the portal (your game > SDK Initialization) into `.env.y8`:
+
+- `VITE_Y8_APP_ID`: turns the SDK on. Empty means the build skips the SDK and plays on without it.
+- `VITE_Y8_GAME_ID`: turns ads on. Empty means no ad is ever offered.
+
+What the Y8 edition changes, all behind `src/portal/Portal.ts`:
+
+- **Duels are hidden**, as on CrazyGames (their server lives on unseenbox.com).
+- **SDK 2.0** is loaded async from `cdn.y8.com` and initialised once on the `y8sdk.ready` event. `autoLogin` is off: the game needs no account, guests play everything.
+- **Ads use `showAd`.** The midgame break (`type: 'next'`) sits where the CrazyGames one does (tapping NEXT MATCH, 180 s apart); rewarded breaks (`type: 'reward'`) are the same two offers as before. The game freezes and mutes in `beforeAd` and resumes in `afterAd`, so a skipped or capped break never leaves it paused. A reward is granted only from `adViewed`, never on dismiss, cap or error. If the SDK stays silent for 15 s the game carries on.
+- **Pause and mute on leaving:** the tab being hidden or the frame losing focus pauses play and mutes audio, as Y8 requires. A blocked SDK or ad blocker changes nothing else.
+- Not wired (not needed for the submission): login UI, cloud saves, leaderboards, achievements.
+
 ## Controls
 
 | Input | Action |
@@ -205,7 +222,7 @@ To add a street, add a template to `DUEL_TEMPLATES` and check it with `__cg.duel
 
 ## Sound
 
-The effects are recordings, not synthesis. They come from two CC0 packs by Kenney (Impact Sounds, Interface Sounds; see `src/assets/CREDITS.txt`). `scripts/build-sfx.py` picks the clips the game uses, trims and levels them, and packs them end to end into one file, `src/assets/sfx.wav`, with `src/assets/sfx.json` saying where each starts. One file means one download and one decode, and WAV plays on every browser.
+The effects are recordings, not synthesis. They come from two CC0 packs by Kenney (Impact Sounds, Interface Sounds; see `src/assets/CREDITS.txt`). `scripts/build-sfx.py` picks the clips the game uses, trims and levels them, and packs them end to end into one mono MP3, `src/assets/sfx.mp3` (needs ffmpeg), with `src/assets/sfx.json` saying where each starts. One file means one download and one decode. `src/audio/budget.test.ts` holds the size limits of the sounds; the music and the ability sounds are only downloaded once play has started (`src/audio/lateAudio.ts`).
 
 `SoundLibrary.ts` decides what plays when: it layers clips (a ball thump under whatever was hit), picks a heavier recording for a harder hit, and detunes each play slightly so repeats do not sound stamped. Three things are still synthesised: the taxi alarm and the scooter horn, which are electronic in real life, and the cat, for which there is no recording yet.
 

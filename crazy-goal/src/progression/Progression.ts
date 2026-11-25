@@ -124,12 +124,20 @@ export const STAR_COINS = 10;
 export const LEVEL_COIN_VALUE = 10;
 
 /**
+ * What a level pays, by kind. The tutorial lessons keep the original numbers; after them, matches pay more
+ * for every star and for the first clear, and a goal is worth more XP to the club.
+ */
+export const LESSON_REWARD = { starCoins: STAR_COINS, firstClearMin: FIRST_CLEAR_MIN_COINS, firstClearDivisor: FIRST_CLEAR_SCORE_DIVISOR, xpDivisor: 50 } as const;
+export const MATCH_REWARD = { starCoins: 20, firstClearMin: 25, firstClearDivisor: 60, xpDivisor: 30 } as const;
+
+/**
  * What a solo goal pays. `oldStars` is how many stars have already been paid for on this level
  * (`paidStars` in the save), `newStars` the best now. A replay that wins nothing new pays nothing.
  */
-export function coinsForGoal(input: { firstClear: boolean; oldStars: number; newStars: number; total: number }): number {
-  const clear = input.firstClear ? Math.max(FIRST_CLEAR_MIN_COINS, Math.round(input.total / FIRST_CLEAR_SCORE_DIVISOR)) : 0;
-  return clear + STAR_COINS * Math.max(0, input.newStars - input.oldStars);
+export function coinsForGoal(input: { firstClear: boolean; oldStars: number; newStars: number; total: number; match?: boolean }): number {
+  const r = input.match ? MATCH_REWARD : LESSON_REWARD;
+  const clear = input.firstClear ? Math.max(r.firstClearMin, Math.round(input.total / r.firstClearDivisor)) : 0;
+  return clear + r.starCoins * Math.max(0, input.newStars - input.oldStars);
 }
 
 /** The two thresholds a level sets for its second and third star (`stars` in level data). */

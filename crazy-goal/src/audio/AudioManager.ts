@@ -53,7 +53,7 @@ const volumeTaper = (position: number): number => (position <= 0 ? 0 : 10 ** ((c
  * cheer, the kick and the rock were 15 dB hotter than the button click and the drop. Linear multipliers.
  */
 const CLIP_TRIM: Readonly<Record<string, number>> = {
-  goal: 0.5, // -8.9 LUFS, and thirty seconds long
+  goal: 0.5, // -8.1 LUFS
   kick_ball: 0.6, // -9.0 LUFS, on every shot
   stone: 0.55, // -8.4 LUFS
   whistle: 0.8, // -9.3 LUFS

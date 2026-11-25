@@ -14,23 +14,21 @@ import { saveLang, tr } from './i18n';
 import bgMusicUrl from '../../assets/sfx/bg music.mp3?url';
 import clickSfxUrl from '../../assets/sfx/click.mp3?url';
 import dropSfxUrl from '../../assets/sfx/drop.mp3?url';
-import fireAbilitySfxUrl from '../../assets/sfx/hrissa ability.mp3?url';
 import funnyMeowSfxUrl from '../../assets/sfx/funny Meow.mp3?url';
 import glassBreakSfxUrl from '../../assets/sfx/glass_break.mp3?url';
 import glassTapSfxUrl from '../../assets/sfx/glass tap.mp3?url';
 import goalSfxUrl from '../../assets/sfx/GOAL.mp3?url';
-import magnetAbilitySfxUrl from '../../assets/sfx/magnet ability.mp3?url';
 import kickBallSfxUrl from '../../assets/sfx/kick the Ball.mp3?url';
 import metalSfxUrl from '../../assets/sfx/metal.mp3?url';
 import plankSfxUrl from '../../assets/sfx/planquw.mp3?url';
 import powerUpSfxUrl from '../../assets/sfx/power up.mp3?url';
-import rubberAbilitySfxUrl from '../../assets/sfx/rubber ability.mp3?url';
 import stoneSfxUrl from '../../assets/sfx/rock.mp3?url';
 import tinSfxUrl from '../../assets/sfx/tin.mp3?url';
 import whistleSfxUrl from '../../assets/sfx/whistle.mp3?url';
 import woodSfxUrl from '../../assets/sfx/wood.mp3?url';
 import sfxIndex from '../assets/sfx.json';
-import sfxUrl from '../assets/sfx.wav?url';
+import sfxUrl from '../assets/sfx.mp3?url';
+import { loadAudioAfterPlayStarts } from '../audio/lateAudio';
 import { SoundLibrary } from '../audio/SoundLibrary';
 import { Ball } from '../ball/Ball';
 import { BallTrail } from '../ball/BallTrail';
@@ -45,7 +43,7 @@ import { classifyMiss, type MissKind } from '../goal/GoalDetector';
 import { GoalNet } from '../goal/GoalNet';
 import { InputManager } from '../input/InputManager';
 import { Level } from '../levels/Level';
-import { PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextStarTarget, totalStars, type TipKey } from '../progression/Progression';
+import { LESSON_REWARD, MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextStarTarget, totalStars, type TipKey } from '../progression/Progression';
 import type { LevelDefinition } from '../levels/LevelDefinition';
 import type { MechEventKind, MechSink } from '../mechanics/Mechanic';
 import { ParticleSystem } from '../particles/ParticleSystem';
@@ -53,7 +51,7 @@ import { Popups } from '../particles/Popups';
 import { FIXED_DT, type ContactListener } from '../physics/PhysicsWorld';
 import type { RigidBody } from '../physics/RigidBody';
 import { aimOffset } from '../rendering/AimArt';
-import { saveSession, loadSession, type SessionScreen } from './session';
+import { saveSession, loadSession, firstScreen, type SessionScreen } from './session';
 import { analytics, wireAnalytics } from '../analytics/Analytics';
 import { Camera } from '../rendering/Camera';
 import { Renderer } from '../rendering/Renderer';
@@ -69,7 +67,7 @@ import { GUIDE_ASSIST_MISSES, guideAssist, guideNeed, guideShot, snapBend, type 
 import type { GuideDef } from '../levels/LevelDefinition';
 import { airSpeed, KICK, launchVz, type ShotType } from '../physics/Flight';
 import { traceShot, type Trace } from '../levels/sweep';
-import { portal, isCrazyGames } from '../portal/Portal';
+import { portal, isPortal, isY8 } from '../portal/Portal';
 import { forgetStands } from '../rendering/StadiumArt';
 import { Overlay, setUiClick, type LeagueInfo, type MenuInfo, type StoreInfo, type WorldInfo } from '../ui/Overlay';
 import { EventBus, type GameEvents } from './EventBus';
@@ -240,6 +238,8 @@ export class Game {
   stateT = 0;
   /** Where the player was, for the per-tab resume after a reload; mirrors what is on screen. */
   private sessionScreen: SessionScreen = 'menu';
+  /** A brand-new player, whose first match is waiting for startFirstMatch(). */
+  private firstMatchDue = false;
   /** True while the pause card or the level list is up over a level. */
   paused = false;
   missKind: MissKind = 'miss';
@@ -356,8 +356,6 @@ export class Game {
     // CrazyGames' own mute switch takes priority over the player's in-game toggle.
     portal.watchMute((muted) => this.audio.setPlatformMuted(muted));
     this.audio.loadSheet(sfxUrl, sfxIndex);
-    // Crowd cheering as background music (loops on the music bus).
-    this.audio.loadMusic(bgMusicUrl);
     // New recordings replace the old sheet sounds (clips take priority in AudioManager.play).
     this.audio.loadClip('goal', goalSfxUrl);
     this.audio.loadClip('meow', funnyMeowSfxUrl);
@@ -371,12 +369,18 @@ export class Game {
     this.audio.loadClip('tin', tinSfxUrl);
     this.audio.loadClip('whistle', whistleSfxUrl);
     this.audio.loadClip('wood', woodSfxUrl);
-    // Ability (boost) sounds.
-    this.audio.loadClip('boost_fire', fireAbilitySfxUrl);
-    this.audio.loadClip('boost_magnet', magnetAbilitySfxUrl);
-    this.audio.loadClip('boost_rubber', rubberAbilitySfxUrl);
+    // Heard at the first pull and in the store, so it cannot wait with the ability sounds.
     this.audio.loadClip('power_up', powerUpSfxUrl);
     this.audio.loadClip('kick_ball', kickBallSfxUrl);
+    // The rest waits until play has started, to keep the download before the first match small.
+    loadAudioAfterPlayStarts({
+      onFirstPlay: (run) => portal.onFirstGameplayStart(run),
+      onGoal: (run) => this.events.on('GOAL_SCORED', run),
+      // Crowd cheering as background music (loops on the music bus).
+      music: () => this.audio.loadMusic(bgMusicUrl),
+      // The ability (boost) sounds.
+      clip: (name, url) => this.audio.loadClip(name, url),
+    });
     setUiClick(() => this.sounds.click());
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.camera.shakeScale = 0.3;
@@ -393,7 +397,7 @@ export class Game {
       },
       pause: () => this.setPaused(true),
       home: () => this.returnToMenu(),
-      canDuel: () => !isCrazyGames,
+      canDuel: () => !isPortal,
       reward: () => this.watchReward(),
       volumes: () => ({ sound: this.save.data.sound, music: this.save.data.music }),
       setSound: (v) => this.setVolumes(v, this.save.data.music),
@@ -463,12 +467,17 @@ export class Game {
     new ResizeObserver(() => this.renderer.resize()).observe(canvas);
     this.renderer.resize();
     // A hidden tab is a break: freeze play wherever it is, in every build.
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && !this.paused && this.state !== 'menu' && (this.state === 'ready' || this.state === 'aiming' || this.state === 'flight' || this.state === 'replay')) {
+    const pauseForAbsence = (): void => {
+      if (!this.paused && this.state !== 'menu' && (this.state === 'ready' || this.state === 'aiming' || this.state === 'flight' || this.state === 'replay')) {
         // The CrazyGames SDK already tracks focus loss on its own; this pause is ours alone to report.
         this.setPaused(true, false);
       }
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseForAbsence();
     });
+    // Y8 also wants play paused when focus leaves the frame (the player clicked the page around it).
+    if (isY8) window.addEventListener('blur', pauseForAbsence);
     window.addEventListener('pagehide', () => {
       // A reload is imminent; skip the pause card and land back in the level instead.
       this.remember(this.sessionScreen === 'pause' ? 'game' : this.sessionScreen);
@@ -491,15 +500,20 @@ export class Game {
   /**
    * A reload starts the page again; bring the player back to the alley they were on
    * (or the houma list) instead of dumping them on the title card. Fresh visits
-   * carry no per-tab session, so they still land on the menu.
+   * carry no per-tab session: they land on the menu, or, for a player who has never
+   * scored, go on into the first match (see startFirstMatch).
    */
   private restoreSession(): void {
     const snapshot = loadSession();
-    if (!snapshot || snapshot.screen === 'menu') {
+    const everScored = Object.values(this.save.data.levels).some((r) => r.goals > 0);
+    const first = firstScreen(snapshot, everScored);
+    if (!snapshot || first === 'play' || first === 'menu') {
+      // No play() from here, even for a new player: boot has not reported loading as finished yet.
+      this.firstMatchDue = first === 'play';
       this.remember('menu');
       return;
     }
-    if (snapshot.screen === 'levels') {
+    if (first === 'levels') {
       this.openLevels();
       return;
     }
@@ -516,6 +530,16 @@ export class Game {
     this.abilities.refresh(BOOST_COSTS);
     this.remember('game');
     this.onLevelEntered();
+  }
+
+  /**
+   * Boot calls this once loading has been reported as finished: a brand-new player leaves the title card without a
+   * click. Does nothing for anyone else, or when something else has taken the screen since (a duel invite's lobby).
+   */
+  startFirstMatch(): void {
+    if (!this.firstMatchDue) return;
+    this.firstMatchDue = false;
+    if (this.state === 'menu' && this.overlay.menuVisible()) this.play();
   }
 
   /** Chooses a ball (from the balls screen or the new-ball toast). */
@@ -1694,9 +1718,9 @@ export class Game {
   }
 
   /** Adds a goal's XP to the club, and pays each level it reaches. */
-  private awardClub(score: number): void {
+  private awardClub(score: number, match: boolean): void {
     const data = this.save.data;
-    const xp = xpForScore(score);
+    const xp = xpForScore(score, match ? MATCH_REWARD.xpDivisor : LESSON_REWARD.xpDivisor);
     const gain = gainXp(data.club, xp);
     data.club = gain.club;
     this.goalXp = xp;
@@ -1718,6 +1742,8 @@ export class Game {
     const facts = this.analyzer.finish(true, b, goal, this.level.hasKeeper);
     const card = scoreShot(facts, this.record.best, this.level.def.stars);
     const firstClear = this.record.goals === 0;
+    // After the tutorial lessons every level is a match, and matches pay more (see MATCH_REWARD).
+    const matchNow = matchInfo(this.levels, this.level.index).lesson === null;
     const starsBefore = this.record.stars;
     // A FRENZY shot keeps the campaign's records, stars, coins and rewards out of it.
     const frenzy = this.frenzy !== null;
@@ -1737,7 +1763,7 @@ export class Game {
     // Solo coins are paid for progress only: the first clear, and each star won for the first time.
     if (campaign) {
       const stars = Math.max(this.record.stars, card.stars);
-      this.goalCoins = coinsForGoal({ firstClear, oldStars: this.record.paidStars, newStars: stars, total: card.total });
+      this.goalCoins = coinsForGoal({ firstClear, oldStars: this.record.paidStars, newStars: stars, total: card.total, match: matchNow });
       // A boss match pays double.
       if (this.level.def.boss) this.goalCoins *= BOSS_COIN_MULTIPLIER;
       this.record.paidStars = Math.max(this.record.paidStars, stars);
@@ -1750,7 +1776,7 @@ export class Game {
     if (campaign && card.newBest) this.record.best = card.total;
     if (campaign && card.stars > this.record.stars) this.record.stars = card.stars;
     // CLUB LEVEL: every solo goal earns XP, replays too. Levels pay coins, and some give a ball or an ability.
-    if (campaign) this.awardClub(card.total);
+    if (campaign) this.awardClub(card.total, matchNow);
     if (campaign) this.completeWorldIfBoss();
     if (campaign) this.awardLeague(Math.max(0, card.stars - starsBefore));
     // BONUS OBJECTIVE: a solo goal that meets this match's objective pays BONUS_COINS, the first time only.

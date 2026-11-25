@@ -15,7 +15,7 @@ export interface Club {
 export const CLUB_START: Club = { level: 1, xp: 0 };
 
 /** XP a goal of this Crazy Score is worth: its score over 50, at least 10. */
-export const xpForScore = (score: number): number => Math.max(10, Math.round(Math.max(0, score) / 50));
+export const xpForScore = (score: number, divisor = 50): number => Math.max(10, Math.round(Math.max(0, score) / divisor));
 
 /** XP needed to go from `level` to `level + 1`: 100 for the first step, then 60 more each step. */
 export const xpToNext = (level: number): number => 100 + 60 * (Math.max(1, level) - 1);
