@@ -1,3 +1,5 @@
+import type { RivalAct } from '../mechanics/Rival';
+
 export interface Point {
   x: number;
   y: number;
@@ -94,6 +96,11 @@ export type MechanicDef =
   | { type: 'cat'; speed: number }
   /** A goalkeeper in a kit: `speed` is how fast he moves, `standOff` how far off his line he stands. */
   | { type: 'keeper'; speed: number; standOff?: number }
+  /**
+   * A rival defender (see Rival.ts): stands, patrols to `to` at `speed`, presses `step` units closer on
+   * every new kick, jumps for a lofted ball or slides at one on the ground.
+   */
+  | { type: 'rival'; x: number; y: number; act?: RivalAct; to?: Point; speed?: number; step?: number }
   /** A round pinball bumper: kicks the ball away hard with a flash and a ring. */
   | { type: 'bumper'; x: number; y: number }
   /** A spinning bar that turns around its centre. `w` is its length, `speed` radians per second. */

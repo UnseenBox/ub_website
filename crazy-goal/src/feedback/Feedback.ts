@@ -256,6 +256,10 @@ export function wireFeedback(g: Game): void {
         break;
       case 'clink':
         break;
+      case 'tackle':
+        particles.dust(e.x, e.y, 0, 1, 14, C.stone);
+        camera.addTrauma(0.25);
+        break;
       case 'burn': {
         // Something stood in the way of a burning ball. It no longer does.
         g.juice.mechanic(e.kind, s, C.sun);

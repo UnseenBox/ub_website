@@ -9,6 +9,7 @@ import { Fan } from '../mechanics/Fan';
 import { Glass } from '../mechanics/Glass';
 import type { Mechanic, MechEventKind, MechSink, StepInfo } from '../mechanics/Mechanic';
 import { Pipe } from '../mechanics/Pipe';
+import { Rival } from '../mechanics/Rival';
 import { Scooter } from '../mechanics/Scooter';
 import { Spinner } from '../mechanics/Spinner';
 import { Tyre } from '../mechanics/Tyre';
@@ -122,6 +123,8 @@ export class Level {
   /** The goalkeeper, if this level has one. */
   readonly keeper: Keeper | null;
   readonly hasKeeper: boolean;
+  /** The defenders, in the order the level lists them. */
+  readonly rivals: Rival[];
   /** Where the level's coin hangs. */
   readonly coin: Point;
   /** The boost on the ball in play (a duel card), set by `arm`. */
@@ -149,6 +152,7 @@ export class Level {
     for (const m of def.mechanics) this.addMechanic(m);
     this.keeper = this.mechanics.find((m): m is Keeper => m instanceof Keeper) ?? null;
     this.hasKeeper = this.keeper !== null;
+    this.rivals = this.mechanics.filter((m): m is Rival => m instanceof Rival);
     this.coin = def.coin ?? coinSpot(def.id, def.arena, def.ballStart, def.goal, this.world.statics);
   }
 
@@ -300,6 +304,9 @@ export class Level {
         break;
       case 'keeper':
         m = new Keeper({ ...HUMAN_KEEPER, standOff: def.standOff ?? 58, speed: def.speed }, this.world, this.goal);
+        break;
+      case 'rival':
+        m = new Rival(def, this.world);
         break;
       case 'bumper':
         m = new Bumper(def, this.world);

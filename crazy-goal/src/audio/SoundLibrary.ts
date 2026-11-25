@@ -196,6 +196,10 @@ export class SoundLibrary {
         a.play('tin', { gain: 0.6, rate: vary(0.9) });
         a.play('metal', { gain: 0.35, rate: vary(1.1) });
         break;
+      case 'tackle':
+        // A defender in the way: one dull thud.
+        a.play('thud_soft', { gain: 0.5 + 0.4 * s, rate: vary(0.85) });
+        break;
     }
   }
 
