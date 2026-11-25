@@ -112,19 +112,36 @@ export class Rival extends Mechanic {
   /** A new kick inside the same chance: every reaction may fire again, and a presser steps up. */
   override touch(ball: RigidBody): void {
     this.newKick();
+    if (this.act !== 'press' && this.act !== 'slide') return;
+    this.giveGround(ball);
     if (this.act !== 'press') return;
     const b = this.body;
     const dx = ball.x - b.x;
     const dy = ball.y - b.y;
     const d = Math.hypot(dx, dy);
-    if (d < 1e-6) return;
-    // Step towards the ball, but never end nearer than the gap: if he is already inside it he gives ground.
+    // Step towards the ball, but never end nearer than the gap.
     const end = Math.max(RIVAL.pressGap, d - this.step);
     const ux = dx / d;
     const uy = dy / d;
     this.from = { x: b.x, y: b.y };
     this.target = { x: ball.x - ux * end, y: ball.y - uy * end };
     this.pressT = 0;
+  }
+
+  /** Nearer the ball than `pressGap`, he is moved out to it at once: the next kick must not start inside him. */
+  private giveGround(ball: RigidBody): void {
+    const b = this.body;
+    const dx = b.x - ball.x;
+    const dy = b.y - ball.y;
+    const d = Math.hypot(dx, dy);
+    if (d >= RIVAL.pressGap) return;
+    // With the ball right under him there is no line to back along, so he goes towards the goal.
+    const under = d < 1e-6;
+    b.x = ball.x + (under ? 0 : dx / d) * RIVAL.pressGap;
+    b.y = ball.y + (under ? -1 : dy / d) * RIVAL.pressGap;
+    b.vx = 0;
+    b.vy = 0;
+    this.sortY = b.y;
   }
 
   private newKick(): void {
@@ -234,7 +251,10 @@ export class Rival extends Mechanic {
       b.vy = (this.slideUy * stride) / dt;
       return true;
     }
-    if (!live || this.slid || ball.z > 0) return false;
+    if (!live || this.slid || ball.z > 0) {
+      this.reactT = 0;
+      return false;
+    }
     const dx = ball.x - b.x;
     const dy = ball.y - b.y;
     const d = Math.hypot(dx, dy);

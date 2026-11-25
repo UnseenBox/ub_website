@@ -11,9 +11,14 @@ import { RIVAL, RIVAL_RADIUS, Rival, type RivalAct } from './Rival';
 
 type Def = ConstructorParameters<typeof Rival>[0];
 
+/** Where the unit rivals stand: off the origin, so a hard-coded 0 cannot pass for home. */
+const HOME = { x: 400, y: 300 };
+/** A point `dx, dy` from home. */
+const at = (dx: number, dy: number): { x: number; y: number } => ({ x: HOME.x + dx, y: HOME.y + dy });
+
 function rival(def: Partial<Def> & { act?: RivalAct } = {}): { r: Rival; world: PhysicsWorld } {
   const world = new PhysicsWorld();
-  return { r: new Rival({ x: 0, y: 0, ...def }, world), world };
+  return { r: new Rival({ ...HOME, ...def }, world), world };
 }
 
 function ballAt(x: number, y: number, vx = 0, vy = 0, z = 0): RigidBody {
@@ -22,6 +27,11 @@ function ballAt(x: number, y: number, vx = 0, vy = 0, z = 0): RigidBody {
   b.vy = vy;
   b.z = z;
   return b;
+}
+
+/** A ball `dx, dy` from home. */
+function ballNear(dx: number, dy: number, vx = 0, vy = 0, z = 0): RigidBody {
+  return ballAt(HOME.x + dx, HOME.y + dy, vx, vy, z);
 }
 
 /** Runs the rival for `secs` while the ball flies straight on. */
@@ -33,6 +43,32 @@ function run(r: Rival, ball: RigidBody, secs: number, live = true): void {
   }
 }
 
+/** Runs the rival for `secs` while the ball stays on its spot, whatever pace it claims to have. */
+function hold(r: Rival, ball: RigidBody, secs: number, live = true): void {
+  for (let i = 0; i < Math.round(secs / FIXED_DT); i++) r.move(FIXED_DT, ball, live, null);
+}
+
+/** Steps the rival, with the ball held, until he is moving. */
+function untilMoving(r: Rival, ball: RigidBody): void {
+  for (let i = 0; i < Math.round(1 / FIXED_DT); i++) {
+    r.move(FIXED_DT, ball, true, null);
+    if (r.body.vx !== 0 || r.body.vy !== 0) return;
+  }
+  throw new Error('he never moved');
+}
+
+function expectAt(r: Rival, p: { x: number; y: number }, digits = 6): void {
+  expect(r.body.x).toBeCloseTo(p.x, digits);
+  expect(r.body.y).toBeCloseTo(p.y, digits);
+}
+
+function expectVelocity(r: Rival, vx: number, vy: number): void {
+  expect(r.body.vx).toBeCloseTo(vx, 6);
+  expect(r.body.vy).toBeCloseTo(vy, 6);
+}
+
+const gap = (r: Rival, ball: RigidBody): number => Math.hypot(ball.x - r.body.x, ball.y - r.body.y);
+
 describe('Rival', () => {
   it('is a mover body the ball bounces off', () => {
     const { r } = rival();
@@ -43,6 +79,7 @@ describe('Rival', () => {
     expect(r.body.clear).toBe(62);
     expect(r.bodies).toEqual([r.body]);
     expect(r.anim).toBe('idle');
+    expectAt(r, HOME);
   });
 
   it('keeps the tuning values', () => {
@@ -52,89 +89,169 @@ describe('Rival', () => {
 
   it('a standing rival never moves', () => {
     const { r } = rival();
-    const ball = ballAt(-600, 50, 240, 0);
+    const ball = ballNear(-600, 50, 240, 0);
     for (let i = 0; i < Math.round(5 / FIXED_DT); i++) {
       run(r, ball, FIXED_DT);
-      expect(r.body.x).toBe(0);
-      expect(r.body.y).toBe(0);
+      expect(r.body.x).toBe(HOME.x);
+      expect(r.body.y).toBe(HOME.y);
     }
     expect(r.anim).toBe('idle');
     expect(r.body.clear).toBe(RIVAL.clear);
   });
 
-  it('a patrol is at its far point after length/speed seconds, and reset() starts it over', () => {
-    const { r } = rival({ act: 'patrol', to: { x: 140, y: 0 }, speed: 70 });
-    const ball = ballAt(0, 900);
+  it('a patrol is at its far point after length/speed seconds, pauses to turn and comes back', () => {
+    // 140 units on the diagonal at 70 a second: two seconds.
+    const { r } = rival({ act: 'patrol', to: at(84, 112), speed: 70 });
+    const ball = ballNear(0, 900);
     run(r, ball, 1, false);
-    expect(r.body.x).toBeCloseTo(70, 0);
-    expect(r.body.vx).toBeCloseTo(70);
+    expectAt(r, at(42, 56), 0);
+    expectVelocity(r, 42, 56);
     expect(r.anim).toBe('run');
     run(r, ball, 1, false);
-    expect(r.body.x).toBeCloseTo(140, 0);
-    // He turns round and comes back.
-    run(r, ball, 1.5, false);
-    expect(r.body.x).toBeLessThan(100);
-    expect(r.body.vx).toBeCloseTo(-70);
-    r.reset();
-    expect(r.body.x).toBe(0);
-    expect(r.body.vx).toBe(0);
-    run(r, ball, 1, false);
-    expect(r.body.x).toBeCloseTo(70, 0);
+    expectAt(r, at(84, 112), 0);
+    // The turn: he stands still on the far point for a moment.
+    for (let i = 0; i < 2; i++) {
+      run(r, ball, 0.2, false);
+      expectAt(r, at(84, 112));
+      expectVelocity(r, 0, 0);
+      expect(r.anim).toBe('idle');
+    }
+    run(r, ball, 0.2, false);
+    expectVelocity(r, -42, -56);
+    expect(r.anim).toBe('run');
+    run(r, ball, 0.85, false);
+    expectAt(r, at(42, 56), 0);
+  });
+
+  it('reset() starts a patrol over from home, whether he was coming back or turning', () => {
+    for (const before of [3.5, 2.2]) {
+      const { r } = rival({ act: 'patrol', to: at(84, 112), speed: 70 });
+      const ball = ballNear(0, 900);
+      run(r, ball, before, false);
+      r.reset();
+      expectAt(r, HOME);
+      expectVelocity(r, 0, 0);
+      run(r, ball, 1, false);
+      expectAt(r, at(42, 56), 0);
+      expectVelocity(r, 42, 56);
+    }
   });
 
   it('press moves step units toward the ball after pressTime', () => {
     const { r } = rival({ act: 'press', step: 80 });
-    const ball = ballAt(0, 300);
+    const ball = ballNear(180, 240);
     run(r, ball, 1);
-    expect(r.body.y).toBe(0);
+    expectAt(r, HOME);
     r.touch(ball);
     run(r, ball, RIVAL.pressTime / 2);
-    expect(r.body.y).toBeCloseTo(40, 0);
+    expectAt(r, at(24, 32), 0);
+    // 80 units in 0.4 s along (0.6, 0.8).
+    expectVelocity(r, 120, 160);
     expect(r.anim).toBe('run');
     run(r, ball, RIVAL.pressTime / 2);
-    expect(r.body.x).toBeCloseTo(0);
-    expect(r.body.y).toBeCloseTo(80);
+    expectAt(r, at(48, 64));
     run(r, ball, 1);
-    expect(r.body.y).toBeCloseTo(80);
-    expect(r.body.vy).toBe(0);
+    expectAt(r, at(48, 64));
+    expectVelocity(r, 0, 0);
     expect(r.anim).toBe('idle');
     // The next kick takes him another step, and reset() sends him home.
     r.touch(ball);
     run(r, ball, RIVAL.pressTime);
-    expect(r.body.y).toBeCloseTo(160);
+    expectAt(r, at(96, 128));
     r.reset();
-    expect(r.body.y).toBe(0);
+    expectAt(r, HOME);
     run(r, ball, 1);
-    expect(r.body.y).toBe(0);
+    expectAt(r, HOME);
   });
 
   it('press never ends closer than pressGap to the ball', () => {
     const { r } = rival({ act: 'press', step: 100 });
-    const ball = ballAt(30, 0);
+    const ball = ballNear(30, 0);
     r.touch(ball);
     run(r, ball, 1);
-    expect(Math.hypot(ball.x - r.body.x, ball.y - r.body.y)).toBeCloseTo(48);
+    expect(gap(r, ball)).toBeCloseTo(48);
   });
 
   it('a long step stops at pressGap', () => {
     const { r } = rival({ act: 'press', step: 500 });
-    const ball = ballAt(0, 200);
+    const ball = ballNear(0, 200);
     r.touch(ball);
     run(r, ball, 1);
-    expect(r.body.y).toBeCloseTo(200 - RIVAL.pressGap);
+    expectAt(r, at(0, 200 - RIVAL.pressGap));
   });
 
   it('only a presser steps on a touch', () => {
     const { r } = rival({ act: 'stand', step: 100 });
-    const ball = ballAt(0, 300);
+    const ball = ballNear(0, 300);
     r.touch(ball);
     run(r, ball, 1);
-    expect(r.body.y).toBe(0);
+    expectAt(r, HOME);
+  });
+
+  it('a presser or slider caught inside pressGap is moved out to it as soon as the ball is touched', () => {
+    for (const act of ['press', 'slide'] as const) {
+      const { r } = rival({ act, step: 100 });
+      const ball = ballNear(18, 24);
+      r.touch(ball);
+      // At once, straight back along the line from the ball, so a quick kick cannot start inside him.
+      expectAt(r, at(-10.8, -14.4));
+      expect(gap(r, ball)).toBeCloseTo(RIVAL.pressGap);
+      expectVelocity(r, 0, 0);
+      expect(r.sortY).toBe(r.body.y);
+      run(r, ball, 1, false);
+      expectAt(r, at(-10.8, -14.4));
+    }
+  });
+
+  it('a slider who lunged onto the resting ball is clear of it for the next kick', () => {
+    const { r } = rival({ act: 'slide' });
+    const ball = ballNear(70, 0, 0, 25);
+    hold(r, ball, 0.4);
+    expectAt(r, at(60, 0));
+    ball.vy = 0;
+    r.touch(ball);
+    expectAt(r, at(22, 0));
+    hold(r, ball, 0.5, false);
+    expectAt(r, at(22, 0));
+  });
+
+  it('a touch in the middle of a lunge ends it, clear of the ball', () => {
+    const { r } = rival({ act: 'slide' });
+    const ball = ballNear(40, 0, 0, 25);
+    untilMoving(r, ball);
+    r.touch(ball);
+    expectAt(r, at(-8, 0));
+    expectVelocity(r, 0, 0);
+    hold(r, ball, 0.5, false);
+    expectAt(r, at(-8, 0));
+    expect(r.anim).toBe('idle');
+  });
+
+  it('a ball right under a presser or slider still leaves him pressGap away', () => {
+    for (const act of ['press', 'slide'] as const) {
+      const { r } = rival({ act });
+      const ball = ballNear(0, 0);
+      r.touch(ball);
+      expect(gap(r, ball)).toBeCloseTo(RIVAL.pressGap);
+      run(r, ball, 1, false);
+      expect(gap(r, ball)).toBeCloseTo(RIVAL.pressGap);
+    }
+  });
+
+  it('a touch leaves a slider outside the gap, and everyone else, where they are', () => {
+    const slider = rival({ act: 'slide' }).r;
+    slider.touch(ballNear(60, 0));
+    expectAt(slider, HOME);
+    for (const def of [{ act: 'stand' }, { act: 'jump' }, { act: 'patrol', to: at(84, 112) }] as const) {
+      const { r } = rival(def);
+      r.touch(ballNear(30, 0));
+      expectAt(r, HOME);
+    }
   });
 
   it('a jumper jumps for an airborne ball in range and lands again', () => {
     const { r } = rival({ act: 'jump' });
-    const ball = ballAt(150, 0, 0, 0, 40);
+    const ball = ballNear(150, 0, 0, 0, 40);
     run(r, ball, FIXED_DT);
     expect(r.body.clear).toBe(96);
     expect(r.anim).toBe('jump');
@@ -149,15 +266,22 @@ describe('Rival', () => {
     r.touch(ball);
     run(r, ball, FIXED_DT);
     expect(r.body.clear).toBe(96);
+    // So does a reset, which first puts him back on his feet.
+    run(r, ball, 0.5);
     r.reset();
     expect(r.body.clear).toBe(62);
+    run(r, ball, FIXED_DT);
+    expect(r.body.clear).toBe(96);
+    r.reset();
+    expect(r.body.clear).toBe(62);
+    expect(r.anim).toBe('idle');
   });
 
   it('a jumper stays down for a ground ball, a far one and one that is not live', () => {
     for (const [ball, live] of [
-      [ballAt(150, 0), true],
-      [ballAt(200, 0, 0, 0, 40), true],
-      [ballAt(150, 0, 0, 0, 40), false],
+      [ballNear(150, 0), true],
+      [ballNear(200, 0, 0, 0, 40), true],
+      [ballNear(150, 0, 0, 0, 40), false],
     ] as const) {
       const { r } = rival({ act: 'jump' });
       run(r, ball, 0.2, live);
@@ -168,52 +292,95 @@ describe('Rival', () => {
 
   it('a slider lunges at a close ground ball only', () => {
     const { r } = rival({ act: 'slide' });
-    const ball = ballAt(80, 150, 0, -200);
-    // In range from y = 41 (t = 0.55 s). Nothing happens until his reaction is over.
+    const ball = ballNear(80, 150, 0, -200);
+    // In range from 41 below him (t = 0.55 s). Nothing happens until his reaction is over.
     run(r, ball, 0.65);
-    expect(r.body.x).toBe(0);
+    expectAt(r, HOME);
     run(r, ball, 0.1);
     expect(r.anim).toBe('slide');
     run(r, ball, 0.6);
-    const moved = Math.hypot(r.body.x, r.body.y);
-    expect(moved).toBeGreaterThan(0);
-    expect(moved).toBeLessThanOrEqual(RIVAL.slideReach + 1e-6);
-    expect(r.body.x).toBeGreaterThan(0);
+    expect(gap(r, ballNear(0, 0))).toBeCloseTo(RIVAL.slideReach);
+    expect(r.body.x).toBeGreaterThan(HOME.x);
     expect(r.anim).toBe('idle');
-    expect(r.body.vx).toBe(0);
+    expectVelocity(r, 0, 0);
     r.reset();
-    expect(r.body.x).toBe(0);
-    expect(r.body.y).toBe(0);
+    expectAt(r, HOME);
 
     const far = rival({ act: 'slide' }).r;
-    run(far, ballAt(150, 150, 0, -200), 1.5);
-    expect(far.body.x).toBe(0);
-    expect(far.body.y).toBe(0);
+    run(far, ballNear(150, 150, 0, -200), 1.5);
+    expectAt(far, HOME);
+  });
+
+  it('a lunge runs at slideSpeed toward where the ball was, for slideReach', () => {
+    const { r } = rival({ act: 'slide' });
+    const ball = ballNear(48, 64, 100, 0);
+    untilMoving(r, ball);
+    // 650 a second along (0.6, 0.8).
+    expectVelocity(r, 390, 520);
+    expect(r.anim).toBe('slide');
+    hold(r, ball, 0.5);
+    expectAt(r, at(36, 48));
+    expectVelocity(r, 0, 0);
+  });
+
+  it('a slider lunges once a kick, and again after a touch or a reset', () => {
+    const { r } = rival({ act: 'slide' });
+    /** A ball rolling past, 80 to his side; returns how far he went for it. */
+    const pass = (): number => {
+      const from = { x: r.body.x, y: r.body.y };
+      run(r, ballAt(from.x + 80, from.y + 150, 0, -200), 1.5);
+      return Math.hypot(r.body.x - from.x, r.body.y - from.y);
+    };
+    expect(pass()).toBeCloseTo(RIVAL.slideReach);
+    expect(pass()).toBe(0);
+    r.touch(ballAt(r.body.x + 300, r.body.y));
+    expect(pass()).toBeCloseTo(RIVAL.slideReach);
+    expect(pass()).toBe(0);
+    r.reset();
+    expectAt(r, HOME);
+    expect(pass()).toBeCloseTo(RIVAL.slideReach);
+  });
+
+  it('a slider starts his reaction over after the ball has been in the air or out of play', () => {
+    for (const [z, live] of [
+      [40, true],
+      [0, false],
+    ] as const) {
+      const { r } = rival({ act: 'slide' });
+      const ball = ballNear(60, 0, 100, 0);
+      hold(r, ball, 0.1);
+      ball.z = z;
+      hold(r, ball, 0.05, live);
+      ball.z = 0;
+      hold(r, ball, 0.1);
+      expectAt(r, HOME);
+      hold(r, ball, 0.2);
+      expectAt(r, at(60, 0));
+    }
   });
 
   it('a slider stays put for a ball in the air, at rest or not live', () => {
     for (const [ball, live] of [
-      [ballAt(80, 40, 0, -100, 40), true],
-      [ballAt(60, 0), true],
-      [ballAt(80, 40, 0, -100), false],
+      [ballNear(80, 40, 0, -100, 40), true],
+      [ballNear(60, 0), true],
+      [ballNear(80, 40, 0, -100), false],
     ] as const) {
       const { r } = rival({ act: 'slide' });
       run(r, ball, 0.6, live);
-      expect(r.body.x).toBe(0);
-      expect(r.body.y).toBe(0);
+      expectAt(r, HOME);
     }
   });
 
   it('announces one tackle per kick', () => {
     const { r } = rival();
-    const ball = ballAt(0, 30);
+    const ball = ballNear(0, 30);
     const heard: MechEvent[] = [];
     const sink = (e: MechEvent): void => void heard.push(e);
     r.contact(r.body, 10, ball, sink);
     expect(heard).toEqual([]);
     r.contact(r.body, 600, ball, sink);
     r.contact(r.body, 600, ball, sink);
-    expect(heard).toEqual([{ kind: 'tackle', x: 0, y: 30, strength: 0.5 }]);
+    expect(heard).toEqual([{ kind: 'tackle', ...at(0, 30), strength: 0.5 }]);
     r.touch(ball);
     r.contact(r.body, 600, ball, sink);
     expect(heard).toHaveLength(2);
