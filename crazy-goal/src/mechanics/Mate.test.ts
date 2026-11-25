@@ -263,6 +263,56 @@ describe('Mate', () => {
     expect(who.running).toBe(false);
   });
 
+  it('a runner who takes the ball stops there for the rest of the chance', () => {
+    const who = open({ run: { ...TARGET, speed: 100 } });
+    play(who, 1);
+    // Beside him as he passes (560, 650).
+    const ball = ballNear(70, 90, 300, 0);
+    const { heard, sink } = listen();
+    arrive(who, ball, sink);
+    expect(heard.map((e) => e.kind)).toEqual(['control']);
+    expect(who.running).toBe(false);
+    // The hold before the next kick, then the kick itself.
+    play(who, 0.5, false);
+    who.touch(ball);
+    play(who, 1);
+    expectAt(who, { x: 560, y: 650 });
+    expect(who.running).toBe(false);
+    expect(who.sortY).toBe(who.y);
+    // So the ball is still at his feet.
+    expectAt(ball, who.feetSpot());
+    // A reset gives him his whole run back.
+    who.reset();
+    expect({ x: who.x, y: who.y, running: who.running, enabled: who.enabled }).toEqual({ ...HOME, running: false, enabled: false });
+    play(who, 1);
+    expectAt(who, { x: 560, y: 650 });
+    expect(who.running).toBe(true);
+  });
+
+  it('a runner who has the ball before setting off never sets off', () => {
+    const who = open({ run: { ...TARGET, speed: 100 } });
+    const ball = ballNear(10, 0, 300, 0);
+    arrive(who, ball, listen().sink);
+    who.touch(ball);
+    play(who, 1);
+    expectAt(who, HOME);
+    expect(who.running).toBe(false);
+  });
+
+  it('a runner keeps going past a ball he does not take', () => {
+    const who = mate({ run: { ...TARGET, speed: 100 } });
+    play(who, 1);
+    const { heard, sink } = listen();
+    // Not open for it, then too hot for him.
+    arrive(who, ballNear(70, 90, 300, 0), sink);
+    who.enabled = true;
+    arrive(who, ballNear(70, 90, 1500, 0), sink);
+    expect(heard.map((e) => e.kind)).toEqual(['hot']);
+    expect(who.running).toBe(true);
+    play(who, 0.5);
+    expectAt(who, { x: 590, y: 690 });
+  });
+
   it('reset() puts a runner back to wait for the next kick, mid-run or arrived', () => {
     for (const before of [1, 3]) {
       const who = mate({ run: { ...TARGET, speed: 100 } });

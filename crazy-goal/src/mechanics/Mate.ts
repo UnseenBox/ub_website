@@ -23,7 +23,8 @@ export function towardGoal(p: Point, goal: Goal, dist: number): Point {
 
 /**
  * A teammate. He has no body: while he is open (`enabled`), a ball that reaches him slow and low enough stops
- * at his feet, and one that is too hot runs past him. A runner sets off once the first kick is struck.
+ * at his feet, and one that is too hot runs past him. A runner sets off once the first kick is struck, and stops
+ * for good where he takes the ball.
  */
 export class Mate extends Mechanic {
   x: number;
@@ -111,6 +112,9 @@ export class Mate extends Mechanic {
       ball.z = 0;
       ball.vz = 0;
       ball.bend = 0;
+      // He has it: his run, begun or not, is over until the next reset.
+      this.setOff = true;
+      this.running = false;
       sink?.({ kind: 'control', x: ball.x, y: ball.y, strength: speed / MATE.maxSpeed, ref: this.index });
     } else if (!this.calledHot && this.reaches(ball.x, ball.y, ball.z)) {
       // In reach, so it is the pace that beats him.
