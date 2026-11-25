@@ -5,6 +5,13 @@ export interface Point {
   y: number;
 }
 
+/** A player's run: where to, and how fast. */
+export interface RunDef {
+  x: number;
+  y: number;
+  speed: number;
+}
+
 /** The pitch itself: the rectangle the ball can roll on. House walls are built around it. */
 export interface ArenaDef {
   x: number;
@@ -101,6 +108,11 @@ export type MechanicDef =
    * every new kick, jumps for a lofted ball or slides at one on the ground.
    */
   | { type: 'rival'; x: number; y: number; act?: RivalAct; to?: Point; speed?: number; step?: number }
+  /**
+   * A teammate (see Mate.ts): he takes a pass that reaches him slow and low enough. `run` sends him off once the
+   * first kick is struck. Only a level with a `tier` has teammates.
+   */
+  | { type: 'mate'; x: number; y: number; run?: RunDef }
   /** A round pinball bumper: kicks the ball away hard with a flash and a ring. */
   | { type: 'bumper'; x: number; y: number }
   /** A spinning bar that turns around its centre. `w` is its length, `speed` radians per second. */
@@ -163,4 +175,6 @@ export interface LevelDefinition {
   boss?: boolean;
   /** Which pitch size the level is built on. Left out for the old campaign streets. */
   tier?: Tier;
+  /** The run the starter, the player on the ball, makes once the first kick is struck. Needs a `tier`. */
+  starterRun?: RunDef;
 }

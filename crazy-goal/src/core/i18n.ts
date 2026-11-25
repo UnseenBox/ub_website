@@ -125,6 +125,7 @@ const AR: Readonly<Record<string, string>> = {
   'BOOM!': 'بوم!',
   'MAGNET!': 'مغناطيس!',
   'CLANG!': 'كلانغ!',
+  'TOO HOT!': 'ساخنة جداً!',
   // Solo alleys.
   'FIRST TOUCH': 'اللمسة الأولى',
   'Drag back, let go. Then try it off a wall.': 'اسحب للخلف ثم أفلت. بعدها جرّب عبر الجدار.',

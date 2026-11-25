@@ -7,6 +7,7 @@ import { Cat } from '../mechanics/Cat';
 import { HUMAN_KEEPER, Keeper } from '../mechanics/Keeper';
 import { Fan } from '../mechanics/Fan';
 import { Glass } from '../mechanics/Glass';
+import { MATE, Mate, towardGoal } from '../mechanics/Mate';
 import type { Mechanic, MechEventKind, MechSink, StepInfo } from '../mechanics/Mechanic';
 import { Pipe } from '../mechanics/Pipe';
 import { Rival } from '../mechanics/Rival';
@@ -125,6 +126,8 @@ export class Level {
   readonly hasKeeper: boolean;
   /** The defenders, in the order the level lists them. */
   readonly rivals: Rival[];
+  /** The teammates of a level with a `tier`: the starter first, then the level's own in the order it lists them. */
+  readonly mates: Mate[];
   /** Where the level's coin hangs. */
   readonly coin: Point;
   /** The boost on the ball in play (a duel card), set by `arm`. */
@@ -149,7 +152,9 @@ export class Level {
   ) {
     this.goal = new Goal(def.goal);
     this.build();
-    for (const m of def.mechanics) this.addMechanic(m);
+    for (const m of def.mechanics) if (m.type !== 'mate') this.addMechanic(m);
+    // The teammates go in last: whatever else acts on the ball in a step, a ball one of them takes stays taken.
+    this.mates = this.addMates();
     this.keeper = this.mechanics.find((m): m is Keeper => m instanceof Keeper) ?? null;
     this.hasKeeper = this.keeper !== null;
     this.rivals = this.mechanics.filter((m): m is Rival => m instanceof Rival);
@@ -262,8 +267,18 @@ export class Level {
     this.blockOf.set(body.id, block);
   }
 
-  /** The one place that knows every mechanic type. A new one is a class, a case here, and its art. */
-  private addMechanic(def: MechanicDef): void {
+  /** Mate 0 is the starter, just behind the ball. A level without a `tier` has no teammates, whatever it lists. */
+  private addMates(): Mate[] {
+    const { tier, ballStart, starterRun, mechanics } = this.def;
+    if (tier === undefined) return [];
+    const starter = { ...towardGoal(ballStart, this.goal, -MATE.feet), run: starterRun };
+    const mates = [starter, ...mechanics.filter((m) => m.type === 'mate')].map((def, i) => new Mate(def, i, this.goal));
+    this.mechanics.push(...mates);
+    return mates;
+  }
+
+  /** The one place that knows every mechanic type but the teammates. A new one is a class, a case here, and its art. */
+  private addMechanic(def: Exclude<MechanicDef, { type: 'mate' }>): void {
     let m: Mechanic;
     switch (def.type) {
       case 'tyre':

@@ -260,6 +260,10 @@ export function wireFeedback(g: Game): void {
         particles.dust(e.x, e.y, 0, 1, 14, C.stone);
         camera.addTrauma(0.25);
         break;
+      case 'hot':
+        // The pass ran past a teammate: say why.
+        popups.spawn('TOO HOT!', e.x, e.y - 56, 30, C.orange, 0.8);
+        break;
       case 'burn': {
         // Something stood in the way of a burning ball. It no longer does.
         g.juice.mechanic(e.kind, s, C.sun);
