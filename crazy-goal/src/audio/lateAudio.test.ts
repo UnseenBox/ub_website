@@ -6,7 +6,7 @@ function rig() {
   let play = (): void => {};
   let goal = (): void => {};
   const music = vi.fn();
-  const abilities = vi.fn();
+  const clip = vi.fn<(name: string, url: string) => void>();
   loadAudioAfterPlayStarts({
     onFirstPlay: (run) => {
       play = run;
@@ -15,9 +15,9 @@ function rig() {
       goal = run;
     },
     music,
-    abilities,
+    clip,
   });
-  return { play: () => play(), goal: () => goal(), music, abilities };
+  return { play: () => play(), goal: () => goal(), music, clip };
 }
 
 describe('late audio', () => {
@@ -28,16 +28,18 @@ describe('late audio', () => {
     const r = rig();
     vi.advanceTimersByTime(60_000);
     expect(r.music).not.toHaveBeenCalled();
-    expect(r.abilities).not.toHaveBeenCalled();
+    expect(r.clip).not.toHaveBeenCalled();
   });
 
-  it('fetches the ability sounds 3 s after play starts', () => {
+  // 'power up' is not one of them: it is the aim-start and store sound, so the game loads it at boot.
+  it('fetches the three ability sounds, and no other clip, 3 s after play starts', () => {
     const r = rig();
     r.play();
     vi.advanceTimersByTime(2999);
-    expect(r.abilities).not.toHaveBeenCalled();
+    expect(r.clip).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(r.abilities).toHaveBeenCalledTimes(1);
+    expect(r.clip.mock.calls.map(([name]) => name)).toEqual(['boost_fire', 'boost_magnet', 'boost_rubber']);
+    for (const [, url] of r.clip.mock.calls) expect(url).toContain('ability.mp3');
   });
 
   it('fetches the music 20 s after play starts when no goal comes first', () => {

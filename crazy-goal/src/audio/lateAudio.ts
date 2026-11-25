@@ -1,3 +1,13 @@
+import fireAbilitySfxUrl from '../../assets/sfx/hrissa ability.mp3?url';
+import magnetAbilitySfxUrl from '../../assets/sfx/magnet ability.mp3?url';
+import rubberAbilitySfxUrl from '../../assets/sfx/rubber ability.mp3?url';
+
+/** The ability (boost) sounds, by the name they are played under. */
+const ABILITY_SOUNDS = [
+  ['boost_fire', fireAbilitySfxUrl],
+  ['boost_magnet', magnetAbilitySfxUrl],
+  ['boost_rubber', rubberAbilitySfxUrl],
+] as const;
 /** The ability sounds are fetched this long after play first starts. */
 const ABILITIES_AFTER_MS = 3_000;
 /** The music is fetched this long after play first starts, unless a goal comes sooner. */
@@ -10,8 +20,8 @@ export interface LateAudio {
   onGoal(run: () => void): void;
   /** Starts the download of the music. */
   music(): void;
-  /** Starts the download of the ability sounds. */
-  abilities(): void;
+  /** Starts the download of one sound, playable by `name`. */
+  clip(name: string, url: string): void;
 }
 
 /**
@@ -28,7 +38,9 @@ export function loadAudioAfterPlayStarts(late: LateAudio): void {
   };
   late.onGoal(music);
   late.onFirstPlay(() => {
-    setTimeout(() => late.abilities(), ABILITIES_AFTER_MS);
+    setTimeout(() => {
+      for (const [name, url] of ABILITY_SOUNDS) late.clip(name, url);
+    }, ABILITIES_AFTER_MS);
     setTimeout(music, MUSIC_AFTER_MS);
   });
 }

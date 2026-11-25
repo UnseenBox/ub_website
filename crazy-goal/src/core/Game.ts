@@ -14,17 +14,14 @@ import { saveLang, tr } from './i18n';
 import bgMusicUrl from '../../assets/sfx/bg music.mp3?url';
 import clickSfxUrl from '../../assets/sfx/click.mp3?url';
 import dropSfxUrl from '../../assets/sfx/drop.mp3?url';
-import fireAbilitySfxUrl from '../../assets/sfx/hrissa ability.mp3?url';
 import funnyMeowSfxUrl from '../../assets/sfx/funny Meow.mp3?url';
 import glassBreakSfxUrl from '../../assets/sfx/glass_break.mp3?url';
 import glassTapSfxUrl from '../../assets/sfx/glass tap.mp3?url';
 import goalSfxUrl from '../../assets/sfx/GOAL.mp3?url';
-import magnetAbilitySfxUrl from '../../assets/sfx/magnet ability.mp3?url';
 import kickBallSfxUrl from '../../assets/sfx/kick the Ball.mp3?url';
 import metalSfxUrl from '../../assets/sfx/metal.mp3?url';
 import plankSfxUrl from '../../assets/sfx/planquw.mp3?url';
 import powerUpSfxUrl from '../../assets/sfx/power up.mp3?url';
-import rubberAbilitySfxUrl from '../../assets/sfx/rubber ability.mp3?url';
 import stoneSfxUrl from '../../assets/sfx/rock.mp3?url';
 import tinSfxUrl from '../../assets/sfx/tin.mp3?url';
 import whistleSfxUrl from '../../assets/sfx/whistle.mp3?url';
@@ -370,6 +367,8 @@ export class Game {
     this.audio.loadClip('tin', tinSfxUrl);
     this.audio.loadClip('whistle', whistleSfxUrl);
     this.audio.loadClip('wood', woodSfxUrl);
+    // Heard at the first pull and in the store, so it cannot wait with the ability sounds.
+    this.audio.loadClip('power_up', powerUpSfxUrl);
     this.audio.loadClip('kick_ball', kickBallSfxUrl);
     // The rest waits until play has started, to keep the download before the first match small.
     loadAudioAfterPlayStarts({
@@ -377,13 +376,8 @@ export class Game {
       onGoal: (run) => this.events.on('GOAL_SCORED', run),
       // Crowd cheering as background music (loops on the music bus).
       music: () => this.audio.loadMusic(bgMusicUrl),
-      // Ability (boost) sounds.
-      abilities: () => {
-        this.audio.loadClip('boost_fire', fireAbilitySfxUrl);
-        this.audio.loadClip('boost_magnet', magnetAbilitySfxUrl);
-        this.audio.loadClip('boost_rubber', rubberAbilitySfxUrl);
-        this.audio.loadClip('power_up', powerUpSfxUrl);
-      },
+      // The ability (boost) sounds.
+      clip: (name, url) => this.audio.loadClip(name, url),
     });
     setUiClick(() => this.sounds.click());
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
