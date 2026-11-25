@@ -56,5 +56,5 @@ export default defineConfig(({ mode }) => ({
   // Duels talk to the website's API. In development that is the site running locally.
   server: { port: 5191, proxy: { '/api': 'http://localhost:3210' } },
   preview: { port: 4191 },
-  build: { target: 'es2020', assetsInlineLimit: 0, outDir: mode === 'crazygames' ? 'dist-crazygames' : 'dist' },
+  build: { target: 'es2020', assetsInlineLimit: 0, outDir: mode === 'crazygames' ? 'dist-crazygames' : mode === 'y8' ? 'dist-y8' : 'dist' },
 }));

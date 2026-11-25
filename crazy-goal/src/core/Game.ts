@@ -45,7 +45,7 @@ import { classifyMiss, type MissKind } from '../goal/GoalDetector';
 import { GoalNet } from '../goal/GoalNet';
 import { InputManager } from '../input/InputManager';
 import { Level } from '../levels/Level';
-import { PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextStarTarget, totalStars, type TipKey } from '../progression/Progression';
+import { LESSON_REWARD, MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextStarTarget, totalStars, type TipKey } from '../progression/Progression';
 import type { LevelDefinition } from '../levels/LevelDefinition';
 import type { MechEventKind, MechSink } from '../mechanics/Mechanic';
 import { ParticleSystem } from '../particles/ParticleSystem';
@@ -69,7 +69,7 @@ import { GUIDE_ASSIST_MISSES, guideAssist, guideNeed, guideShot, snapBend, type 
 import type { GuideDef } from '../levels/LevelDefinition';
 import { airSpeed, KICK, launchVz, type ShotType } from '../physics/Flight';
 import { traceShot, type Trace } from '../levels/sweep';
-import { portal, isCrazyGames } from '../portal/Portal';
+import { portal, isPortal, isY8 } from '../portal/Portal';
 import { forgetStands } from '../rendering/StadiumArt';
 import { Overlay, setUiClick, type LeagueInfo, type MenuInfo, type StoreInfo, type WorldInfo } from '../ui/Overlay';
 import { EventBus, type GameEvents } from './EventBus';
@@ -393,7 +393,7 @@ export class Game {
       },
       pause: () => this.setPaused(true),
       home: () => this.returnToMenu(),
-      canDuel: () => !isCrazyGames,
+      canDuel: () => !isPortal,
       reward: () => this.watchReward(),
       volumes: () => ({ sound: this.save.data.sound, music: this.save.data.music }),
       setSound: (v) => this.setVolumes(v, this.save.data.music),
@@ -463,12 +463,17 @@ export class Game {
     new ResizeObserver(() => this.renderer.resize()).observe(canvas);
     this.renderer.resize();
     // A hidden tab is a break: freeze play wherever it is, in every build.
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && !this.paused && this.state !== 'menu' && (this.state === 'ready' || this.state === 'aiming' || this.state === 'flight' || this.state === 'replay')) {
+    const pauseForAbsence = (): void => {
+      if (!this.paused && this.state !== 'menu' && (this.state === 'ready' || this.state === 'aiming' || this.state === 'flight' || this.state === 'replay')) {
         // The CrazyGames SDK already tracks focus loss on its own; this pause is ours alone to report.
         this.setPaused(true, false);
       }
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseForAbsence();
     });
+    // Y8 also wants play paused when focus leaves the frame (the player clicked the page around it).
+    if (isY8) window.addEventListener('blur', pauseForAbsence);
     window.addEventListener('pagehide', () => {
       // A reload is imminent; skip the pause card and land back in the level instead.
       this.remember(this.sessionScreen === 'pause' ? 'game' : this.sessionScreen);
@@ -1694,9 +1699,9 @@ export class Game {
   }
 
   /** Adds a goal's XP to the club, and pays each level it reaches. */
-  private awardClub(score: number): void {
+  private awardClub(score: number, match: boolean): void {
     const data = this.save.data;
-    const xp = xpForScore(score);
+    const xp = xpForScore(score, match ? MATCH_REWARD.xpDivisor : LESSON_REWARD.xpDivisor);
     const gain = gainXp(data.club, xp);
     data.club = gain.club;
     this.goalXp = xp;
@@ -1718,6 +1723,8 @@ export class Game {
     const facts = this.analyzer.finish(true, b, goal, this.level.hasKeeper);
     const card = scoreShot(facts, this.record.best, this.level.def.stars);
     const firstClear = this.record.goals === 0;
+    // After the tutorial lessons every level is a match, and matches pay more (see MATCH_REWARD).
+    const matchNow = matchInfo(this.levels, this.level.index).lesson === null;
     const starsBefore = this.record.stars;
     // A FRENZY shot keeps the campaign's records, stars, coins and rewards out of it.
     const frenzy = this.frenzy !== null;
@@ -1737,7 +1744,7 @@ export class Game {
     // Solo coins are paid for progress only: the first clear, and each star won for the first time.
     if (campaign) {
       const stars = Math.max(this.record.stars, card.stars);
-      this.goalCoins = coinsForGoal({ firstClear, oldStars: this.record.paidStars, newStars: stars, total: card.total });
+      this.goalCoins = coinsForGoal({ firstClear, oldStars: this.record.paidStars, newStars: stars, total: card.total, match: matchNow });
       // A boss match pays double.
       if (this.level.def.boss) this.goalCoins *= BOSS_COIN_MULTIPLIER;
       this.record.paidStars = Math.max(this.record.paidStars, stars);
@@ -1750,7 +1757,7 @@ export class Game {
     if (campaign && card.newBest) this.record.best = card.total;
     if (campaign && card.stars > this.record.stars) this.record.stars = card.stars;
     // CLUB LEVEL: every solo goal earns XP, replays too. Levels pay coins, and some give a ball or an ability.
-    if (campaign) this.awardClub(card.total);
+    if (campaign) this.awardClub(card.total, matchNow);
     if (campaign) this.completeWorldIfBoss();
     if (campaign) this.awardLeague(Math.max(0, card.stars - starsBefore));
     // BONUS OBJECTIVE: a solo goal that meets this match's objective pays BONUS_COINS, the first time only.

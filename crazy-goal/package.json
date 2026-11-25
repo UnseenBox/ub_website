@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "dev:crazygames": "vite --mode crazygames",
+    "dev:y8": "vite --mode y8",
+    "build:y8": "tsc --noEmit && vite build --mode y8",
     "dev:phone": "vite --host",
     "build": "tsc --noEmit && vite build",
     "build:crazygames": "tsc --noEmit && vite build --mode crazygames",

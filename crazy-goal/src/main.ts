@@ -6,7 +6,7 @@ import { LEVELS } from '../data/levels/matches';
 import { Game } from './core/Game';
 import { lang, rtl } from './core/i18n';
 import { installTestHooks } from './debug/TestHooks';
-import { isCrazyGames, portal } from './portal/Portal';
+import { isPortal, portal } from './portal/Portal';
 import './styles.css';
 
 /** How long the splash stays up at minimum, so it is actually seen. */
@@ -43,7 +43,7 @@ function boot(): void {
 
   // An invite link carries a friend's id: open on the duel lobby with it filled in.
   // Portal builds have no duels (their server lives elsewhere), so the link is ignored.
-  const friend = isCrazyGames ? null : new URLSearchParams(location.search).get('duel');
+  const friend = isPortal ? null : new URLSearchParams(location.search).get('duel');
   if (friend) void game.duel.open(friend);
 
   // The faces ship with the game: Bungee and Bungee Shade for Latin letters, Lalezar for Arabic.

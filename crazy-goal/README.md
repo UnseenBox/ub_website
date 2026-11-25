@@ -95,6 +95,23 @@ What the portal edition changes, all behind `src/portal/Portal.ts`:
 
 `npm run dev` serves the plain build. Locally the SDK starts in `local` mode by itself, so ad calls show test overlays; no query parameter is needed.
 
+## Y8
+
+`npm run build:y8` builds the Y8 edition into `dist-y8/` (same sources, `VITE_PORTAL=y8`, settings in `.env.y8`). Zip the *contents* of `dist-y8/` (so `index.html` is at the archive root) and upload it in the Y8 Developer Portal.
+
+Before building, put the two IDs from the portal (your game > SDK Initialization) into `.env.y8`:
+
+- `VITE_Y8_APP_ID`: turns the SDK on. Empty means the build skips the SDK and plays on without it.
+- `VITE_Y8_GAME_ID`: turns ads on. Empty means no ad is ever offered.
+
+What the Y8 edition changes, all behind `src/portal/Portal.ts`:
+
+- **Duels are hidden**, as on CrazyGames (their server lives on unseenbox.com).
+- **SDK 2.0** is loaded async from `cdn.y8.com` and initialised once on the `y8sdk.ready` event. `autoLogin` is off: the game needs no account, guests play everything.
+- **Ads use `showAd`.** The midgame break (`type: 'next'`) sits where the CrazyGames one does (tapping NEXT MATCH, 180 s apart); rewarded breaks (`type: 'reward'`) are the same two offers as before. The game freezes and mutes in `beforeAd` and resumes in `afterAd`, so a skipped or capped break never leaves it paused. A reward is granted only from `adViewed`, never on dismiss, cap or error. If the SDK stays silent for 15 s the game carries on.
+- **Pause and mute on leaving:** the tab being hidden or the frame losing focus pauses play and mutes audio, as Y8 requires. A blocked SDK or ad blocker changes nothing else.
+- Not wired (not needed for the submission): login UI, cloud saves, leaderboards, achievements.
+
 ## Controls
 
 | Input | Action |
