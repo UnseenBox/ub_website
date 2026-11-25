@@ -28,6 +28,9 @@ describe('touchesFor', () => {
     expect(touchesFor(def({ mechanics: [mate(4, 8), { type: 'rival', ...m(0, 6) }, { type: 'keeper', speed: 160 }, mate(-4, 8)] }))).toBe(3);
     expect(touchesFor(def({ mechanics: [mate(4, 8)], touches: 4 }))).toBe(4);
     expect(touchesFor(def({ touches: 1 }))).toBe(1);
+    // An explicit value is capped too.
+    expect(touchesFor(def({ touches: 5 }))).toBe(5);
+    expect(touchesFor(def({ touches: 7 }))).toBe(5);
     expect(touchesFor(def({ mechanics: [mate(1, 8), mate(2, 8), mate(3, 8), mate(4, 8)] }))).toBe(5);
     expect(touchesFor(def({ mechanics: [mate(1, 8), mate(2, 8), mate(3, 8), mate(4, 8), mate(5, 8), mate(6, 8)] }))).toBe(5);
     expect(touchesFor(def({ tier: undefined }))).toBe(1);

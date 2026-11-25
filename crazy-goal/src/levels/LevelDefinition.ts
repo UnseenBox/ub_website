@@ -177,6 +177,6 @@ export interface LevelDefinition {
   tier?: Tier;
   /** The run the starter, the player on the ball, makes once the first kick is struck. Needs a `tier`. */
   starterRun?: RunDef;
-  /** The kicks the chance allows, the shot included. Left out: one more than its mates, at most 5. Needs a `tier`. */
+  /** The kicks the chance allows, the shot included, never more than 5. Left out: one more than its mates. Needs a `tier`. */
   touches?: number;
 }

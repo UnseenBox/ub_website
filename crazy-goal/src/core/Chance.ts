@@ -12,7 +12,7 @@ import type { GameState } from './GameState';
 
 /** Seconds the ball rests with a teammate, while the camera glides to him, before the next kick is offered. */
 export const RECEIVE_HOLD = 0.45;
-/** The most kicks a chance gives when its level does not say. */
+/** The most kicks a chance ever gives. */
 const MAX_TOUCHES = 5;
 
 /** One completed pass, kept for the score of the goal it leads to. */
@@ -40,7 +40,7 @@ export interface Strike {
 /** The kicks a level allows, the shot included. A level without a `tier` is not a chance: it has its one shot. */
 export function touchesFor(def: LevelDefinition): number {
   if (def.tier === undefined) return 1;
-  return def.touches ?? Math.min(MAX_TOUCHES, 1 + def.mechanics.filter((m) => m.type === 'mate').length);
+  return Math.min(MAX_TOUCHES, def.touches ?? 1 + def.mechanics.filter((m) => m.type === 'mate').length);
 }
 
 /** The count of one chance, from its first kick until it is won or restarted. */
