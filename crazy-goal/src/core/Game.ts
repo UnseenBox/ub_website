@@ -51,7 +51,7 @@ import { Popups } from '../particles/Popups';
 import { FIXED_DT, type ContactListener } from '../physics/PhysicsWorld';
 import type { RigidBody } from '../physics/RigidBody';
 import { aimOffset } from '../rendering/AimArt';
-import { saveSession, loadSession, type SessionScreen } from './session';
+import { saveSession, loadSession, firstScreen, type SessionScreen } from './session';
 import { analytics, wireAnalytics } from '../analytics/Analytics';
 import { Camera } from '../rendering/Camera';
 import { Renderer } from '../rendering/Renderer';
@@ -238,6 +238,8 @@ export class Game {
   stateT = 0;
   /** Where the player was, for the per-tab resume after a reload; mirrors what is on screen. */
   private sessionScreen: SessionScreen = 'menu';
+  /** A brand-new player, whose first match is waiting for startFirstMatch(). */
+  private firstMatchDue = false;
   /** True while the pause card or the level list is up over a level. */
   paused = false;
   missKind: MissKind = 'miss';
@@ -498,15 +500,20 @@ export class Game {
   /**
    * A reload starts the page again; bring the player back to the alley they were on
    * (or the houma list) instead of dumping them on the title card. Fresh visits
-   * carry no per-tab session, so they still land on the menu.
+   * carry no per-tab session: they land on the menu, or, for a player who has never
+   * scored, go on into the first match (see startFirstMatch).
    */
   private restoreSession(): void {
     const snapshot = loadSession();
-    if (!snapshot || snapshot.screen === 'menu') {
+    const everScored = Object.values(this.save.data.levels).some((r) => r.goals > 0);
+    const first = firstScreen(snapshot, everScored);
+    if (!snapshot || first === 'play' || first === 'menu') {
+      // No play() from here, even for a new player: boot has not reported loading as finished yet.
+      this.firstMatchDue = first === 'play';
       this.remember('menu');
       return;
     }
-    if (snapshot.screen === 'levels') {
+    if (first === 'levels') {
       this.openLevels();
       return;
     }
@@ -523,6 +530,16 @@ export class Game {
     this.abilities.refresh(BOOST_COSTS);
     this.remember('game');
     this.onLevelEntered();
+  }
+
+  /**
+   * Boot calls this once loading has been reported as finished: a brand-new player leaves the title card without a
+   * click. Does nothing for anyone else, or when something else has taken the screen since (a duel invite's lobby).
+   */
+  startFirstMatch(): void {
+    if (!this.firstMatchDue) return;
+    this.firstMatchDue = false;
+    if (this.state === 'menu' && this.overlay.menuVisible()) this.play();
   }
 
   /** Chooses a ball (from the balls screen or the new-ball toast). */

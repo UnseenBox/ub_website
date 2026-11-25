@@ -68,6 +68,8 @@ export class PointerInput {
   };
 
   private readonly onUp = (e: PointerEvent): void => {
+    // On a touch screen this, not the touch-down, is the gesture a browser lets sound start from.
+    this.sink.gesture();
     if (e.pointerId !== this.active) return;
     this.active = -1;
     const p = this.local(e);

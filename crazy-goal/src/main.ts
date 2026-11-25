@@ -38,6 +38,9 @@ function boot(): void {
   const wait = Math.max(0, SPLASH_MIN_MS - (performance.now() - splashStart));
   window.setTimeout(() => {
     portal.loadingStop();
+    // A brand-new player is put straight into the first match, so they see it as the splash fades. It has to come
+    // after loadingStop: the portal wants loading finished before it hears that play has started.
+    game.startFirstMatch();
     requestAnimationFrame(dismissSplash);
   }, wait);
 

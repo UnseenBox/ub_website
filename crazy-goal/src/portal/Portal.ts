@@ -290,6 +290,8 @@ export class Portal {
     } catch {
       /* reporting must never break the game */
     }
+    // Play that began while loading was still on has been waiting for this.
+    this.syncGameplay();
   }
 
   /**
@@ -318,6 +320,9 @@ export class Portal {
    * after the last call waits for it. The newest intent is the one sent.
    */
   private syncGameplay(): void {
+    // An SDK that is not here yet has been told nothing, and one still loading must not hear about play: attach()
+    // and loadingStop() call again.
+    if (!this.sdk || this.loading) return;
     if (this.gameplayTimer) return;
     const wait = GAMEPLAY_GAP_MS - (Date.now() - this.sentAt);
     if (wait > 0) {
