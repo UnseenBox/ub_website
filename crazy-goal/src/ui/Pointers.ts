@@ -10,6 +10,8 @@ export function edgePointer(target: { x: number; y: number }, view: ViewRect, ma
   const cy = view.y + view.h / 2;
   const dx = target.x - cx;
   const dy = target.y - cy;
+  // A margin that eats the whole view leaves no edge to sit on: the arrow sits at the centre, still turned toward the target.
+  if (margin >= view.w / 2 || margin >= view.h / 2) return { x: cx, y: cy, angle: Math.atan2(dy, dx) };
   const kx = dx === 0 ? Infinity : (view.w / 2 - margin) / Math.abs(dx);
   const ky = dy === 0 ? Infinity : (view.h / 2 - margin) / Math.abs(dy);
   const k = Math.min(kx, ky);

@@ -1,4 +1,3 @@
-import { edgePointer } from './Pointers';
 import type { DuelScore, Game } from '../core/Game';
 import { rtl, tr } from '../core/i18n';
 import { clamp01, easeOutBack, easeOutCubic, lerp, TAU } from '../core/math';
@@ -20,6 +19,7 @@ function gooolPicture(): HTMLImageElement {
 import { nextStarTarget, starHint } from '../progression/Progression';
 import { BONUS_OBJECTIVES, type BonusId } from '../scoring/Bonus';
 import { bonusFor } from '../levels/bonus';
+import { edgePointer } from './Pointers';
 import arcadeStarUrl from '../assets/ui/arcade-star.png';
 import arcadeCoinUrl from '../assets/ui/arcade-coin.png';
 
@@ -154,7 +154,7 @@ export class Hud {
   /** A small arrow on the edge of the screen for the goal while it is out of view (mates join it later). */
   private drawPointers(ctx: CanvasRenderingContext2D, g: Game, u: number): void {
     const { goal } = g.level.def;
-    const p = edgePointer({ x: goal.x, y: goal.lineY }, g.camera.visible, 46 * u);
+    const p = edgePointer({ x: goal.x, y: goal.lineY }, g.camera.room, 46 * u);
     if (!p) return;
     ctx.save();
     ctx.translate(p.x, p.y);

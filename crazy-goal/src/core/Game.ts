@@ -77,7 +77,6 @@ import { GameLoop } from './GameLoop';
 import type { GameState } from './GameState';
 import { Time } from './Time';
 
-/** Coins for watching a rewarded ad on a portal. The shop stays the coin-free alternative. */
 /** The world area a following camera holds: wide windows get the landscape box, phones the portrait one. */
 const FOLLOW_VIEW = { landscape: { w: 1500, h: 1150 }, portrait: { w: 880, h: 1150 } };
 /** The follow camera may show this much beyond the pitch: left, right and bottom, then the top (the goal net). */
@@ -86,7 +85,10 @@ const FOLLOW_MARGIN = { side: 140, top: 260 };
 const PAN_SECONDS = 1.1;
 /** Where that slide starts: near the goal. */
 const PAN_FROM = { x: 800, y: 300 };
+/** The tier-1 pitch every pull is measured against, so one finger pull is one kick on every tier. */
+const PULL_ARENA = { w: PITCH[1].w, h: PITCH[1].h };
 
+/** Coins for watching a rewarded ad on a portal. The shop stays the coin-free alternative. */
 const REWARD_COINS = 30;
 /** A ball slower than this for STILL_SECONDS is over. */
 const BEND_STEPS = [-1, -0.5, 0, 0.5, 1] as const;
@@ -699,7 +701,8 @@ export class Game {
         bounds: { x: arena.x - FOLLOW_MARGIN.side, y: arena.y - FOLLOW_MARGIN.top, w: arena.w + FOLLOW_MARGIN.side * 2, h: arena.h + FOLLOW_MARGIN.top + FOLLOW_MARGIN.side },
         ...FOLLOW_VIEW,
       };
-      this.camera.setFollow(follow, (height) => ({ top: Math.max(100, height * 0.15), bottom: Math.max(158, height * 0.24) }));
+      const pull = { landscape: { w: PULL_ARENA.w + 560, h: PULL_ARENA.h + 150 }, portrait: { w: PULL_ARENA.w + 110, h: PULL_ARENA.h + 120 } };
+      this.camera.setFollow(follow, (height) => ({ top: Math.max(100, height * 0.15), bottom: Math.max(158, height * 0.24) }), pull);
       this.aimFollowCamera();
       this.camera.snap();
       return;
@@ -1455,7 +1458,7 @@ export class Game {
 
     // The pull is measured on screen and converted at the resting scale, so a camera that is
     // still easing out of a zoom cannot change how far the player has dragged.
-    const scale = this.camera.scale;
+    const scale = this.camera.pullScale;
     const stepped = this.shot.update((p.x - this.input.pressX) / scale, (p.y - this.input.pressY) / scale, realDt);
     if (stepped) this.events.emit('AIM_STEP', { step: this.shot.step });
     this.sounds.pull(this.shot.power, realDt);

@@ -25,6 +25,12 @@ export interface Follow {
   portrait: { w: number; h: number };
 }
 
+/** The frame sizes of the whole-pitch camera: pulls are converted at the scale that camera would have. */
+export interface PullFrames {
+  landscape: { w: number; h: number };
+  portrait: { w: number; h: number };
+}
+
 /** Per second, how fast the view closes on its target while following. */
 const FOLLOW_DAMPING = 5;
 
@@ -65,6 +71,13 @@ export class Camera {
   /** Portrait only: CSS pixels the controls need above and below the level, as a function of the window height. */
   private portraitPad: ((height: number) => { top: number; bottom: number }) | null = null;
   private follow: Follow | null = null;
+  private pullFrames: PullFrames | null = null;
+  /** CSS pixels per world unit used to turn a finger pull into a kick; the same on every pitch tier. */
+  pullScale = 1;
+  /** World rectangle between the strips the controls take; arrows and the like belong in here. */
+  readonly room: ViewRect = { x: 0, y: 0, w: 1600, h: 900 };
+  private padTop = 0;
+  private padBottom = 0;
   private followX = 800;
   private followY = 450;
   private targetX = 800;
@@ -110,9 +123,10 @@ export class Camera {
   }
 
   /** Null goes back to `setFrames`. With a follow the scale is set in `resize` and never changes afterwards. */
-  setFollow(follow: Follow | null, pad?: (height: number) => { top: number; bottom: number }): void {
+  setFollow(follow: Follow | null, pad?: (height: number) => { top: number; bottom: number }, pull?: PullFrames): void {
     this.follow = follow;
     this.portraitPad = follow ? pad ?? null : this.portraitPad;
+    this.pullFrames = follow ? pull ?? null : null;
     this.isPanning = false;
     this.resize(this.width, this.height, this.dpr);
   }
@@ -176,6 +190,10 @@ export class Camera {
     this.baseY = this.followY;
     this.visible.x = this.followX - this.visible.w / 2;
     this.visible.y = this.followY - this.visible.h / 2;
+    this.room.x = this.visible.x;
+    this.room.w = this.visible.w;
+    this.room.y = this.visible.y + this.padTop / this.scale;
+    this.room.h = this.visible.h - (this.padTop + this.padBottom) / this.scale;
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -183,25 +201,26 @@ export class Camera {
     this.height = Math.max(1, height);
     this.dpr = dpr;
     this.portrait = this.width / this.height < PORTRAIT_ASPECT;
-    const frame = this.follow ? (this.portrait ? this.follow.portrait : this.follow.landscape) : this.portrait ? this.portraitFrame : this.landscape;
+    const frame: { w: number; h: number; cx?: number; cy?: number } = this.follow ? (this.portrait ? this.follow.portrait : this.follow.landscape) : this.portrait ? this.portraitFrame : this.landscape;
     // The controls sit in strips above and below the level; the level is fitted into what is left between them.
     const pads = this.portrait && this.portraitPad ? this.portraitPad(this.height) : { top: 0, bottom: 0 };
     const roomH = Math.max(1, this.height - pads.top - pads.bottom);
     this.scale = Math.min(this.width / frame.w, roomH / frame.h);
     this.hudScale = this.portrait ? clamp(0.78 / this.scale, 1, 1.7) : clamp(0.72 / this.scale, 1, 1.2);
+    const ref = this.pullFrames ? (this.portrait ? this.pullFrames.portrait : this.pullFrames.landscape) : null;
+    this.pullScale = ref ? Math.min(this.width / ref.w, roomH / ref.h) : this.scale;
+    this.padTop = pads.top;
+    this.padBottom = pads.bottom;
     if (this.follow) {
-      const w = frame as { w: number; h: number };
-      this.scale = Math.min(this.width / w.w, roomH / w.h);
-      this.hudScale = this.portrait ? clamp(0.78 / this.scale, 1, 1.7) : clamp(0.72 / this.scale, 1, 1.2);
       this.shiftY = (this.height / 2 - (pads.top + roomH / 2)) / this.scale;
       this.visible.w = this.width / this.scale;
       this.visible.h = this.height / this.scale;
       this.snap();
       return;
     }
-    this.baseX = (frame as Frame).cx;
+    this.baseX = frame.cx ?? 0;
     // The frame's centre sits in the middle of the room between the strips, not of the window.
-    this.baseY = (frame as Frame).cy + (this.height / 2 - (pads.top + roomH / 2)) / this.scale;
+    this.baseY = (frame.cy ?? 0) + (this.height / 2 - (pads.top + roomH / 2)) / this.scale;
     const v = this.visible;
     v.w = this.width / this.scale;
     v.h = this.height / this.scale;

@@ -10,4 +10,10 @@ describe('edgePointer', () => {
     expect(p.angle).toBeCloseTo(0);
   });
   it('a target above points up', () => expect(edgePointer({ x: 500, y: -900 }, view, 40)!.angle).toBeCloseTo(-Math.PI / 2));
+  it('a margin larger than half the view puts the pointer at the centre, still turned to the target', () => {
+    const p = edgePointer({ x: 1600, y: 500 }, view, 600)!;
+    expect(p.x).toBe(500);
+    expect(p.y).toBe(500);
+    expect(p.angle).toBeCloseTo(0);
+  });
 });
