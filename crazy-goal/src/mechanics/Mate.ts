@@ -52,6 +52,11 @@ export class Mate extends Mechanic {
     this.sortY = def.y;
   }
 
+  /** Whether his level sends him on a run. */
+  get runner(): boolean {
+    return this.run !== null;
+  }
+
   /** Whether a ball here, this high and this fast, is one he can take. It does not ask if he is open. */
   canControl(bx: number, by: number, z: number, speed: number): boolean {
     return this.reaches(bx, by, z) && speed <= MATE.maxSpeed;

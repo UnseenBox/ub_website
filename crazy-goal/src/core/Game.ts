@@ -45,12 +45,13 @@ import { InputManager } from '../input/InputManager';
 import { Level } from '../levels/Level';
 import { LESSON_REWARD, MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextStarTarget, totalStars, type TipKey } from '../progression/Progression';
 import type { LevelDefinition } from '../levels/LevelDefinition';
-import type { MechEventKind, MechSink } from '../mechanics/Mechanic';
+import type { MechEvent, MechEventKind, MechSink } from '../mechanics/Mechanic';
 import { ParticleSystem } from '../particles/ParticleSystem';
 import { Popups } from '../particles/Popups';
 import { FIXED_DT, type ContactListener } from '../physics/PhysicsWorld';
 import type { RigidBody } from '../physics/RigidBody';
 import { aimOffset } from '../rendering/AimArt';
+import { ChanceState, RECEIVE_HOLD, isLive, kickSpot, nextKick, openMates, receivePass, touchesFor, type Strike } from './Chance';
 import { saveSession, loadSession, firstScreen, type SessionScreen } from './session';
 import { analytics, wireAnalytics } from '../analytics/Analytics';
 import { PITCH } from '../../data/levels/pitch';
@@ -241,10 +242,12 @@ export class Game {
   /** The lesson's own dotted path (the shot the ghost hand is about to make). */
   readonly guidePreview: TrajectoryPreview;
 
-  /** These three are replaced whenever a level loads. */
+  /** These four are replaced whenever a level loads. */
   level: Level;
   net: GoalNet;
   record: LevelRecord;
+  /** The kicks of the chance in hand: how many are left, who is on the ball, the passes so far. */
+  chance: ChanceState;
 
   state: GameState = 'menu';
   /** Real seconds spent in the current state. */
@@ -335,6 +338,8 @@ export class Game {
   private stillFor = 0;
   private flightFor = 0;
   private pathTick = 0;
+  /** Where the latest kick was struck from, and how: a pass is measured against it. */
+  private strike: Strike = { x: 0, y: 0, air: false };
   private buttonsUp = false;
   /** Set once per shot as the ball closes on the goal mouth: starts the goal-cam slow motion. */
   private goalCine = false;
@@ -352,6 +357,7 @@ export class Game {
     this.skin = skinOf(this.save.data.skin);
     const start = this.furthestUnlocked();
     this.level = new Level(levels[start], start);
+    this.chance = new ChanceState(touchesFor(this.level.def));
     this.net = new GoalNet(this.level.goal);
     this.record = this.save.level(this.level.def.id);
     this.placeCoin(this.level);
@@ -481,7 +487,7 @@ export class Game {
     this.renderer.resize();
     // A hidden tab is a break: freeze play wherever it is, in every build.
     const pauseForAbsence = (): void => {
-      if (!this.paused && this.state !== 'menu' && (this.state === 'ready' || this.state === 'aiming' || this.state === 'flight' || this.state === 'replay')) {
+      if (!this.paused && this.state !== 'menu' && (this.state === 'ready' || this.state === 'aiming' || this.state === 'flight' || this.state === 'received' || this.state === 'replay')) {
         // The CrazyGames SDK already tracks focus loss on its own; this pause is ours alone to report.
         this.setPaused(true, false);
       }
@@ -722,7 +728,7 @@ export class Game {
   private aimFollowCamera(): void {
     const b = this.ball.body;
     const { goal } = this.level.def;
-    const at = focusFor(this.state, this.level.def.ballStart, { x: this.ball.renderX, y: this.ball.renderY, vx: b.vx, vy: b.vy }, { x: goal.x, y: goal.lineY }, this.camera.visible.h);
+    const at = focusFor(this.state, kickSpot(this.level, this.chance), { x: this.ball.renderX, y: this.ball.renderY, vx: b.vx, vy: b.vy }, { x: goal.x, y: goal.lineY }, this.camera.visible.h);
     this.camera.focus(at.x, at.y);
   }
 
@@ -789,6 +795,8 @@ export class Game {
     this.audio.restartMusic();
     this.paused = false;
     this.level = level;
+    // Before the camera is framed: it asks the chance where the kick is.
+    this.chance = new ChanceState(touchesFor(level.def));
     this.net = new GoalNet(this.level.goal);
     this.record = record;
     this.placeCoin(level);
@@ -1064,6 +1072,8 @@ export class Game {
     return (
       this.controlsAllowed() &&
       this.shotRule === 'free' &&
+      // A boost rides on the first kick of a chance only.
+      this.chance.fresh &&
       // The boost column is introduced at houma 6; before that it would only be clutter.
       this.save.data.boostIntro &&
       // An ability lesson has its boost already on the ball.
@@ -1391,6 +1401,8 @@ export class Game {
   /** Shoots without the pointer. Used by tests and, later, by replays. */
   fire(dirX: number, dirY: number, power: number): void {
     if (this.state === 'menu') this.play();
+    // No kick during the hold after a pass: the next one is not offered yet.
+    if (this.state === 'received') return;
     if (this.state !== 'ready') this.resetShot();
     const len = Math.hypot(dirX, dirY) || 1;
     const b = this.ball.body;
@@ -1530,7 +1542,10 @@ export class Game {
     this.stillFor = 0;
     this.flightFor = 0;
     this.goalCine = false;
-    if (!this.frenzy) this.record.attempts++;
+    this.strike = { x: b.x, y: b.y, air: kick.air };
+    // An attempt is a whole chance: only its first kick counts one.
+    if (this.chance.fresh && !this.frenzy) this.record.attempts++;
+    this.chance.kicked();
     this.save.save();
     this.setState('flight');
     this.events.emit('BALL_LAUNCHED', { x: b.x, y: b.y, dirX: shot.dirX, dirY: shot.dirY, power: shot.power, speed });
@@ -1550,9 +1565,11 @@ export class Game {
     const ball = this.ball;
     const goal = this.level.goal;
     // The street keeps moving whether or not a ball is in play.
-    const live = this.state === 'flight' || this.state === 'goal';
+    const live = isLive(this.state);
     if (live) ball.savePrev();
+    openMates(this.level.mates, this.chance, this.state === 'goal');
     this.level.step(ball.body, FIXED_DT, live, this.onContact, this.onMechanic);
+    // A teammate may have taken the ball in that step: then there is no goal or miss left to look for.
     if (this.state !== 'flight') return;
 
     this.analyzer.track(ball.body, FIXED_DT, goal);
@@ -1624,6 +1641,10 @@ export class Game {
   };
 
   private readonly onMechanic: MechSink = (e) => {
+    if (e.kind === 'control') {
+      this.takePass(e);
+      return;
+    }
     if (this.state === 'flight') this.analyzer.registerMechanic(e.kind);
     const code = REPLAY_KINDS.indexOf(e.kind);
     if (code >= 0 && this.state === 'flight' && this.shotEvents.length < MAX_EVENT_NUMBERS) this.shotEvents.push(this.path.count, code, Math.round(e.x), Math.round(e.y));
@@ -1637,6 +1658,31 @@ export class Game {
     }
     this.events.emit('MECHANIC', e);
   };
+
+  /**
+   * A teammate says he has the ball. The first time in a kick, that is the pass: the kick is over, neither a miss nor
+   * a new attempt, and the ball is held at his feet for a beat. Anything after that is ignored.
+   */
+  private takePass(e: MechEvent): void {
+    if (this.state !== 'flight' || !receivePass(this.chance, this.level.mates, e, this.strike, this.analyzer.bounces)) return;
+    this.analyzer.registerMechanic(e.kind);
+    const b = this.ball.body;
+    b.angVel = 0;
+    this.path.push(b.x, b.y);
+    this.trail.clear();
+    // A pass played near the goal has the goal-cam on it: let go, and follow the man.
+    this.time.clear();
+    this.camera.zoomOut();
+    this.setState('received');
+    this.events.emit('MECHANIC', e);
+  }
+
+  /** The hold after a pass is over: the ball is at the receiver's feet and the chance's next kick is offered. */
+  private offerNextKick(): void {
+    nextKick(this.level, this.ball, this.chance);
+    this.flightBoost = null;
+    this.setState('ready');
+  }
 
   /** STREET LEAGUE: a solo goal earns LP for the week's table, up to the daily cap for its match. */
   private awardLeague(newStars: number): void {
@@ -1911,7 +1957,7 @@ export class Game {
     if (!this.paused) portal.gameplayStart();
   }
 
-  /** Puts the ball back on its spot, from any state. This is the whole retry flow. */
+  /** Puts the ball back on its first spot and restarts the chance, from any state. This is the whole retry flow. */
   resetShot(): void {
     if (this.state === 'menu') return;
     const { x, y } = this.level.def.ballStart;
@@ -1928,6 +1974,7 @@ export class Game {
     this.time.clear();
     this.camera.zoomOut();
     this.trail.clear();
+    this.chance.reset();
     this.level.resetShot();
     this.flightBoost = null;
     this.ball.reset(x, y);
@@ -2084,6 +2131,8 @@ export class Game {
     if (this.state === 'replay') this.stepReplay(dt);
     boostFeedback(this, dt);
     this.duel.update(realDt);
+
+    if (this.state === 'received' && this.stateT >= RECEIVE_HOLD) this.offerNextKick();
 
     if (this.frenzy) {
       // In a run the missed shot is over: a short beat later the next match starts, or the run ends.

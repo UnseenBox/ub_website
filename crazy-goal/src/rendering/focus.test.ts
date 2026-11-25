@@ -14,4 +14,7 @@ describe('focusFor', () => {
   it('a goal looks at the goal mouth', () => {
     expect(focusFor('goal', { x: 0, y: 0 }, ball, goal, 1000)).toEqual({ x: 800, y: 170 });
   });
+  it('a pass looks at the receiver spot, not at the ball and not up the pitch from him', () => {
+    expect(focusFor('received', { x: 500, y: 900 }, ball, goal, 1000)).toEqual({ x: 500, y: 900 });
+  });
 });
