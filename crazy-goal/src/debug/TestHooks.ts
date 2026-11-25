@@ -8,6 +8,7 @@ import { Level } from '../levels/Level';
 import { circle, Layer } from '../physics/Collider';
 import { FIXED_DT } from '../physics/PhysicsWorld';
 import { createBody } from '../physics/RigidBody';
+import type { LevelDefinition } from '../levels/LevelDefinition';
 import { portal } from '../portal/Portal';
 import { sweepLevel, type Kick, type SweepResult } from '../levels/sweep';
 
@@ -23,6 +24,8 @@ interface TestApi {
   shoot(angleDeg: number, power: number): void;
   /** Jumps to a level by number (1 based), locked or not. */
   level(n: number): void;
+  /** Loads any definition as a solo match outside the campaign (index -1), to look at a pitch tier. */
+  try(def: LevelDefinition): void;
   info(): Record<string, string | number | boolean>;
   /**
    * Fires every angle at every power at a private copy of a level and lists the shots that
@@ -89,6 +92,10 @@ export function installTestHooks(game: Game): void {
     level: (n) => {
       if (game.state === 'menu') game.play();
       game.loadLevel(n - 1);
+    },
+    try: (def) => {
+      if (game.state === 'menu') game.play();
+      game.loadTrial(def);
     },
     info: () => {
       const b = game.ball.body;

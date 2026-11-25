@@ -1,4 +1,4 @@
-import { clamp, damp } from '../core/math';
+import { clamp, damp, easeOutCubic, lerp } from '../core/math';
 
 export interface ViewRect {
   x: number;
@@ -14,6 +14,19 @@ export interface Frame {
   w: number;
   h: number;
 }
+
+/**
+ * A pitch bigger than the screen: the camera keeps one fixed scale (so the same finger pull is the same kick at
+ * every zoom) and slides over `bounds`. `landscape` / `portrait` is the world area the view should hold.
+ */
+export interface Follow {
+  bounds: ViewRect;
+  landscape: { w: number; h: number };
+  portrait: { w: number; h: number };
+}
+
+/** Per second, how fast the view closes on its target while following. */
+const FOLLOW_DAMPING = 5;
 
 /** Below this width-to-height ratio the window counts as portrait. */
 export const PORTRAIT_ASPECT = 0.85;
@@ -51,6 +64,18 @@ export class Camera {
   private portraitFrame: Frame = { cx: 800, cy: 450, w: 900, h: 1600 };
   /** Portrait only: CSS pixels the controls need above and below the level, as a function of the window height. */
   private portraitPad: ((height: number) => { top: number; bottom: number }) | null = null;
+  private follow: Follow | null = null;
+  private followX = 800;
+  private followY = 450;
+  private targetX = 800;
+  private targetY = 450;
+  /** Window centre minus frame centre, for the strips the controls take on a phone. */
+  private shiftY = 0;
+  private panFromX = 0;
+  private panFromY = 0;
+  private panDur = 0;
+  private panT = 0;
+  private isPanning = false;
   private baseX = 800;
   private baseY = 450;
   private zoomAmount = 0;
@@ -84,20 +109,99 @@ export class Camera {
     this.resize(this.width, this.height, this.dpr);
   }
 
+  /** Null goes back to `setFrames`. With a follow the scale is set in `resize` and never changes afterwards. */
+  setFollow(follow: Follow | null, pad?: (height: number) => { top: number; bottom: number }): void {
+    this.follow = follow;
+    this.portraitPad = follow ? pad ?? null : this.portraitPad;
+    this.isPanning = false;
+    this.resize(this.width, this.height, this.dpr);
+  }
+
+  get following(): boolean {
+    return this.follow !== null;
+  }
+
+  get panning(): boolean {
+    return this.isPanning;
+  }
+
+  /** Where the view should be centred (world units). */
+  focus(x: number, y: number): void {
+    this.targetX = x;
+    this.targetY = y;
+  }
+
+  /** Jumps to the focus. */
+  snap(): void {
+    this.isPanning = false;
+    this.followX = this.clampedX(this.targetX);
+    this.followY = this.clampedY(this.targetY + this.shiftY);
+    this.syncFollow();
+  }
+
+  /** Starts a slow slide from a world point to wherever the focus is. */
+  pan(fromX: number, fromY: number, seconds: number): void {
+    if (!this.follow) return;
+    this.panFromX = fromX;
+    this.panFromY = fromY;
+    this.panDur = Math.max(0.001, seconds);
+    this.panT = 0;
+    this.isPanning = true;
+    this.followX = this.clampedX(fromX);
+    this.followY = this.clampedY(fromY + this.shiftY);
+    this.syncFollow();
+  }
+
+  skipPan(): void {
+    if (!this.isPanning) return;
+    this.isPanning = false;
+    this.snap();
+  }
+
+  private clampedX(x: number): number {
+    const b = this.follow!.bounds;
+    const half = this.visible.w / 2;
+    return b.w <= this.visible.w ? b.x + b.w / 2 : clamp(x, b.x + half, b.x + b.w - half);
+  }
+
+  private clampedY(y: number): number {
+    const b = this.follow!.bounds;
+    const half = this.visible.h / 2;
+    return b.h <= this.visible.h ? b.y + b.h / 2 : clamp(y, b.y + half, b.y + b.h - half);
+  }
+
+  /** Puts the visible rectangle and the base point where the follow position says. */
+  private syncFollow(): void {
+    this.baseX = this.followX;
+    this.baseY = this.followY;
+    this.visible.x = this.followX - this.visible.w / 2;
+    this.visible.y = this.followY - this.visible.h / 2;
+  }
+
   resize(width: number, height: number, dpr: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
     this.dpr = dpr;
     this.portrait = this.width / this.height < PORTRAIT_ASPECT;
-    const frame = this.portrait ? this.portraitFrame : this.landscape;
+    const frame = this.follow ? (this.portrait ? this.follow.portrait : this.follow.landscape) : this.portrait ? this.portraitFrame : this.landscape;
     // The controls sit in strips above and below the level; the level is fitted into what is left between them.
     const pads = this.portrait && this.portraitPad ? this.portraitPad(this.height) : { top: 0, bottom: 0 };
     const roomH = Math.max(1, this.height - pads.top - pads.bottom);
     this.scale = Math.min(this.width / frame.w, roomH / frame.h);
     this.hudScale = this.portrait ? clamp(0.78 / this.scale, 1, 1.7) : clamp(0.72 / this.scale, 1, 1.2);
-    this.baseX = frame.cx;
+    if (this.follow) {
+      const w = frame as { w: number; h: number };
+      this.scale = Math.min(this.width / w.w, roomH / w.h);
+      this.hudScale = this.portrait ? clamp(0.78 / this.scale, 1, 1.7) : clamp(0.72 / this.scale, 1, 1.2);
+      this.shiftY = (this.height / 2 - (pads.top + roomH / 2)) / this.scale;
+      this.visible.w = this.width / this.scale;
+      this.visible.h = this.height / this.scale;
+      this.snap();
+      return;
+    }
+    this.baseX = (frame as Frame).cx;
     // The frame's centre sits in the middle of the room between the strips, not of the window.
-    this.baseY = frame.cy + (this.height / 2 - (pads.top + roomH / 2)) / this.scale;
+    this.baseY = (frame as Frame).cy + (this.height / 2 - (pads.top + roomH / 2)) / this.scale;
     const v = this.visible;
     v.w = this.width / this.scale;
     v.h = this.height / this.scale;
@@ -138,8 +242,25 @@ export class Camera {
   update(dt: number, lookX: number, lookY: number): void {
     this.clock += dt;
     this.zoomAmount = damp(this.zoomAmount, this.zoomTarget, this.zoomTarget > this.zoomAmount ? 9 : 6, dt);
-    this.lookX = damp(this.lookX, (lookX - this.baseX) * 0.035, 4, dt);
-    this.lookY = damp(this.lookY, (lookY - this.baseY) * 0.035, 4, dt);
+    if (this.follow) {
+      // The view slides; the scale never moves, so a pull of the same length is always the same kick.
+      this.lookX = 0;
+      this.lookY = 0;
+      if (this.isPanning) {
+        this.panT += dt;
+        const e = easeOutCubic(this.panT / this.panDur);
+        this.followX = this.clampedX(lerp(this.panFromX, this.targetX, e));
+        this.followY = this.clampedY(lerp(this.panFromY, this.targetY, e) + this.shiftY);
+        if (this.panT >= this.panDur) this.isPanning = false;
+      } else {
+        this.followX = damp(this.followX, this.clampedX(this.targetX), FOLLOW_DAMPING, dt);
+        this.followY = damp(this.followY, this.clampedY(this.targetY + this.shiftY), FOLLOW_DAMPING, dt);
+      }
+      this.syncFollow();
+    } else {
+      this.lookX = damp(this.lookX, (lookX - this.baseX) * 0.035, 4, dt);
+      this.lookY = damp(this.lookY, (lookY - this.baseY) * 0.035, 4, dt);
+    }
 
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
     const amp = this.trauma * this.trauma * SHAKE_PIXELS * this.shakeScale;

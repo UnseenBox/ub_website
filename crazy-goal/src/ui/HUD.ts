@@ -1,3 +1,4 @@
+import { edgePointer } from './Pointers';
 import type { DuelScore, Game } from '../core/Game';
 import { rtl, tr } from '../core/i18n';
 import { clamp01, easeOutBack, easeOutCubic, lerp, TAU } from '../core/math';
@@ -121,6 +122,7 @@ export class Hud {
       ctx.restore();
     }
     if (g.state === 'menu') return;
+    if (cam.following && g.shotRule === 'free') this.drawPointers(ctx, g, u);
 
     if (g.tip && (g.state === 'ready' || g.state === 'aiming') && !g.paused) {
       // A hint (six misses in a row) sits under the goal, clear of the controls; scoring tips sit under the kerb.
@@ -147,6 +149,29 @@ export class Hud {
       this.drawCard(ctx, g, u);
       this.drawBanner(ctx, g);
     }
+  }
+
+  /** A small arrow on the edge of the screen for the goal while it is out of view (mates join it later). */
+  private drawPointers(ctx: CanvasRenderingContext2D, g: Game, u: number): void {
+    const { goal } = g.level.def;
+    const p = edgePointer({ x: goal.x, y: goal.lineY }, g.camera.visible, 46 * u);
+    if (!p) return;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    ctx.scale(u, u);
+    ctx.beginPath();
+    ctx.moveTo(20, 0);
+    ctx.lineTo(-12, -15);
+    ctx.lineTo(-12, 15);
+    ctx.closePath();
+    ctx.fillStyle = '#ffd23f';
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
   }
 
   /**

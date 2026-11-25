@@ -53,7 +53,9 @@ import type { RigidBody } from '../physics/RigidBody';
 import { aimOffset } from '../rendering/AimArt';
 import { saveSession, loadSession, firstScreen, type SessionScreen } from './session';
 import { analytics, wireAnalytics } from '../analytics/Analytics';
-import { Camera } from '../rendering/Camera';
+import { PITCH } from '../../data/levels/pitch';
+import { Camera, type Follow } from '../rendering/Camera';
+import { focusFor } from '../rendering/focus';
 import { Renderer } from '../rendering/Renderer';
 import { SaveManager, freshLevelRecord, type LevelRecord } from '../save/SaveManager';
 import { scoreShot } from '../scoring/ScoreSystem';
@@ -76,6 +78,15 @@ import type { GameState } from './GameState';
 import { Time } from './Time';
 
 /** Coins for watching a rewarded ad on a portal. The shop stays the coin-free alternative. */
+/** The world area a following camera holds: wide windows get the landscape box, phones the portrait one. */
+const FOLLOW_VIEW = { landscape: { w: 1500, h: 1150 }, portrait: { w: 880, h: 1150 } };
+/** The follow camera may show this much beyond the pitch: left, right and bottom, then the top (the goal net). */
+const FOLLOW_MARGIN = { side: 140, top: 260 };
+/** The slow slide from the far end of the pitch to the kicker at the start of a match. */
+const PAN_SECONDS = 1.1;
+/** Where that slide starts: near the goal. */
+const PAN_FROM = { x: 800, y: 300 };
+
 const REWARD_COINS = 30;
 /** A ball slower than this for STILL_SECONDS is over. */
 const BEND_STEPS = [-1, -0.5, 0, 0.5, 1] as const;
@@ -682,6 +693,18 @@ export class Game {
     // Solo: the level is fitted between a strip for the coach card and the coins above it and a strip for the
     // controls below it, so nothing on a phone is drawn over the pitch. A duel keeps its own framing.
     const solo = this.shotRule === 'free';
+    const tier = this.level.def.tier;
+    if (solo && tier && PITCH[tier].follow) {
+      const follow: Follow = {
+        bounds: { x: arena.x - FOLLOW_MARGIN.side, y: arena.y - FOLLOW_MARGIN.top, w: arena.w + FOLLOW_MARGIN.side * 2, h: arena.h + FOLLOW_MARGIN.top + FOLLOW_MARGIN.side },
+        ...FOLLOW_VIEW,
+      };
+      this.camera.setFollow(follow, (height) => ({ top: Math.max(100, height * 0.15), bottom: Math.max(158, height * 0.24) }));
+      this.aimFollowCamera();
+      this.camera.snap();
+      return;
+    }
+    this.camera.setFollow(null);
     this.camera.setFrames(
       // Wide screens: solo play frames just the pitch, the goal net above it and the near boards below, so the
       // pitch fills the height of a desktop window; the controls and the score live in the room either side.
@@ -690,6 +713,14 @@ export class Game {
       solo ? { cx, cy: arena.y - 95 + (arena.h + 120) / 2, w: arena.w + 110, h: arena.h + 120 } : { cx, cy: arena.y - 390 + tall / 2, w: arena.w + 110, h: tall },
       solo ? (height) => ({ top: Math.max(100, height * 0.15), bottom: Math.max(158, height * 0.24) }) : undefined,
     );
+  }
+
+  /** Tells a following camera where to look this frame. */
+  private aimFollowCamera(): void {
+    const b = this.ball.body;
+    const { goal } = this.level.def;
+    const at = focusFor(this.state, this.level.def.ballStart, { x: this.ball.renderX, y: this.ball.renderY, vx: b.vx, vy: b.vy }, { x: goal.x, y: goal.lineY }, this.camera.visible.h);
+    this.camera.focus(at.x, at.y);
   }
 
   /** The boost to draw on the ball right now: the one armed while waiting, the one in play once struck. */
@@ -739,6 +770,16 @@ export class Game {
     this.install(new Level(def, -1), freshLevelRecord());
   }
 
+  /** Development: any definition as a solo match outside the campaign (no save, no next). */
+  loadTrial(def: LevelDefinition): void {
+    this.shotRule = 'free';
+    this.onShotEnd = null;
+    this.clearDuelState();
+    this.duelScore = null;
+    this.duelLook = null;
+    this.install(new Level(def, -1), freshLevelRecord());
+  }
+
   private install(level: Level, record: LevelRecord): void {
     // A new stadium: whatever was still ringing from the last one stops, and its crowd starts over.
     this.audio.stopEffects();
@@ -764,6 +805,12 @@ export class Game {
     this.guideAssisted = false;
     this.guideKey = '';
     this.buildDemo();
+    // A new match on a big pitch opens with a slow slide from the goal down to the kicker.
+    if (this.camera.following) {
+      this.aimFollowCamera();
+      if (this.shotRule === 'free' && record.attempts === 0) this.camera.pan(PAN_FROM.x, PAN_FROM.y, PAN_SECONDS);
+      else this.camera.snap();
+    }
     if (this.guideDef()) {
       this.kick.type = 'ground';
       this.kick.bend = 0;
@@ -1394,6 +1441,11 @@ export class Game {
   private handlePointer(realDt: number): void {
     const p = this.input.pointer;
     if (p.pressed) {
+      // A touch during the opening slide only skips it: the pull starts with the next one.
+      if (this.camera.panning) {
+        this.camera.skipPan();
+        return;
+      }
       // A tap on the pitch after a miss is "go again": it resets and starts the next pull at once. After a goal
       // only the AGAIN and NEXT MATCH buttons act, so a tap anywhere else must not replay the match.
       if (this.state === 'missed') this.retryShot();
@@ -2021,6 +2073,7 @@ export class Game {
     this.celebration.update(realDt);
     if (this.goalFlash > 0) this.goalFlash = Math.max(0, this.goalFlash - realDt * 1.5);
     aimOffset(this.shot, this.time.elapsed, this.aimDraw);
+    if (this.camera.following) this.aimFollowCamera();
     this.camera.update(realDt, ball.renderX, ball.renderY);
     if (this.state === 'goal') this.syncButtons(false);
     if (this.banner) this.banner.t += realDt;
