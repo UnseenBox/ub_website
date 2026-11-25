@@ -4,6 +4,7 @@ import { Goal } from '../goal/Goal';
 import { Bell } from '../mechanics/Bell';
 import { Bumper } from '../mechanics/Bumper';
 import { Cat } from '../mechanics/Cat';
+import { HUMAN_KEEPER, Keeper } from '../mechanics/Keeper';
 import { Fan } from '../mechanics/Fan';
 import { Glass } from '../mechanics/Glass';
 import type { Mechanic, MechEventKind, MechSink, StepInfo } from '../mechanics/Mechanic';
@@ -119,7 +120,7 @@ export class Level {
   readonly boundaryJoints: { x: number; y: number; kerb: boolean }[] = [];
   private readonly playablePoints: Point[] = [];
   /** The goalkeeper, if this level has one. */
-  readonly keeper: Cat | null;
+  readonly keeper: Keeper | null;
   readonly hasKeeper: boolean;
   /** Where the level's coin hangs. */
   readonly coin: Point;
@@ -146,7 +147,7 @@ export class Level {
     this.goal = new Goal(def.goal);
     this.build();
     for (const m of def.mechanics) this.addMechanic(m);
-    this.keeper = this.mechanics.find((m): m is Cat => m instanceof Cat) ?? null;
+    this.keeper = this.mechanics.find((m): m is Keeper => m instanceof Keeper) ?? null;
     this.hasKeeper = this.keeper !== null;
     this.coin = def.coin ?? coinSpot(def.id, def.arena, def.ballStart, def.goal, this.world.statics);
   }
@@ -297,6 +298,9 @@ export class Level {
       case 'cat':
         m = new Cat(def, this.world, this.goal);
         break;
+      case 'keeper':
+        m = new Keeper({ ...HUMAN_KEEPER, standOff: def.standOff ?? 58, speed: def.speed }, this.world, this.goal);
+        break;
       case 'bumper':
         m = new Bumper(def, this.world);
         break;
@@ -319,6 +323,15 @@ export class Level {
       b.gone = false;
       b.body.layer = Layer.Solid;
     }
+    this.boost = null;
+    this.fireSpent = false;
+    this.magnetOn = false;
+    this.lastBurn = null;
+  }
+
+  /** A new kick inside the same chance: mechanics may react again, and the boost is spent. */
+  nextTouch(ball: RigidBody): void {
+    for (const m of this.mechanics) m.touch(ball);
     this.boost = null;
     this.fireSpent = false;
     this.magnetOn = false;

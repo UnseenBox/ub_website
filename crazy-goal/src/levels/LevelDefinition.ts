@@ -92,6 +92,8 @@ export type MechanicDef =
   | { type: 'boost'; x: number; y: number; w: number; h: number; angle: number }
   /** Mimi, the neighbourhood cat, guarding the goal. `speed` is how fast she can move. */
   | { type: 'cat'; speed: number }
+  /** A goalkeeper in a kit: `speed` is how fast he moves, `standOff` how far off his line he stands. */
+  | { type: 'keeper'; speed: number; standOff?: number }
   /** A round pinball bumper: kicks the ball away hard with a flash and a ring. */
   | { type: 'bumper'; x: number; y: number }
   /** A spinning bar that turns around its centre. `w` is its length, `speed` radians per second. */

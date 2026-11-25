@@ -3,6 +3,7 @@ import { Bell, BELL_RADIUS } from '../mechanics/Bell';
 import { Bumper, BUMPER_RADIUS } from '../mechanics/Bumper';
 import { Cat, CAT_RADIUS } from '../mechanics/Cat';
 import { Fan } from '../mechanics/Fan';
+import { Keeper } from '../mechanics/Keeper';
 import { Glass } from '../mechanics/Glass';
 import type { Mechanic } from '../mechanics/Mechanic';
 import { Pipe, PIPE_RADIUS } from '../mechanics/Pipe';
@@ -66,7 +67,7 @@ export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, t
     ctx.arc(m.def.x, m.def.y, BELL_RADIUS + 9, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (m instanceof Scooter || m instanceof Cat || m instanceof Glass) {
+  } else if (m instanceof Scooter || m instanceof Keeper || m instanceof Glass) {
     drawMovingShadow(ctx, m);
   } else if (m instanceof Bumper || m instanceof Spinner) {
     drawMovingShadow(ctx, m);
@@ -84,6 +85,16 @@ export function drawMechanicSolid(ctx: CanvasRenderingContext2D, m: Mechanic, ti
   else if (m instanceof Glass) drawGlass(ctx, m);
   else if (m instanceof Bell) drawBell(ctx, m);
   else if (m instanceof Cat) drawCat(ctx, m, time);
+  else if (m instanceof Keeper) drawKeeper(ctx, m);
+}
+
+/** Placeholder: a circle in the keeper kit. The person is drawn later. */
+function drawKeeper(ctx: CanvasRenderingContext2D, m: Keeper): void {
+  const b = m.body;
+  ctx.fillStyle = '#2f9e44';
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, b.shape.kind === 'circle' ? b.shape.r : 24, 0, TAU);
+  ctx.fill();
 }
 
 function drawMovingShadow(ctx: CanvasRenderingContext2D, m: Mechanic): void {
@@ -108,9 +119,10 @@ function drawMovingShadow(ctx: CanvasRenderingContext2D, m: Mechanic): void {
     ctx.beginPath();
     ctx.ellipse(m.x + 11, m.y + 9, BUMPER_RADIUS * 0.95, BUMPER_RADIUS * 0.9, 0, 0, TAU);
     ctx.fill();
-  } else if (m instanceof Cat) {
+  } else if (m instanceof Keeper) {
+    const r = m.body.shape.kind === 'circle' ? m.body.shape.r : CAT_RADIUS;
     ctx.beginPath();
-    ctx.ellipse(m.body.x + 9, m.body.y + 8, CAT_RADIUS * 0.95, CAT_RADIUS * 0.9, 0, 0, TAU);
+    ctx.ellipse(m.body.x + 9, m.body.y + 8, r * 0.95, r * 0.9, 0, 0, TAU);
     ctx.fill();
   } else if (m instanceof Glass && !m.broken) {
     // Glass throws a pale shadow: light goes through it.
