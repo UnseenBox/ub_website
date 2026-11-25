@@ -127,6 +127,8 @@ export class Portal {
   private lastMidroll = 0;
   /** Set once the audio manager asks to be told about the platform's own mute toggle. */
   private muteWatcher: ((muted: boolean) => void) | null = null;
+  /** Waiting for the first gameplayStart (see onFirstGameplayStart). */
+  private firstPlay: (() => void) | null = null;
 
   /** Boots the SDK in the background; never blocks the game. */
   async init(): Promise<void> {
@@ -290,9 +292,20 @@ export class Portal {
     }
   }
 
+  /**
+   * Runs `listener` once, at the first gameplayStart of the page load. Every way into play reports itself through
+   * gameplayStart, so this is where work that can wait for play to begin hangs. Register before play can start.
+   */
+  onFirstGameplayStart(listener: () => void): void {
+    this.firstPlay = listener;
+  }
+
   gameplayStart(): void {
     this.playing = true;
     this.syncGameplay();
+    const first = this.firstPlay;
+    this.firstPlay = null;
+    first?.();
   }
 
   gameplayStop(): void {

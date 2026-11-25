@@ -1,4 +1,4 @@
-sfx.wav is built by scripts/build-sfx.py from these recordings.
+sfx.mp3 is built by scripts/build-sfx.py from these recordings.
 
 Sound packs by Kenney (www.kenney.nl):
 

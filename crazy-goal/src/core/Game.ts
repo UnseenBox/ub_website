@@ -30,7 +30,8 @@ import tinSfxUrl from '../../assets/sfx/tin.mp3?url';
 import whistleSfxUrl from '../../assets/sfx/whistle.mp3?url';
 import woodSfxUrl from '../../assets/sfx/wood.mp3?url';
 import sfxIndex from '../assets/sfx.json';
-import sfxUrl from '../assets/sfx.wav?url';
+import sfxUrl from '../assets/sfx.mp3?url';
+import { loadAudioAfterPlayStarts } from '../audio/lateAudio';
 import { SoundLibrary } from '../audio/SoundLibrary';
 import { Ball } from '../ball/Ball';
 import { BallTrail } from '../ball/BallTrail';
@@ -356,8 +357,6 @@ export class Game {
     // CrazyGames' own mute switch takes priority over the player's in-game toggle.
     portal.watchMute((muted) => this.audio.setPlatformMuted(muted));
     this.audio.loadSheet(sfxUrl, sfxIndex);
-    // Crowd cheering as background music (loops on the music bus).
-    this.audio.loadMusic(bgMusicUrl);
     // New recordings replace the old sheet sounds (clips take priority in AudioManager.play).
     this.audio.loadClip('goal', goalSfxUrl);
     this.audio.loadClip('meow', funnyMeowSfxUrl);
@@ -371,12 +370,21 @@ export class Game {
     this.audio.loadClip('tin', tinSfxUrl);
     this.audio.loadClip('whistle', whistleSfxUrl);
     this.audio.loadClip('wood', woodSfxUrl);
-    // Ability (boost) sounds.
-    this.audio.loadClip('boost_fire', fireAbilitySfxUrl);
-    this.audio.loadClip('boost_magnet', magnetAbilitySfxUrl);
-    this.audio.loadClip('boost_rubber', rubberAbilitySfxUrl);
-    this.audio.loadClip('power_up', powerUpSfxUrl);
     this.audio.loadClip('kick_ball', kickBallSfxUrl);
+    // The rest waits until play has started, to keep the download before the first match small.
+    loadAudioAfterPlayStarts({
+      onFirstPlay: (run) => portal.onFirstGameplayStart(run),
+      onGoal: (run) => this.events.on('GOAL_SCORED', run),
+      // Crowd cheering as background music (loops on the music bus).
+      music: () => this.audio.loadMusic(bgMusicUrl),
+      // Ability (boost) sounds.
+      abilities: () => {
+        this.audio.loadClip('boost_fire', fireAbilitySfxUrl);
+        this.audio.loadClip('boost_magnet', magnetAbilitySfxUrl);
+        this.audio.loadClip('boost_rubber', rubberAbilitySfxUrl);
+        this.audio.loadClip('power_up', powerUpSfxUrl);
+      },
+    });
     setUiClick(() => this.sounds.click());
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.camera.shakeScale = 0.3;

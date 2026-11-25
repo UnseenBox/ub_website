@@ -222,7 +222,7 @@ To add a street, add a template to `DUEL_TEMPLATES` and check it with `__cg.duel
 
 ## Sound
 
-The effects are recordings, not synthesis. They come from two CC0 packs by Kenney (Impact Sounds, Interface Sounds; see `src/assets/CREDITS.txt`). `scripts/build-sfx.py` picks the clips the game uses, trims and levels them, and packs them end to end into one file, `src/assets/sfx.wav`, with `src/assets/sfx.json` saying where each starts. One file means one download and one decode, and WAV plays on every browser.
+The effects are recordings, not synthesis. They come from two CC0 packs by Kenney (Impact Sounds, Interface Sounds; see `src/assets/CREDITS.txt`). `scripts/build-sfx.py` picks the clips the game uses, trims and levels them, and packs them end to end into one mono MP3, `src/assets/sfx.mp3` (needs ffmpeg), with `src/assets/sfx.json` saying where each starts. One file means one download and one decode. `src/audio/budget.test.ts` holds the size limits of the sounds; the music and the ability sounds are only downloaded once play has started (`src/audio/lateAudio.ts`).
 
 `SoundLibrary.ts` decides what plays when: it layers clips (a ball thump under whatever was hit), picks a heavier recording for a harder hit, and detunes each play slightly so repeats do not sound stamped. Three things are still synthesised: the taxi alarm and the scooter horn, which are electronic in real life, and the cat, for which there is no recording yet.
 
