@@ -8,7 +8,8 @@ import { Level } from '../levels/Level';
 import { circle, Layer } from '../physics/Collider';
 import { FIXED_DT } from '../physics/PhysicsWorld';
 import { createBody } from '../physics/RigidBody';
-import type { LevelDefinition } from '../levels/LevelDefinition';
+import type { LevelDefinition, Tier } from '../levels/LevelDefinition';
+import { m, PITCH, pitchOf } from '../../data/levels/pitch';
 import { portal } from '../portal/Portal';
 import { sweepLevel, type Kick, type SweepResult } from '../levels/sweep';
 
@@ -26,6 +27,8 @@ interface TestApi {
   level(n: number): void;
   /** Loads any definition as a solo match outside the campaign (index -1), to look at a pitch tier. */
   try(def: LevelDefinition): void;
+  /** Loads an empty chance on pitch tier `n` (1 to 5), to look at its stands. */
+  tier(n: Tier): void;
   info(): Record<string, string | number | boolean>;
   /**
    * Fires every angle at every power at a private copy of a level and lists the shots that
@@ -96,6 +99,21 @@ export function installTestHooks(game: Game): void {
     try: (def) => {
       if (game.state === 'menu') game.play();
       game.loadTrial(def);
+    },
+    tier: (n) => {
+      if (game.state === 'menu') game.play();
+      game.loadTrial({
+        id: `tier-${n}`,
+        name: PITCH[n].name,
+        hint: '',
+        ...pitchOf(n),
+        ballStart: m(0, 9),
+        walls: [],
+        mechanics: [],
+        theme: 'stadium',
+        stars: [1, 1],
+        tier: n,
+      });
     },
     info: () => {
       const b = game.ball.body;
