@@ -135,6 +135,11 @@ export class Camera {
     return this.follow !== null;
   }
 
+  /** The world rectangle the view slides over, or null when the camera is fixed. */
+  get followBounds(): ViewRect | null {
+    return this.follow ? this.follow.bounds : null;
+  }
+
   get panning(): boolean {
     return this.isPanning;
   }

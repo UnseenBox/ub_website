@@ -12,6 +12,7 @@ import { drawTag } from './DuelArt';
 import type { Camera, ViewRect } from './Camera';
 import { drawGoalCue, drawGoalFrame, drawNet, paintGoalFloor } from './GoalArt';
 import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows } from './MechanicArt';
+import { cacheKey, cacheScale } from './cacheScale';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
 import { paintPitch, pitchPath } from './PitchArt';
 import { drawCrowdFlashes, paintStands } from './StadiumArt';
@@ -38,6 +39,7 @@ export class Renderer {
   private scratch: HTMLCanvasElement | null = null;
   private readonly cacheRect: ViewRect = { x: 0, y: 0, w: 1, h: 1 };
   private dirty = true;
+  private builtKey = '';
   /**
    * When a resize asked for the static layer to be repainted. While the window is still changing size
    * (a phone's address bar sliding away mid-drag fires a resize every frame) the old layer is stretched
@@ -77,19 +79,36 @@ export class Renderer {
 
   private rebuild(g: Game): void {
     const cam = this.camera;
-    const k = cam.scale * cam.dpr;
-    // Whole device pixels, so the cached layer lands 1:1 on the screen and stays sharp.
-    const marginPx = Math.round(CACHE_MARGIN * k);
-    const w = this.canvas.width + marginPx * 2;
-    const h = this.canvas.height + marginPx * 2;
+    const fb = cam.followBounds;
+    let k: number;
+    let w: number;
+    let h: number;
+    const r = this.cacheRect;
+    if (fb) {
+      // The whole follow area, at the screen's resolution unless that would not fit in canvas memory.
+      k = cacheScale(fb.w, fb.h, cam.scale * cam.dpr);
+      w = Math.max(1, Math.round(fb.w * k));
+      h = Math.max(1, Math.round(fb.h * k));
+      r.x = fb.x;
+      r.y = fb.y;
+      r.w = fb.w;
+      r.h = fb.h;
+      this.builtKey = cacheKey(r, k);
+    } else {
+      k = cam.scale * cam.dpr;
+      // Whole device pixels, so the cached layer lands 1:1 on the screen and stays sharp.
+      const marginPx = Math.round(CACHE_MARGIN * k);
+      w = this.canvas.width + marginPx * 2;
+      h = this.canvas.height + marginPx * 2;
+      r.x = cam.visible.x - marginPx / k;
+      r.y = cam.visible.y - marginPx / k;
+      r.w = w / k;
+      r.h = h / k;
+      this.builtKey = '';
+    }
     const cache = this.cache ?? document.createElement('canvas');
     cache.width = w;
     cache.height = h;
-    const r = this.cacheRect;
-    r.x = cam.visible.x - marginPx / k;
-    r.y = cam.visible.y - marginPx / k;
-    r.w = w / k;
-    r.h = h / k;
 
     const ctx = cache.getContext('2d');
     if (!ctx) return;
@@ -127,6 +146,10 @@ export class Renderer {
   render(g: Game): void {
     if (this.resizedAt && performance.now() - this.resizedAt > RESIZE_SETTLE_MS) {
       this.resizedAt = 0;
+      this.dirty = true;
+    }
+    const fb = this.camera.followBounds;
+    if (fb && !this.resizedAt && this.cache && cacheKey(fb, cacheScale(fb.w, fb.h, this.camera.scale * this.camera.dpr)) !== this.builtKey) {
       this.dirty = true;
     }
     if (this.dirty || !this.cache) this.rebuild(g);
