@@ -3,7 +3,6 @@ import { Bell, BELL_RADIUS } from '../mechanics/Bell';
 import { Bumper, BUMPER_RADIUS } from '../mechanics/Bumper';
 import { Cat, CAT_RADIUS } from '../mechanics/Cat';
 import { Fan } from '../mechanics/Fan';
-import { Keeper } from '../mechanics/Keeper';
 import { Glass } from '../mechanics/Glass';
 import type { Mechanic } from '../mechanics/Mechanic';
 import { Pipe, PIPE_RADIUS } from '../mechanics/Pipe';
@@ -14,6 +13,8 @@ import { Sand, Slope } from '../mechanics/Zones';
 import { SUN_X, SUN_Y } from './ArenaArt';
 import { roundRect } from './DrawUtils';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
+import { drawFootballer, drawFootballerShadow } from './PlayerArt';
+import { footballerFor, type PitchScene } from './playerLooks';
 
 const GLASS_LIFT = 38;
 const GATE_LIFT = 30;
@@ -53,8 +54,11 @@ export function paintMechanicShadows(ctx: CanvasRenderingContext2D, mechanics: r
 }
 
 /** Things that lie flat: drawn straight after the ground, under every solid. */
-export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, time: number): void {
-  if (m instanceof Sand) drawSand(ctx, m);
+export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, time: number, scene: PitchScene): void {
+  // Players move, so their shadows are laid live, here, and never in the cached layer.
+  const player = footballerFor(m, scene, time);
+  if (player) drawFootballerShadow(ctx, player);
+  else if (m instanceof Sand) drawSand(ctx, m);
   else if (m instanceof Slope) (m.boost ? drawBoost : drawSlope)(ctx, m, time);
   else if (m instanceof Fan) drawFan(ctx, m, time);
   else if (m instanceof Pipe) drawPipe(ctx, m, time);
@@ -67,7 +71,7 @@ export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, t
     ctx.arc(m.def.x, m.def.y, BELL_RADIUS + 9, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
-  } else if (m instanceof Scooter || m instanceof Keeper || m instanceof Glass) {
+  } else if (m instanceof Scooter || m instanceof Cat || m instanceof Glass) {
     drawMovingShadow(ctx, m);
   } else if (m instanceof Bumper || m instanceof Spinner) {
     drawMovingShadow(ctx, m);
@@ -75,8 +79,10 @@ export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, t
 }
 
 /** Things that stand up: drawn in depth order with the ball. */
-export function drawMechanicSolid(ctx: CanvasRenderingContext2D, m: Mechanic, time: number): void {
-  if (m instanceof Tyre) {
+export function drawMechanicSolid(ctx: CanvasRenderingContext2D, m: Mechanic, time: number, scene: PitchScene): void {
+  const player = footballerFor(m, scene, time);
+  if (player) drawFootballer(ctx, { ...player, shadow: false });
+  else if (m instanceof Tyre) {
     if (!m.gone) drawTyre(ctx, m);
   } else if (m instanceof Bumper) {
     if (!m.gone) drawBumper(ctx, m, time);
@@ -85,16 +91,6 @@ export function drawMechanicSolid(ctx: CanvasRenderingContext2D, m: Mechanic, ti
   else if (m instanceof Glass) drawGlass(ctx, m);
   else if (m instanceof Bell) drawBell(ctx, m);
   else if (m instanceof Cat) drawCat(ctx, m, time);
-  else if (m instanceof Keeper) drawKeeper(ctx, m);
-}
-
-/** Placeholder: a circle in the keeper kit. The person is drawn later. */
-function drawKeeper(ctx: CanvasRenderingContext2D, m: Keeper): void {
-  const b = m.body;
-  ctx.fillStyle = '#2f9e44';
-  ctx.beginPath();
-  ctx.arc(b.x, b.y, b.shape.kind === 'circle' ? b.shape.r : 24, 0, TAU);
-  ctx.fill();
 }
 
 function drawMovingShadow(ctx: CanvasRenderingContext2D, m: Mechanic): void {
@@ -119,7 +115,7 @@ function drawMovingShadow(ctx: CanvasRenderingContext2D, m: Mechanic): void {
     ctx.beginPath();
     ctx.ellipse(m.x + 11, m.y + 9, BUMPER_RADIUS * 0.95, BUMPER_RADIUS * 0.9, 0, 0, TAU);
     ctx.fill();
-  } else if (m instanceof Keeper) {
+  } else if (m instanceof Cat) {
     const r = m.body.shape.kind === 'circle' ? m.body.shape.r : CAT_RADIUS;
     ctx.beginPath();
     ctx.ellipse(m.body.x + 9, m.body.y + 8, r * 0.95, r * 0.9, 0, 0, TAU);

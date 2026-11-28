@@ -193,8 +193,10 @@ export class Renderer {
     pitchPath(ctx, level);
     ctx.rect(goal.leftPostX, goal.backY, goal.rightPostX - goal.leftPostX, goal.depth);
     ctx.clip();
+    // What the players on the pitch are drawn from.
+    const scene = { level, ball };
     for (const m of level.mechanics) {
-      drawMechanicGround(ctx, m, time);
+      drawMechanicGround(ctx, m, time, scene);
       if (m instanceof Tyre && m.gone) drawScorch(ctx, m.x, m.y, TYRE_RADIUS * 2, TYRE_RADIUS * 2, 0);
     }
     ctx.restore();
@@ -214,7 +216,7 @@ export class Renderer {
     const sortY = lift > 26 ? Number.POSITIVE_INFINITY : Math.max(ball.renderY, goal.lineY + 1);
     for (const b of level.blocks) if (b.y < sortY && !b.gone) drawBlock(ctx, b, time);
     for (const j of level.boundaryJoints) if (!j.kerb && j.y < sortY) drawBoundaryJoint(ctx, j);
-    for (const m of level.mechanics) if (m.sortY !== null && m.sortY < sortY) drawMechanicSolid(ctx, m, time);
+    for (const m of level.mechanics) if (m.sortY !== null && m.sortY < sortY) drawMechanicSolid(ctx, m, time, scene);
     const patch = look ? look.attacker : g.skin.patch;
     const paintBall = (): void => {
       // Up in the air the ball is drawn higher on the screen, a little bigger, above its shadow.
@@ -238,7 +240,7 @@ export class Renderer {
     if (!inGoal) paintBall();
     for (const b of level.blocks) if (b.y >= sortY && !b.gone) drawBlock(ctx, b, time);
     for (const j of level.boundaryJoints) if (!j.kerb && j.y >= sortY) drawBoundaryJoint(ctx, j);
-    for (const m of level.mechanics) if (m.sortY !== null && m.sortY >= sortY) drawMechanicSolid(ctx, m, time);
+    for (const m of level.mechanics) if (m.sortY !== null && m.sortY >= sortY) drawMechanicSolid(ctx, m, time, scene);
 
     g.particles.draw(ctx);
     if (aiming) drawAimOver(ctx, ball, bx, by, shot, g.preview, time);

@@ -1,3 +1,4 @@
+import type { ClubId } from '../../data/clubs';
 import type { RivalAct } from '../mechanics/Rival';
 
 export interface Point {
@@ -175,6 +176,8 @@ export interface LevelDefinition {
   boss?: boolean;
   /** Which pitch size the level is built on. Left out for the old campaign streets. */
   tier?: Tier;
+  /** The club the level's defenders play for. Left out: DERB LIONS. */
+  rival?: ClubId;
   /** The run the starter, the player on the ball, makes once the first kick is struck. Needs a `tier`. */
   starterRun?: RunDef;
   /** The kicks the chance allows, the shot included, never more than 5. Left out: one more than its mates. Needs a `tier`. */
