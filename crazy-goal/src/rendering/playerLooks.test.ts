@@ -4,7 +4,9 @@ import { m, pitchOf } from '../../data/levels/pitch';
 import { Ball } from '../ball/Ball';
 import { Level } from '../levels/Level';
 import type { LevelDefinition } from '../levels/LevelDefinition';
-import { paintMechanicShadows } from './MechanicArt';
+import type { Mechanic } from '../mechanics/Mechanic';
+import { FIXED_DT } from '../physics/PhysicsWorld';
+import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows, solidsByDepth, type Solid } from './MechanicArt';
 import { footballerFor, HOLD_GAP, type PitchScene } from './playerLooks';
 
 function def(over: Partial<LevelDefinition> = {}): LevelDefinition {
@@ -100,6 +102,7 @@ describe('footballerFor', () => {
     const keeper = s.level.keeper!;
     expect(footballerFor(keeper, s, 0)!.pose).toBe('idle');
     keeper.dive = 0.6;
+    keeper.lean = 0.9;
     expect(footballerFor(keeper, s, 0.1)!.pose).toBe('dive');
     keeper.dive = 0;
     expect(footballerFor(keeper, s, 0.2)!.pose).toBe('idle');
@@ -121,7 +124,7 @@ describe('footballerFor', () => {
     }
   });
 
-  it('dives to where the ball will cross him, even before he has stopped drifting the other way', () => {
+  it('dives to where the ball will cross him, not the way he was still drifting as it started', () => {
     const s = scene();
     const keeper = s.level.keeper!;
     const k = keeper.body;
@@ -131,10 +134,64 @@ describe('footballerFor', () => {
       s.ball.body.vx = side * 400;
       s.ball.body.vy = -900;
       keeper.dive = 1;
-      keeper.lean = -side * 0.4;
-      expect(Math.sign(Math.cos(footballerFor(keeper, s, side + 5)!.facing))).toBe(side);
+      keeper.lean = -side * 0.8;
+      // Still going the wrong way: he is not down yet.
+      expect(footballerFor(keeper, s, side + 5)!.pose).toBe('idle');
+      keeper.lean = side * 0.8;
+      const look = footballerFor(keeper, s, side + 5.02)!;
+      expect(look.pose).toBe('dive');
+      expect(Math.sign(Math.cos(look.facing))).toBe(side);
       keeper.dive = 0;
-      footballerFor(keeper, s, side + 5.02);
+      footballerFor(keeper, s, side + 5.04);
+    }
+  });
+
+  it('stays on his feet for a shot straight at him, with no more than the drift he had left', () => {
+    const s = scene();
+    const keeper = s.level.keeper!;
+    put(s, keeper.body.x, keeper.body.y + 140);
+    s.ball.body.vy = -900;
+    keeper.dive = 1;
+    // Between shots he paces at up to 0.3 of his speed.
+    for (const [i, lean] of [0.3, 0.1, 0, -0.3, 0].entries()) {
+      keeper.lean = lean;
+      expect(footballerFor(keeper, s, i / 60)!.pose).toBe('idle');
+    }
+  });
+
+  it('stays down for the rest of a dive once he has set off, though he stops where the ball is', () => {
+    const s = scene();
+    const keeper = s.level.keeper!;
+    keeper.dive = 1;
+    keeper.lean = 0.9;
+    expect(footballerFor(keeper, s, 0)!.pose).toBe('dive');
+    keeper.dive = 0.4;
+    keeper.lean = 0;
+    expect(footballerFor(keeper, s, 0.1)!.pose).toBe('dive');
+    keeper.dive = 0;
+    expect(footballerFor(keeper, s, 0.2)!.pose).toBe('idle');
+    // The next dive starts from his feet again.
+    keeper.dive = 1;
+    expect(footballerFor(keeper, s, 0.3)!.pose).toBe('idle');
+  });
+
+  it.each([160, 260])('on his own legs (speed %i) stays up for a shot at him and goes down for one beside him', (speed) => {
+    for (const [offset, goesDown] of [[0, false], [90, true], [-90, true]] as const) {
+      const s = scene({ mechanics: [{ type: 'keeper', speed }] });
+      const keeper = s.level.keeper!;
+      put(s, keeper.body.x + offset, keeper.body.y + 400);
+      const ball = s.ball.body;
+      ball.vy = -900;
+      let dived = false;
+      let down = false;
+      for (let t = FIXED_DT; ball.y > keeper.body.y; t += FIXED_DT) {
+        keeper.move(FIXED_DT, ball, true, null);
+        ball.y += ball.vy * FIXED_DT;
+        dived ||= keeper.dive > 0;
+        down ||= footballerFor(keeper, s, t)!.pose === 'dive';
+      }
+      expect(dived).toBe(true);
+      expect(down).toBe(goesDown);
     }
   });
 
@@ -217,7 +274,79 @@ describe('footballerFor', () => {
   });
 });
 
+/** How many player shadows a drawing routine lays. */
+function shadowsLaid(draw: (ctx: CanvasRenderingContext2D) => void): number {
+  const fills: string[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, {
+    get: (s, key: string) => (key === 'fill' ? () => void fills.push(String(s.fillStyle)) : (s[key] ?? (() => {}))),
+    set: (s, key: string, value) => {
+      s[key] = value;
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+  draw(ctx);
+  return fills.filter((f) => f.startsWith('rgba(44,52,112')).length;
+}
+
+describe('solidsByDepth', () => {
+  /**
+   * A rival near the shooter listed first, something flat, a rival near the goal and a mate between them. The level
+   * itself adds the starter, behind the ball, before its other mates.
+   */
+  function crowd(): Mechanic[] {
+    const { level } = scene({
+      mechanics: [
+        { type: 'rival', ...m(1, 9) },
+        { type: 'sand', ...m(0, 7), w: 80, h: 80 },
+        { type: 'rival', ...m(-1, 3) },
+        { type: 'mate', ...m(2, 6) },
+      ],
+    });
+    return [...level.mechanics];
+  }
+
+  it('orders what stands up from the top of the screen down, so a nearer player is drawn over a farther one', () => {
+    const [near, , far, starter, between] = crowd();
+    expect(solidsByDepth([near, far, starter, between])).toEqual([far, between, near, starter]);
+    // What lies flat is not among them.
+    const all = crowd();
+    expect(solidsByDepth(all)).toEqual([all[2], all[4], all[0], all[3]]);
+  });
+
+  it('follows them as they move, in the list it was given', () => {
+    const list = crowd();
+    const kept: Solid[] = [];
+    expect(solidsByDepth(list, kept)).toBe(kept);
+    list[2].sortY = list[3].sortY! + 1;
+    expect(solidsByDepth(list, kept)).toEqual([list[4], list[0], list[3], list[2]]);
+  });
+
+  /** A level without teammates, so the list is exactly what is written here. */
+  const props = (...mechanics: LevelDefinition['mechanics'][number][]): Mechanic[] => [...scene({ tier: undefined, mechanics }).level.mechanics];
+
+  it('leaves everything that is not a player in the order of the level, as it has always been drawn', () => {
+    // Listed nearest first, and drawn so: the farther tyre stays on top.
+    const list = props({ type: 'tyre', ...m(0, 9) }, { type: 'tyre', ...m(0, 3) });
+    expect(solidsByDepth(list)).toEqual(list);
+  });
+
+  it('puts a player over what stands farther up and under what stands nearer', () => {
+    const [rival, far, near] = props({ type: 'rival', ...m(0, 6) }, { type: 'tyre', ...m(0, 3) }, { type: 'tyre', ...m(0, 9) });
+    expect(solidsByDepth([rival, far, near])).toEqual([far, rival, near]);
+  });
+});
+
 describe('player shadows', () => {
+  it('are laid once for each player, on the ground and not again with his body', () => {
+    const s = scene();
+    // The starter, two mates, two rivals and the keeper.
+    expect(s.level.mechanics.filter((x) => footballerFor(x, s, 0))).toHaveLength(6);
+    for (const x of s.level.mechanics) {
+      expect(shadowsLaid((ctx) => drawMechanicGround(ctx, x, 0, s))).toBe(1);
+      expect(shadowsLaid((ctx) => drawMechanicSolid(ctx, x, 0, s))).toBe(0);
+    }
+  });
+
   it('are never painted into the cached static layer, since players move', () => {
     const calls: string[] = [];
     const ctx = new Proxy({} as Record<string, unknown>, {

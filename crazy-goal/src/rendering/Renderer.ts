@@ -11,7 +11,7 @@ import { drawCoin } from './CoinArt';
 import { drawTag } from './DuelArt';
 import type { Camera, ViewRect } from './Camera';
 import { drawGoalCue, drawGoalFrame, drawNet, paintGoalFloor } from './GoalArt';
-import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows } from './MechanicArt';
+import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows, solidsByDepth, type Solid } from './MechanicArt';
 import { cacheKey, cacheScale } from './cacheScale';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
 import { paintPitch, pitchPath } from './PitchArt';
@@ -46,6 +46,8 @@ export class Renderer {
    * to fit, and it is repainted once the size has held still for a moment.
    */
   private resizedAt = 0;
+  /** This frame's standing mechanics, in drawing order. */
+  private readonly solids: Solid[] = [];
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -216,7 +218,8 @@ export class Renderer {
     const sortY = lift > 26 ? Number.POSITIVE_INFINITY : Math.max(ball.renderY, goal.lineY + 1);
     for (const b of level.blocks) if (b.y < sortY && !b.gone) drawBlock(ctx, b, time);
     for (const j of level.boundaryJoints) if (!j.kerb && j.y < sortY) drawBoundaryJoint(ctx, j);
-    for (const m of level.mechanics) if (m.sortY !== null && m.sortY < sortY) drawMechanicSolid(ctx, m, time, scene);
+    const solids = solidsByDepth(level.mechanics, this.solids);
+    for (const m of solids) if (m.sortY < sortY) drawMechanicSolid(ctx, m, time, scene);
     const patch = look ? look.attacker : g.skin.patch;
     const paintBall = (): void => {
       // Up in the air the ball is drawn higher on the screen, a little bigger, above its shadow.
@@ -240,7 +243,7 @@ export class Renderer {
     if (!inGoal) paintBall();
     for (const b of level.blocks) if (b.y >= sortY && !b.gone) drawBlock(ctx, b, time);
     for (const j of level.boundaryJoints) if (!j.kerb && j.y >= sortY) drawBoundaryJoint(ctx, j);
-    for (const m of level.mechanics) if (m.sortY !== null && m.sortY >= sortY) drawMechanicSolid(ctx, m, time, scene);
+    for (const m of solids) if (m.sortY >= sortY) drawMechanicSolid(ctx, m, time, scene);
 
     g.particles.draw(ctx);
     if (aiming) drawAimOver(ctx, ball, bx, by, shot, g.preview, time);

@@ -14,7 +14,7 @@ import { SUN_X, SUN_Y } from './ArenaArt';
 import { roundRect } from './DrawUtils';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
 import { drawFootballer, drawFootballerShadow } from './PlayerArt';
-import { footballerFor, type PitchScene } from './playerLooks';
+import { footballerFor, isFootballer, type PitchScene } from './playerLooks';
 
 const GLASS_LIFT = 38;
 const GATE_LIFT = 30;
@@ -76,6 +76,26 @@ export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, t
   } else if (m instanceof Bumper || m instanceof Spinner) {
     drawMovingShadow(ctx, m);
   }
+}
+
+/** A mechanic that stands up from the ground, sorted by where its base is. */
+export type Solid = Mechanic & { sortY: number };
+
+/**
+ * What stands up, in the order to draw it. Everything but the players keeps the level's order among itself. Each player
+ * then goes in ahead of the first thing standing nearer than he does, so that a nearer player is drawn over a farther
+ * one. The list goes into `into`, so that a frame need not build a new one.
+ */
+export function solidsByDepth(mechanics: readonly Mechanic[], into: Solid[] = []): Solid[] {
+  into.length = 0;
+  for (const m of mechanics) if (m.sortY !== null && !isFootballer(m)) into.push(m as Solid);
+  for (const m of mechanics) {
+    if (m.sortY === null || !isFootballer(m)) continue;
+    let at = 0;
+    while (at < into.length && into[at].sortY <= m.sortY) at++;
+    into.splice(at, 0, m as Solid);
+  }
+  return into;
 }
 
 /** Things that stand up: drawn in depth order with the ball. */

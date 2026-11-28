@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { AWAY_KEEPER, CLUBS, HOME_KEEPER, type Kit } from '../../data/clubs';
+import { HUMAN_KEEPER } from '../mechanics/Keeper';
+import { RIVAL_RADIUS } from '../mechanics/Rival';
 import { drawFootballer, drawFootballerShadow, type Footballer, type Pose } from './PlayerArt';
+import { DIVE_TILT } from './playerLooks';
 
 const POSES: readonly Pose[] = ['idle', 'run', 'call', 'kick', 'cheer', 'dive', 'jump', 'slide'];
 const KITS: readonly Kit[] = [...Object.values(CLUBS).map((c) => c.kit), HOME_KEEPER, AWAY_KEEPER];
@@ -66,11 +69,21 @@ function recorder(): { ctx: CanvasRenderingContext2D; trace: Trace } {
 
 const player = (over: Partial<Footballer> = {}): Footballer => ({ x: 400, y: 600, facing: -Math.PI / 2, kit: CLUBS.kora.kit, pose: 'idle', t: 1.3, num: 10, ...over });
 
+/** What he is drawn of, without the shadow on the grass. */
+function bodyOf(p: Footballer): Trace {
+  const { ctx, trace } = recorder();
+  drawFootballer(ctx, { ...p, shadow: false });
+  return trace;
+}
+
 /** The farthest any part of the drawing reaches from where the player stands. */
 const reach = (trace: Trace, p: Footballer): number => Math.max(...trace.marks.map((m) => Math.hypot(m.x - p.x, m.y - p.y) + m.r));
 
-/** How far each pose may reach, for a player of radius 22. A raised arm or a flying body goes further than a standing one. */
-const LIMIT: Readonly<Record<Pose, number>> = { idle: 34, run: 36, kick: 40, jump: 44, dive: 42, slide: 42, call: 54, cheer: 54 };
+/**
+ * How far each pose of the body may reach, for a player of radius 22. A raised arm goes further than a standing one.
+ * The ball meets a slider and a diving keeper at their collision circles, so those two stay close to theirs.
+ */
+const LIMIT: Readonly<Record<Pose, number>> = { idle: 34, run: 36, kick: 40, jump: 44, dive: 33, slide: 36, call: 54, cheer: 54 };
 
 describe('drawFootballer', () => {
   it.each(POSES)('draws the %s pose soundly: finite numbers, a balanced canvas and a compact figure', (pose) => {
@@ -82,10 +95,38 @@ describe('drawFootballer', () => {
           drawFootballer(ctx, p);
           expect(trace.numbers.every(Number.isFinite)).toBe(true);
           expect(trace.depth).toBe(0);
-          expect(reach(trace, p)).toBeLessThanOrEqual(LIMIT[pose]);
+          expect(reach(bodyOf(p), p)).toBeLessThanOrEqual(LIMIT[pose]);
         }
       }
     }
+  });
+
+  it('draws the leading boot of a slider no more than 7 past the circle the ball bounces off', () => {
+    for (let f = 0; f < 8; f++) {
+      const facing = (f * Math.PI) / 4;
+      const p = player({ pose: 'slide', facing });
+      const ahead = Math.max(...bodyOf(p).marks.map((m) => (m.x - p.x) * Math.cos(facing) + (m.y - p.y) * Math.sin(facing) + m.r));
+      expect(ahead).toBeLessThanOrEqual(RIVAL_RADIUS + 7);
+    }
+  });
+
+  it('draws a diving keeper reaching no more than 4 to either side past the circle that saves, as he dives in the game', () => {
+    for (const facing of [DIVE_TILT, Math.PI - DIVE_TILT]) {
+      const p = player({ pose: 'dive', kit: AWAY_KEEPER, num: 1, facing });
+      const sideways = Math.max(...bodyOf(p).marks.map((m) => Math.abs(m.x - p.x) + m.r));
+      expect(sideways).toBeLessThanOrEqual(HUMAN_KEEPER.radius + 4);
+    }
+  });
+
+  it('moves the legs of a runner as time passes', () => {
+    // The boots are the only things drawn with this radius.
+    const boots = (t: number) => bodyOf(player({ pose: 'run', t })).marks.filter((m) => m.r === 5.4);
+    // Half a stride apart: each leg has gone from one end to the other.
+    const before = boots(0.1);
+    const after = boots(0.1 + Math.PI / 15);
+    expect(before).toHaveLength(2);
+    expect(after).toHaveLength(2);
+    for (const i of [0, 1]) expect(Math.hypot(after[i].x - before[i].x, after[i].y - before[i].y)).toBeGreaterThan(20);
   });
 
   it('lays a shadow unless the caller has laid it already', () => {

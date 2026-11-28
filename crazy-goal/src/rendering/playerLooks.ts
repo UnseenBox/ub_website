@@ -27,7 +27,9 @@ const HELD_SPEED = 60;
 const MATE_NUMBERS = [10, 7, 9, 8, 11] as const;
 const RIVAL_NUMBERS = [4, 5, 2, 3, 6, 8] as const;
 /** How far a diving keeper leans out of the line, towards the shooter, in radians. */
-const DIVE_TILT = 0.22;
+export const DIVE_TILT = 0.22;
+/** He is seen to dive only once he crosses faster than this share of his foot speed, more than any pacing or braking. */
+const DIVE_LEAN = 0.5;
 /** How far to either side an upright keeper turns to watch the ball, in radians. */
 const KEEPER_TURN = 0.6;
 /** A gap longer than this between two frames, or a hop further than `LEAP`, and nothing is eased. */
@@ -104,33 +106,40 @@ function wantOfRival(m: Rival, scene: PitchScene): Want {
   };
 }
 
-function wantOfKeeper(m: Keeper, scene: PitchScene): Want {
+function wantOfKeeper(m: Keeper, scene: PitchScene, down: boolean): Want {
   const b = m.body;
   const dx = scene.ball.renderX - b.x;
   const dy = scene.ball.renderY - b.y;
-  const diving = m.dive > 0;
   // A dive goes where the ball will cross his line, as his own legs do: he may still be drifting the other way as it
   // starts. With nothing to tell from that, the way he leans, or else the side the ball is on.
   const { x: bx, y: by, vx, vy } = scene.ball.body;
   const across = vy < 0 && by > b.y ? bx + vx * ((b.y - by) / vy) - b.x : 0;
   const side = Math.sign(Math.abs(across) > 4 ? across : Math.abs(m.lean) > 0.1 ? m.lean : dx) || 1;
+  // A shot straight at him takes him nowhere, and he meets it on his feet. Once he has gone down, he stays down.
+  const diving = m.dive > 0 && (down || m.lean * side > DIVE_LEAN);
   const watch = dy > 0 ? clamp(Math.atan2(dy, dx), DOWN - KEEPER_TURN, DOWN + KEEPER_TURN) : DOWN;
   const facing = !diving ? watch : side > 0 ? DIVE_TILT : Math.PI - DIVE_TILT;
   return { x: b.x, y: b.y, pose: diving ? 'dive' : 'idle', kit: AWAY_KEEPER, num: 1, facing: () => facing, rest: facing, hold: diving };
 }
 
-/** The footballer to draw for `m` at `time` (real seconds), or null if it is not one: Mimi stays a cat. */
+/** Whether this mechanic is drawn as a footballer. Mimi, a keeper by trade, stays a cat. */
+export function isFootballer(m: Mechanic): boolean {
+  return m instanceof Mate || m instanceof Rival || (m instanceof Keeper && !(m instanceof Cat));
+}
+
+/** The footballer to draw for `m` at `time` (real seconds), or null if it is not one. */
 export function footballerFor(m: Mechanic, scene: PitchScene, time: number): Footballer | null {
+  let k = memories.get(m);
   let want: Want;
   if (m instanceof Mate) want = wantOfMate(m, scene);
   else if (m instanceof Rival) want = wantOfRival(m, scene);
-  else if (m instanceof Keeper && !(m instanceof Cat)) want = wantOfKeeper(m, scene);
+  // A held facing is how a keeper who is already down is remembered.
+  else if (m instanceof Keeper && !(m instanceof Cat)) want = wantOfKeeper(m, scene, k !== undefined && k.held !== null);
   else return null;
 
   const air = want.pose === 'jump' ? 1 : 0;
   const ox = want.ox ?? 0;
   const oy = want.oy ?? 0;
-  let k = memories.get(m);
   if (!k || time < k.time || time - k.time > STALE || Math.hypot(want.x - k.x, want.y - k.y) > LEAP) {
     // First sight, or he was put somewhere else (a restart): start from how things are.
     k = { time, x: want.x, y: want.y, facing: want.rest, air, ox, oy, held: want.hold ? want.rest : null };

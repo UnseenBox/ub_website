@@ -55,6 +55,13 @@ const BOOT = '#15171f';
 const GLOVE = '#ffffff';
 const SKIN = ['#f1c294', '#c98e5f', '#8d5a36', '#e2a676'] as const;
 const HAIR = ['#1c110b', '#4a2a17', '#121214', '#7a5022'] as const;
+// Made once: every player is drawn on every frame.
+const CROWN_LIGHT = rgba('#ffffff', 0.28);
+const SHIRT_LIGHT = rgba('#ffffff', 0.18);
+const THROWN_GRASS = rgba('#d9ffc4', 0.75);
+const NUMBER_FONT = `900 12.5px ${FONT}`;
+/** Two digits are set smaller. */
+const WIDE_NUMBER_FONT = `900 10.5px ${FONT}`;
 
 const airOf = (p: Footballer): number => clamp01(p.air ?? (p.pose === 'jump' ? 1 : 0));
 
@@ -127,12 +134,14 @@ function rigFor(pose: Pose, t: number, seed: number, air: number): Rig {
       r.ry = 13;
       r.twist = 0;
       r.sway = 0;
-      r.head = 12.5;
+      // Far enough back for the gloves to lead it.
+      r.head = 9.5;
       r.hips = -10;
       r.shorts = -13;
-      r.number = -4;
-      r.feet = [[-25, -6], [-22, 7]];
-      r.hands = [[26, -9.5], [26, 9.5]];
+      r.number = -5.5;
+      // Boots and gloves go no further than this: a goal may not be seen to pass through one.
+      r.feet = [[-23, -6], [-22, 7]];
+      r.hands = [[20, -9.5], [20, 9.5]];
       r.lift = 6;
       break;
     case 'slide':
@@ -146,7 +155,8 @@ function rigFor(pose: Pose, t: number, seed: number, air: number): Rig {
       r.hips = 2;
       r.shorts = 2;
       r.number = -1;
-      r.feet = [[10, -18], [31, 5]];
+      // The lead boot stays close in: further out, it would bury itself in a ball before the ball bounced.
+      r.feet = [[10, -18], [21, 5]];
       r.hands = [[-18, -21], [-3, 23]];
       r.lift = 2;
       break;
@@ -231,7 +241,7 @@ function head(ctx: CanvasRenderingContext2D, x: number, y: number, facing: numbe
   // Noon light on the crown, from the upper left.
   ctx.beginPath();
   ctx.arc(x, y, HEAD * 0.62, Math.PI * 1.05, Math.PI * 1.45);
-  ctx.strokeStyle = rgba('#ffffff', 0.28);
+  ctx.strokeStyle = CROWN_LIGHT;
   ctx.lineWidth = 2;
   ctx.stroke();
 }
@@ -283,7 +293,7 @@ export function drawFootballer(ctx: CanvasRenderingContext2D, p: Footballer): vo
 
   if (pose === 'slide') {
     // Grass thrown up behind him.
-    for (const [fx, fy] of [[-25, -9], [-28, 2], [-24, 12]]) line(ctx, at(fx, fy, 0), at(fx - 7, fy * 1.15, 0), rgba('#d9ffc4', 0.75), 2.5);
+    for (const [fx, fy] of [[-25, -9], [-28, 2], [-24, 12]]) line(ctx, at(fx, fy, 0), at(fx - 7, fy * 1.15, 0), THROWN_GRASS, 2.5);
   }
 
   const footLift = airOf(p) * 10;
@@ -328,7 +338,7 @@ export function drawFootballer(ctx: CanvasRenderingContext2D, p: Footballer): vo
   }
   ctx.beginPath();
   ctx.ellipse(tx - 3.5, ty - 5, 7, 4.5, -0.6, 0, TAU);
-  ctx.fillStyle = rgba('#ffffff', 0.18);
+  ctx.fillStyle = SHIRT_LIGHT;
   ctx.fill();
   // The stripes over both shoulders.
   ctx.strokeStyle = kit.trim;
@@ -345,7 +355,7 @@ export function drawFootballer(ctx: CanvasRenderingContext2D, p: Footballer): vo
     // Looking down the screen, the back of the shirt is its far edge: the number comes in from it a little.
     const [nx, ny] = at(r.number + Math.max(0, sin) * 1.5, r.sway, r.lift);
     // Upright whichever way he faces, so it is never read upside down.
-    ctx.font = `900 ${num > 9 ? 10.5 : 12.5}px ${FONT}`;
+    ctx.font = num > 9 ? WIDE_NUMBER_FONT : NUMBER_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = kit.number;
