@@ -66,6 +66,7 @@ import { scoreShot, starCount, starMask } from '../scoring/ScoreSystem';
 import { STREET_LABELS } from '../scoring/StyleRecognizer';
 import { ShotAnalyzer } from '../scoring/ShotAnalyzer';
 import { MAX_FLIGHT, STILL_SECONDS, STILL_SPEED } from './flightRules';
+import { endCardUp, retryAction, type RetryAction, type RetryMode } from './retryRules';
 import { Hud } from '../ui/HUD';
 import { AbilityBar } from '../ui/AbilityBar';
 import { KickControls } from '../ui/KickControls';
@@ -1216,6 +1217,8 @@ export class Game {
    */
   setPaused(paused: boolean, reportToPortal = true): void {
     if (this.state === 'menu' || paused === this.paused) return;
+    // An end card is the last word on its run or match: the pause key cannot cover it.
+    if (paused && endCardUp(this.rush, this.matchday)) return;
     this.paused = paused;
     if (paused) {
       // Pause stops the countdown to the next match.
@@ -1946,13 +1949,7 @@ export class Game {
 
   /** RESTART from the pause menu. Where tries are counted, a try already struck counts as missed. */
   private restartShot(): void {
-    if (!this.rush && !this.matchday) {
-      this.resetShot();
-      return;
-    }
-    const struck = this.state === 'flight' || this.state === 'received' || (this.state === 'ready' && !this.chance.fresh);
-    if (struck) this.missShot('miss');
-    else if (this.state === 'ready') this.resetShot();
+    this.applyRetry(retryAction(this.state, this.retryMode(), this.chance.fresh));
   }
 
   /** WORLDS: the first time a world's boss match is cleared, the world is complete: a trophy, its reward, and a panel. */
@@ -2104,14 +2101,25 @@ export class Game {
 
   /** A retry is gameplay again: the goal that stopped the portal must hand it back. */
   private retryShot(): void {
-    if (this.state === 'menu') return;
-    if (this.rush) {
-      // In a run a press after a miss moves on to the next chance, never back to the same one.
-      if (this.state === 'missed') this.rushAdvance();
+    this.applyRetry(retryAction(this.state, this.retryMode(), this.chance.fresh));
+  }
+
+  /** The mode the shot is played in: GOAL RUSH, MATCHDAY or the career. */
+  private retryMode(): RetryMode {
+    return this.rush ? 'rush' : this.matchday ? 'matchday' : 'campaign';
+  }
+
+  /** Does what `retryAction` decided. In a run or a match a try in progress is lost, never replayed for free. */
+  private applyRetry(action: RetryAction): void {
+    if (action === 'ignore') return;
+    if (action === 'advance') {
+      if (this.rush) this.rushAdvance();
+      else this.matchdayAfterMiss();
       return;
     }
-    if (this.matchday && this.state === 'missed') {
-      this.matchdayAfterMiss();
+    if (action === 'forfeit') {
+      if (this.state === 'aiming') this.cancelAim();
+      this.missShot('miss');
       return;
     }
     this.resetShot();

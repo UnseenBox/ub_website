@@ -17,3 +17,12 @@ export function edgePointer(target: { x: number; y: number }, view: ViewRect, ma
   const k = Math.min(kx, ky);
   return { x: cx + dx * k, y: cy + dy * k, angle: Math.atan2(dy, dx) };
 }
+
+/** A pointer for each target that is out of view, in the order given: the teammates a pass can reach. */
+export function offViewPointers(targets: readonly { x: number; y: number }[], view: Parameters<typeof edgePointer>[1], margin: number): { x: number; y: number; angle: number }[] {
+  return targets.flatMap((t) => {
+    const p = edgePointer(t, view, margin);
+    return p ? [p] : [];
+  });
+}
+

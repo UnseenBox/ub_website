@@ -7,6 +7,7 @@ import { TrajectoryPreview } from '../ball/TrajectoryPreview';
 import type { LevelDefinition, MechanicDef, Point } from '../levels/LevelDefinition';
 import { Level } from '../levels/Level';
 import { MATE } from '../mechanics/Mate';
+import { RIVAL } from '../mechanics/Rival';
 import type { MechEvent } from '../mechanics/Mechanic';
 import { airSpeed } from '../physics/Flight';
 import { ChanceState, RECEIVE_HOLD, chanceFacts, isLive, kickSpot, mateOnLine, nextKick, openMates, receivePass, touchesFor, type PassFact } from './Chance';
@@ -436,5 +437,31 @@ describe('the facts a chance hands to scoring', () => {
     expect(level.keeper).toBeInstanceOf(Cat);
     expect(chanceFacts(level, new ChanceState(1)).mimi).toBe(true);
     expect(chanceFacts(new Level(def({ mechanics: [] })), new ChanceState(1)).mimi).toBe(true);
+  });
+});
+
+describe('nextKick: the ball never starts inside a defender', () => {
+  it('pushes the ball out to the press gap when a defender stands on the teammate\'s feet', () => {
+    const base = def({ mechanics: [mate(5, 8)] });
+    const feet = new Level(base).mates[0].feetSpot();
+    const level = new Level(def({ mechanics: [mate(5, 8), { type: 'rival', x: feet.x + 10, y: feet.y }] }));
+    const chance = new ChanceState(3);
+    chance.kicked();
+    chance.received(pass(0, 0));
+    const ball = new Ball(0, 0);
+    nextKick(level, ball, chance);
+    const rival = level.rivals[0].body;
+    expect(Math.hypot(ball.body.x - rival.x, ball.body.y - rival.y)).toBeGreaterThanOrEqual(RIVAL.pressGap - 1e-6);
+  });
+
+  it('leaves a ball alone when no defender is near its spot', () => {
+    const level = new Level(def({ mechanics: [mate(5, 8)] }));
+    const chance = new ChanceState(3);
+    chance.kicked();
+    chance.received(pass(0, 0));
+    const ball = new Ball(0, 0);
+    nextKick(level, ball, chance);
+    const feet = level.mates[0].feetSpot();
+    expect([ball.body.x, ball.body.y]).toEqual([feet.x, feet.y]);
   });
 });

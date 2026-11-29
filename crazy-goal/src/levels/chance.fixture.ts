@@ -16,7 +16,7 @@ export const FIXTURE: LevelDefinition = {
     { type: 'rival', ...m(1.6, 7) },
     { type: 'keeper', speed: 160 },
   ],
-  stars: [2300, 2300],
+  stars: [4000, 4000],
   task: 'every-mate',
   tier: 1,
 };

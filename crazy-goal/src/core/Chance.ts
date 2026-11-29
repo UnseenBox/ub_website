@@ -5,6 +5,7 @@ import type { Level } from '../levels/Level';
 import type { LevelDefinition, Point } from '../levels/LevelDefinition';
 import { Cat } from '../mechanics/Cat';
 import { MATE, type Mate } from '../mechanics/Mate';
+import { RIVAL } from '../mechanics/Rival';
 import type { MechEvent } from '../mechanics/Mechanic';
 import type { ChanceFacts } from '../scoring/ShotAnalyzer';
 import type { GameState } from './GameState';
@@ -164,11 +165,35 @@ export function kickSpot(level: Level, chance: ChanceState): Point {
 }
 
 /**
+ * The spot pushed out to the press gap from any defender standing too close to it, so a kick never starts inside a body.
+ * A defender only steps away on a touch if he presses or slides; a standing one stays where the level put him.
+ */
+export function clearOf(spot: Point, rivals: readonly { body: { x: number; y: number } }[]): Point {
+  let p = { x: spot.x, y: spot.y };
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const r of rivals) {
+      const dx = p.x - r.body.x;
+      const dy = p.y - r.body.y;
+      const d = Math.hypot(dx, dy);
+      if (d >= RIVAL.pressGap) continue;
+      // Right on his centre there is no line to step along: the spot goes straight down the pitch.
+      const ux = d < 1e-6 ? 0 : dx / d;
+      const uy = d < 1e-6 ? 1 : dy / d;
+      p = { x: r.body.x + ux * RIVAL.pressGap, y: r.body.y + uy * RIVAL.pressGap };
+      moved = true;
+    }
+    if (!moved) break;
+  }
+  return p;
+}
+
+/**
  * Ends the hold after a pass: the ball is set at the receiver's feet, and every mechanic may react to the next kick
  * (a presser steps up, the keeper may save again, a boost is spent).
  */
 export function nextKick(level: Level, ball: Ball, chance: ChanceState): void {
-  const spot = kickSpot(level, chance);
+  const spot = clearOf(kickSpot(level, chance), level.rivals);
   ball.reset(spot.x, spot.y);
   // It has been lying there in sight, so it does not pop in again.
   ball.spawn = 1;

@@ -162,7 +162,7 @@ describe('the left column on a following camera', () => {
     cam.resize(1366, 768, 1);
     cam.focus(800, arena.y + arena.h);
     cam.snap();
-    const g = { ...game(new ChanceState(1), 'ready', cam), level: { index: -1, def: { ...pitch, ballStart: m(0, 20) } } } as unknown as Game;
+    const g = { ...game(new ChanceState(1), 'ready', cam), level: { index: -1, mates: [], def: { ...pitch, ballStart: m(0, 20) } } } as unknown as Game;
     const ctx = new Proxy({} as Record<string, unknown>, {
       get: (s, key: string) => s[key] ?? (key === 'measureText' ? () => ({ width: 40 }) : () => ({ addColorStop: () => {} })),
       set: (s, key: string, value) => {

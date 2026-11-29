@@ -21,7 +21,7 @@ function gooolPicture(): HTMLImageElement {
 }
 import { nextGoal, starHint } from '../progression/Progression';
 import { BONUS_OBJECTIVES } from '../scoring/Bonus';
-import { edgePointer } from './Pointers';
+import { edgePointer, offViewPointers } from './Pointers';
 import arcadeStarUrl from '../assets/ui/arcade-star.png';
 import arcadeCoinUrl from '../assets/ui/arcade-coin.png';
 
@@ -208,8 +208,15 @@ export class Hud {
   /** A small arrow on the edge of the screen for the goal while it is out of view (mates join it later). */
   private drawPointers(ctx: CanvasRenderingContext2D, g: Game, u: number): void {
     const { goal } = g.level.def;
-    const p = edgePointer({ x: goal.x, y: goal.lineY }, g.camera.room, 46 * u);
-    if (!p) return;
+    const view = g.camera.room;
+    const goalArrow = edgePointer({ x: goal.x, y: goal.lineY }, view, 46 * u);
+    if (goalArrow) this.drawArrow(ctx, goalArrow, u, '#ffd23f');
+    // Each teammate a pass can reach now, when he is off the screen: a white arrow to him.
+    const reach = g.level.mates.filter((mate) => g.chance.canReceive(mate.index, g.state)).map((mate) => ({ x: mate.x, y: mate.y }));
+    for (const p of offViewPointers(reach, view, 46 * u)) this.drawArrow(ctx, p, u, '#ffffff');
+  }
+
+  private drawArrow(ctx: CanvasRenderingContext2D, p: { x: number; y: number; angle: number }, u: number, fill: string): void {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle);
@@ -219,7 +226,7 @@ export class Hud {
     ctx.lineTo(-12, -15);
     ctx.lineTo(-12, 15);
     ctx.closePath();
-    ctx.fillStyle = '#ffd23f';
+    ctx.fillStyle = fill;
     ctx.strokeStyle = 'rgba(0,0,0,0.55)';
     ctx.lineWidth = 4;
     ctx.lineJoin = 'round';
