@@ -147,6 +147,11 @@ export interface GuideDef {
 /** Pitch size: 1 fits one screen, 2 to 5 are bigger and the camera follows the ball (see data/levels/pitch.ts). */
 export type Tier = 1 | 2 | 3 | 4 | 5;
 
+/** The career stage a chance belongs to, 1 (the neighbourhood) to 5 (the World Final). */
+export type Stage = 1 | 2 | 3 | 4 | 5;
+/** Where a chance is played: the street, the dirt ground, a stadium, an arena or the final. */
+export type Venue = 'street' | 'dirt' | 'stadium' | 'arena' | 'final';
+
 export type Theme = 'street' | 'pitch' | 'stadium' | 'beach' | 'court' | 'clay' | 'roof' | 'snow' | 'sunset' | 'night';
 
 /**
@@ -184,6 +189,10 @@ export interface LevelDefinition {
   boss?: boolean;
   /** Which pitch size the level is built on. Left out for the old campaign streets. */
   tier?: Tier;
+  /** The career stage the chance belongs to (see data/career.ts). */
+  stage?: Stage;
+  /** Where the chance is played. */
+  venue?: Venue;
   /** The club the level's defenders play for. Left out: DERB LIONS. */
   rival?: ClubId;
   /** The run the starter, the player on the ball, makes once the first kick is struck. Needs a `tier`. */

@@ -1,5 +1,6 @@
 import type { ClubId } from '../clubs';
-import type { GuideDef, LevelDefinition, MechanicDef, MechLook, Point, Theme, Tier, WallDef } from '../../src/levels/LevelDefinition';
+import type { GuideDef, LevelDefinition, MechanicDef, MechLook, Point, Stage, Theme, Tier, WallDef } from '../../src/levels/LevelDefinition';
+import { stageDef } from '../career';
 import type { RivalAct } from '../../src/mechanics/Rival';
 import type { BonusId } from '../../src/scoring/Bonus';
 import { m, PITCH, pitchOf } from './pitch';
@@ -31,6 +32,8 @@ export interface ChanceSpec {
   /** The kicker runs on after the first pass (a one-two). */
   starterRun?: { to: Point; speed: number };
   boss?: boolean;
+  /** The career stage: its venue, look and name come from data/career.ts. */
+  stage?: Stage;
 }
 
 const THEMES: Readonly<Record<Tier, Theme>> = { 1: 'stadium', 2: 'stadium', 3: 'night', 4: 'stadium', 5: 'sunset' };
@@ -42,11 +45,13 @@ export function chance(s: ChanceSpec): LevelDefinition {
     id: s.id,
     name: s.name,
     hint: s.hint,
-    world: PITCH[s.tier].name,
+    world: s.stage ? stageDef(s.stage).name : PITCH[s.tier].name,
+    venue: s.stage ? stageDef(s.stage).venue : undefined,
     ...pitchOf(s.tier),
     tier: s.tier,
+    stage: s.stage,
     ballStart: s.ball,
-    theme: s.theme ?? THEMES[s.tier],
+    theme: s.theme ?? (s.stage ? stageDef(s.stage).theme : THEMES[s.tier]),
     walls: s.walls ?? [],
     // Teammates first, so their places in the level run in the order they are written.
     mechanics: [...(s.mates ?? []), ...(s.rivals ?? []), ...(s.extras ?? []), ...keeper],

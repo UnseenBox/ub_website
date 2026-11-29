@@ -1,4 +1,5 @@
 import { AWAY_KEEPER, CLUBS, type Kit } from '../../data/clubs';
+import { teamKit } from '../../data/career';
 import type { Ball } from '../ball/Ball';
 import type { ChanceState } from '../core/Chance';
 import type { GameState } from '../core/GameState';
@@ -89,7 +90,7 @@ function wantOfMate(m: Mate, scene: PitchScene): Want {
     x: m.x,
     y: m.y,
     pose: m.running ? 'run' : scene.chance.canReceive(m.index, scene.state) ? 'call' : 'idle',
-    kit: CLUBS.kora.kit,
+    kit: teamKit(scene.level.def.stage),
     num: MATE_NUMBERS[m.index % MATE_NUMBERS.length],
     facing: (mx, my) => (!m.running ? watch : Math.hypot(mx, my) > 0.01 ? Math.atan2(my, mx) : null),
     rest: watch,

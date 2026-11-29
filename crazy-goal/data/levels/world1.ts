@@ -8,7 +8,7 @@ import { m } from './pitch';
  * (src/levels/chances.w1*.validate.test.ts).
  */
 
-const w1 = (n: number, name: string, hint: string, s: Omit<ChanceSpec, 'id' | 'name' | 'hint' | 'tier'>): LevelDefinition => chance({ ...s, id: `w1-${String(n).padStart(2, '0')}`, name, hint, tier: 1 });
+const w1 = (n: number, name: string, hint: string, s: Omit<ChanceSpec, 'id' | 'name' | 'hint' | 'tier'>): LevelDefinition => chance({ ...s, id: `w1-${String(n).padStart(2, '0')}`, name, hint, tier: 1, stage: 1 });
 
 const stand = (x: number, y: number): MechanicDef => rival(m(x, y));
 const press = (x: number, y: number, step: number): MechanicDef => rival(m(x, y), 'press', { step: step * 40 });

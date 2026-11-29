@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AWAY_KEEPER, CLUBS, HOME_KEEPER, type ClubId, type Kit } from '../../data/clubs';
+import { STAGES, teamKit } from '../../data/career';
+import { LEVELS } from '../../data/levels/matches';
 
 /** The grass the players have to stand out from. */
 const PITCH_GREEN = '#2E8B3A';
@@ -31,8 +33,39 @@ const RIVALS = IDS.filter((id) => id !== 'kora');
 const KITS: [string, Kit][] = [...IDS.map((id): [string, Kit] => [id, CLUBS[id].kit]), ['home keeper', HOME_KEEPER], ['away keeper', AWAY_KEEPER]];
 
 describe('club kits', () => {
-  it('lists KORA and its ten opponents', () => {
-    expect(IDS).toEqual(['kora', 'derb-lions', 'souk-stars', 'medina-united', 'port-sharks', 'atlas-city', 'riverside', 'corniche', 'oasis-rovers', 'north-star', 'desert-eagles']);
+  it('lists KORA, its ten opponents and the four national sides', () => {
+    expect(IDS).toEqual([
+      'kora',
+      'derb-lions',
+      'souk-stars',
+      'medina-united',
+      'port-sharks',
+      'atlas-city',
+      'riverside',
+      'corniche',
+      'oasis-rovers',
+      'north-star',
+      'desert-eagles',
+      'red-falcons',
+      'blue-waves',
+      'sun-tigers',
+      'night-wolves',
+    ]);
+  });
+
+  it.each(STAGES)('stage $stage kit stands out from the grass, reads, and has a visible trim', (def) => {
+    const kit = def.kit;
+    expect(distance(kit.shirt, PITCH_GREEN)).toBeGreaterThanOrEqual(APART);
+    expect(contrast(kit.number, kit.shirt)).toBeGreaterThanOrEqual(4.5);
+    expect(distance(kit.trim, kit.shirt)).toBeGreaterThanOrEqual(80);
+  });
+
+  it('every chance\'s opponent stands apart from your team in that stage, and so does the away keeper', () => {
+    for (const def of LEVELS) {
+      const team = teamKit(def.stage);
+      expect(distance(CLUBS[def.rival ?? 'derb-lions'].kit.shirt, team.shirt), def.id).toBeGreaterThanOrEqual(APART);
+      expect(distance(AWAY_KEEPER.shirt, team.shirt), def.id).toBeGreaterThanOrEqual(APART);
+    }
   });
 
   it.each(KITS)('%s is written in six-digit colours', (_name, kit) => {

@@ -7,7 +7,7 @@ import { m } from './pitch';
  * y out from the goal line. Settled by the validator (src/levels/chances.w2*.validate.test.ts).
  */
 
-const w2 = (n: number, name: string, hint: string, s: Omit<ChanceSpec, 'id' | 'name' | 'hint' | 'tier'>): LevelDefinition => chance({ ...s, id: `w2-${String(n).padStart(2, '0')}`, name, hint, tier: 2 });
+const w2 = (n: number, name: string, hint: string, s: Omit<ChanceSpec, 'id' | 'name' | 'hint' | 'tier'>): LevelDefinition => chance({ ...s, id: `w2-${String(n).padStart(2, '0')}`, name, hint, tier: 2, stage: 2 });
 
 const stand = (x: number, y: number): MechanicDef => rival(m(x, y));
 const press = (x: number, y: number, step: number): MechanicDef => rival(m(x, y), 'press', { step: step * 40 });
