@@ -12,6 +12,16 @@ export function cacheScale(worldW: number, worldH: number, wanted: number): numb
   return Math.min(wanted, CACHE_MAX_SIDE / Math.max(w, h), Math.sqrt(CACHE_MAX_PIXELS / (w * h)));
 }
 
+/**
+ * What the cached layer holds for a following camera: the follow area, widened about its middle where the view is
+ * bigger than it (a wide window), so no side of the screen is left unpainted.
+ */
+export function coverRect(bounds: ViewRect, view: { w: number; h: number }): ViewRect {
+  const w = Math.max(bounds.w, view.w);
+  const h = Math.max(bounds.h, view.h);
+  return { x: bounds.x - (w - bounds.w) / 2, y: bounds.y - (h - bounds.h) / 2, w, h };
+}
+
 /** Changes whenever the cached pixels would be wrong: a different rectangle or resolution. */
 export function cacheKey(rect: ViewRect, scale: number): string {
   return `${rect.x},${rect.y},${rect.w},${rect.h}@${scale}`;

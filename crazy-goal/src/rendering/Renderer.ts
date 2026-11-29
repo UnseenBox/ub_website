@@ -12,7 +12,7 @@ import { drawTag } from './DuelArt';
 import type { Camera, ViewRect } from './Camera';
 import { drawGoalCue, drawGoalFrame, drawNet, paintGoalFloor } from './GoalArt';
 import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows, solidsByDepth, type Solid } from './MechanicArt';
-import { cacheKey, cacheScale } from './cacheScale';
+import { cacheKey, cacheScale, coverRect } from './cacheScale';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
 import { paintPitch, pitchPath } from './PitchArt';
 import { drawCrowdFlashes, paintStands } from './StadiumArt';
@@ -87,14 +87,11 @@ export class Renderer {
     let h: number;
     const r = this.cacheRect;
     if (fb) {
-      // The whole follow area, at the screen's resolution unless that would not fit in canvas memory.
-      k = cacheScale(fb.w, fb.h, cam.scale * cam.dpr);
-      w = Math.max(1, Math.round(fb.w * k));
-      h = Math.max(1, Math.round(fb.h * k));
-      r.x = fb.x;
-      r.y = fb.y;
-      r.w = fb.w;
-      r.h = fb.h;
+      // All the camera can show, at the screen's resolution unless that would not fit in canvas memory.
+      Object.assign(r, coverRect(fb, cam.visible));
+      k = cacheScale(r.w, r.h, cam.scale * cam.dpr);
+      w = Math.max(1, Math.round(r.w * k));
+      h = Math.max(1, Math.round(r.h * k));
       this.builtKey = cacheKey(r, k);
     } else {
       k = cam.scale * cam.dpr;
@@ -151,8 +148,9 @@ export class Renderer {
       this.dirty = true;
     }
     const fb = this.camera.followBounds;
-    if (fb && !this.resizedAt && this.cache && cacheKey(fb, cacheScale(fb.w, fb.h, this.camera.scale * this.camera.dpr)) !== this.builtKey) {
-      this.dirty = true;
+    if (fb && !this.resizedAt && this.cache) {
+      const cover = coverRect(fb, this.camera.visible);
+      if (cacheKey(cover, cacheScale(cover.w, cover.h, this.camera.scale * this.camera.dpr)) !== this.builtKey) this.dirty = true;
     }
     if (this.dirty || !this.cache) this.rebuild(g);
     const ctx = this.ctx;

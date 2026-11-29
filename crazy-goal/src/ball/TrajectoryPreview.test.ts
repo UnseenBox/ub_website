@@ -55,6 +55,15 @@ describe('TrajectoryPreview', () => {
     expect(kept).toEqual(expected(p, 70, 5000));
   });
 
+  it('stopAt ends the line at the first dot someone takes', () => {
+    const p = look(0.5);
+    const sixth = p.points[11];
+    p.stopAt((_x, y) => y <= sixth);
+    expect(p.count).toBe(6);
+    p.stopAt(() => false);
+    expect(p.count).toBe(6);
+  });
+
   it('catchable fills the same list with the same points each time, and nothing once the line is cleared', () => {
     const p = look(0.5);
     const first = p.catchable(70, 5000);

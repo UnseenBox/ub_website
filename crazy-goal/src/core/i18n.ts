@@ -17,6 +17,22 @@ const AR: Readonly<Record<string, string>> = {
   "LET'S PLAY": 'هيا نلعب',
   'NEW': 'جديد',
   'NEW STADIUM': 'ملعب جديد',
+  // The clubs and the stadiums.
+  'DERB LIONS': 'أسود الدرب',
+  'SOUK STARS': 'نجوم السوق',
+  'MEDINA UNITED': 'اتحاد المدينة',
+  'PORT SHARKS': 'قروش الميناء',
+  'ATLAS CITY': 'أطلس سيتي',
+  'RIVERSIDE': 'ضفة الوادي',
+  'CORNICHE FC': 'نادي الكورنيش',
+  'OASIS ROVERS': 'رحالة الواحة',
+  'NORTH STAR': 'نجمة الشمال',
+  'DESERT EAGLES': 'نسور الصحراء',
+  'THE HOUMA GROUND': 'ملعب الحومة',
+  'TOWN GROUND': 'ملعب البلدة',
+  'CITY STADIUM': 'ملعب المدينة',
+  'NATIONAL ARENA': 'الملعب الوطني',
+  'WORLD FINAL': 'نهائي العالم',
   'AFTER {level}': 'بعد {level}',
   '{n} CHANCES TO {name}': '{n} فرص حتى {name}',
   'GIFT TOMORROW: {gift}': 'هدية الغد: {gift}',
@@ -902,3 +918,6 @@ export function tr(text: string, vars?: Readonly<Record<string, string | number>
   if (vars) for (const [k, v] of Object.entries(vars)) out = out.replace(`{${k}}`, String(v));
   return out;
 }
+
+/** Whether the Arabic table has this English line. */
+export const hasArabic = (text: string): boolean => Object.prototype.hasOwnProperty.call(AR, text);

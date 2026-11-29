@@ -147,10 +147,13 @@ export class Hud {
     const arenaRight = arena.x + arena.w;
     // Landscape: beside the alley. Portrait: the duel's white board goes above the goal.
     const w = cam.portrait ? Math.min(250, (arena.w / 2 - 8) / u) : 250;
-    const left = cam.portrait ? arena.x : arena.x - PLAQUE_GAP - w * u;
+    // A following camera leaves the arena behind: on a wide screen the left column then hangs from the screen itself,
+    // under the coin pill.
+    const pinned = cam.following && !cam.portrait;
+    const left = pinned ? cam.visible.x + 14 / cam.scale : cam.portrait ? arena.x : arena.x - PLAQUE_GAP - w * u;
     const right = cam.portrait ? arenaRight : arenaRight + PLAQUE_GAP + w * u;
     // On a tall phone there is spare room above the frame: the duel board moves up into it, clear of the goal.
-    const top = cam.portrait ? Math.max(cam.visible.y + 14, arena.y - 475) : arena.y + 14;
+    const top = pinned ? cam.visible.y + 64 / cam.scale - 18 * u : cam.portrait ? Math.max(cam.visible.y + 14, arena.y - 475) : arena.y + 14;
 
     this.column.x = left;
     this.column.y = top + 18 * u;

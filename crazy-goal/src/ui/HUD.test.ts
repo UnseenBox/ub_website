@@ -152,3 +152,28 @@ describe('the touches row', () => {
     for (let i = 1; i < left.length; i++) expect(Math.abs(left[i] - left[i - 1])).toBeGreaterThanOrEqual(14);
   });
 });
+
+describe('the left column on a following camera', () => {
+  it('stays on the screen, under the coins, however far down the pitch the view is', () => {
+    const pitch = pitchOf(2);
+    const { arena } = pitch;
+    const cam = new Camera();
+    cam.setFollow({ bounds: { x: arena.x - 140, y: arena.y - 260, w: arena.w + 280, h: arena.h + 400 }, portrait: { w: 880, h: 1150 }, landscape: { w: 1500, h: 1150 } });
+    cam.resize(1366, 768, 1);
+    cam.focus(800, arena.y + arena.h);
+    cam.snap();
+    const g = { ...game(new ChanceState(1), 'ready', cam), level: { index: -1, def: { ...pitch, ballStart: m(0, 20) } } } as unknown as Game;
+    const ctx = new Proxy({} as Record<string, unknown>, {
+      get: (s, key: string) => s[key] ?? (key === 'measureText' ? () => ({ width: 40 }) : () => ({ addColorStop: () => {} })),
+      set: (s, key: string, value) => {
+        s[key] = value;
+        return true;
+      },
+    }) as unknown as CanvasRenderingContext2D;
+    const hud = new Hud();
+    hud.draw(ctx, g);
+    expect((hud.column.x - cam.visible.x) * cam.scale).toBeGreaterThanOrEqual(10);
+    expect((hud.column.y - cam.visible.y) * cam.scale).toBeGreaterThanOrEqual(56);
+    expect((hud.column.y - cam.visible.y) * cam.scale).toBeLessThan(140);
+  });
+});

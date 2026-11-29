@@ -137,6 +137,9 @@ function records(raw: unknown, v1: boolean): Record<string, LevelRecord> {
   return out;
 }
 
+/** Whether the player has ever scored, in this career or the one before it: someone who has is not new. */
+export const hasScored = (data: SaveData): boolean => [...Object.values(data.levels), ...Object.values(data.legacy)].some((r) => r.goals > 0);
+
 /**
  * Reads whatever is stored and keeps only what is well formed. Version 1 is migrated, a version
  * from the future still yields every field this build knows; only unreadable JSON throws.

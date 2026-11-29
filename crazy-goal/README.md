@@ -19,7 +19,7 @@ No game engine and no physics library. TypeScript, Vite, Canvas 2D, Web Audio, a
 
 - **Duels:** challenge a friend by their ID, a tap on a recent rival, or an invite link. Three ways to play: Classic (ten rounds, cards), Quick Clash (five fast rounds, cards), Pure (ten rounds, no cards). Each round is a different street that is the same for both of you, one shot each per round. In Classic and Quick you each hold six cards to play once: three boost your own shot (HARISSA burns through an obstacle, MAGNET pulls the ball into the goal, RUBBER never loses its bounce) and three land on your friend's next shot (MIMI the cat, a half SHUTTER on the goal, SMOKE over the street). Turn based, so you can play together or hours apart. A VS splash opens every duel, goals burst in the scorer's colours, and incoming tricks flash the screen.
 
-Not built yet: spin shots, an endless mode, online leaderboards, in-app purchases, an analytics provider (the event sink exists; see "Analytics and ads"). Settings, music and portal ads are built.
+Not built yet: spin shots, online leaderboards, in-app purchases, an analytics provider (the event sink exists; see "Analytics and ads"). Settings, music and portal ads are built.
 
 ## Modes, progression and economy
 
@@ -29,11 +29,10 @@ All the rules of progress are pure functions with named constants in `src/progre
 
 - **Stars.** Any goal is 1 star; each level sets the Crazy Scores for 2 and 3 (`stars` in level data). The HUD shows the three targets while you aim, and the result card says what the next star needs.
 - **Coins are for progress, not farming.** The first clear of a level pays `max(10, score / 100)`; each star a level has ever shown pays 10 once (`paidStars` in the save); the coin hanging in each alley pays 10 once ever (`coin` in the save); replaying a level for nothing new pays 0. Duel streets have no coin.
-- **Chapters are the worlds of the campaign and are gated by stars.** The first level of chapter `c >= 2` also needs `10 x (c - 1)` stars; any chapter in which a level already has a goal stays open (grandfathering).
 - **Boosts** (HARISSA, MAGNET, RUBBER) are shown one at a time in World 2; the shop stays hidden until World 1 is done, which also hands over one free MAGNET.
 - **Balls** unlock by total stars (`src/ball/Skins.ts`). With only a few matches the higher balls cannot be reached yet; how balls unlock as matches grow is an open design question.
 
-The save (`crazy-goal-save`) is at version 2 and is never wiped: `src/save/SaveManager.ts` migrates version 1 and keeps the known fields of a newer version. 
+The save (`crazy-goal-save`) is at version 3 and is never wiped: `src/save/SaveManager.ts` migrates older versions and keeps the known fields of a newer one.
 
 ## MATCHDAY: the career
 
@@ -50,6 +49,21 @@ Crazy Score, and the chance's crazy task. Design: `docs/superpowers/specs/2026-1
 Levels open one after another (no star gates). The old 40 walled matches are in git, tag `kora-walled-matches-v1`.
 A save from before (version 2) keeps coins, upgrades, balls and club level; a player with 10 or more old goals starts
 with World 2 open.
+
+### Beyond the career
+
+- **The menu** is four cards: PLAY (the career map), GOAL RUSH, MATCHDAY and STORE (BALLS until World 1 is done). A new
+  player skips it and lands on the first chance.
+- **No tutorial screen.** The ghost shows each new move on the pitch; the curl dial and the AIR button appear, marked
+  NEW, on the chance that teaches them. After 8 misses a SKIP chip appears: free the first time ever, then a rewarded
+  ad (always free where there are no ads).
+- **GOAL RUSH** (opens after 1-6): endless generated chances, one try each, three lives, harder after 5 and 15 goals,
+  one extra life for an ad. Chances come from `data/levels/rushPool.ts`, seeds the headless player has proved winnable;
+  rebuild it with `RUSH_POOL=build npx vitest run src/levels/rushPool.build.test.ts`.
+- **MATCHDAY**: three chances a day, the same for everyone (UTC), two tries each; two goals win. A streak grows on days
+  in a row.
+- **Daily gift**: one per day visited, seven in the calendar, ending on the KORA GOLD ball.
+- STREET LEAGUE is switched off (`LEAGUE_ENABLED` in `src/progression/League.ts`).
 
 ## Install, run, build
 

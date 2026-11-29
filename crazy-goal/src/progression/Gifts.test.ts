@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SKINS } from '../ball/Skins';
 import { ballIsOpen, nextLockedBall } from './Club';
-import { GIFTS, claimGift, giftToday, giftTomorrow } from './Gifts';
+import { GIFTS, claimGift, giftForMenu, giftToday, giftTomorrow } from './Gifts';
 import { starsToNextSkin } from './Progression';
 
 const fresh = { lastDay: '', claimed: 0 };
@@ -64,5 +64,16 @@ describe('the KORA GOLD ball', () => {
     const others = SKINS.filter((s) => s.id !== 'tex-gold').map((s) => s.id);
     expect(nextLockedBall(SKINS, 0, others)).toBeNull();
     expect(starsToNextSkin(10_000, SKINS)).toBeNull();
+  });
+});
+
+describe('the gift on the menu', () => {
+  it('waits while the player has never scored: a new player goes straight to the first kick', () => {
+    expect(giftForMenu(fresh, '2026-12-01', false)).toBeNull();
+  });
+
+  it('greets a returning player once a day', () => {
+    expect(giftForMenu(fresh, '2026-12-01', true)).toEqual(GIFTS[0]);
+    expect(giftForMenu(claimGift(fresh, '2026-12-01'), '2026-12-01', true)).toBeNull();
   });
 });

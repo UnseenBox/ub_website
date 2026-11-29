@@ -7,7 +7,7 @@ import { RUSH, newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rus
 import { generateChance } from '../levels/generate';
 import { awayGoals, dayKey, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
 import { CLUBS } from '../../data/clubs';
-import { claimGift, giftToday, giftTomorrow } from '../progression/Gifts';
+import { claimGift, giftForMenu, giftToday, giftTomorrow } from '../progression/Gifts';
 import { LEAGUE_ENABLED } from '../progression/League';
 import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle } from '../progression/Worlds';
 import { bonusMet } from '../scoring/Bonus';
@@ -61,7 +61,7 @@ import { PITCH } from '../../data/levels/pitch';
 import { Camera, type Follow } from '../rendering/Camera';
 import { focusFor } from '../rendering/focus';
 import { Renderer } from '../rendering/Renderer';
-import { SaveManager, freshLevelRecord, type LevelRecord } from '../save/SaveManager';
+import { SaveManager, freshLevelRecord, hasScored, type LevelRecord } from '../save/SaveManager';
 import { scoreShot, starCount, starMask } from '../scoring/ScoreSystem';
 import { STREET_LABELS } from '../scoring/StyleRecognizer';
 import { ShotAnalyzer } from '../scoring/ShotAnalyzer';
@@ -74,6 +74,7 @@ import { controlsShown } from '../ui/controlsShown';
 import { GUIDE_ASSIST_MISSES, guideAssist, guideNeed, guideShot, snapBend, type GuideNeed } from './Guide';
 import type { GuideDef } from '../levels/LevelDefinition';
 import { airSpeed, KICK, launchVz, type ShotType } from '../physics/Flight';
+import { MATE } from '../mechanics/Mate';
 import { traceShot, type Trace } from '../levels/sweep';
 import { portal, isPortal, isY8 } from '../portal/Portal';
 import { forgetStands } from '../rendering/StadiumArt';
@@ -444,7 +445,7 @@ export class Game {
       stars: () => ({ n: this.totalStars(), max: this.maxStars() }),
       menuInfo: () => this.menuInfo(),
       claimSeasonPrize: () => this.claimSeasonPrize(),
-      gift: () => this.giftInfo(),
+      gift: () => this.giftInfo(true),
       claimGift: () => this.claimDailyGift(),
       rush: () => this.startRush(),
       matchday: () => this.startMatchday(),
@@ -537,8 +538,7 @@ export class Game {
    */
   private restoreSession(): void {
     const snapshot = loadSession();
-    const everScored = Object.values(this.save.data.levels).some((r) => r.goals > 0);
-    const first = firstScreen(snapshot, everScored);
+    const first = firstScreen(snapshot, hasScored(this.save.data));
     if (!snapshot || first === 'play' || first === 'menu') {
       // No play() from here, even for a new player: boot has not reported loading as finished yet.
       this.firstMatchDue = first === 'play';
@@ -956,6 +956,11 @@ export class Game {
     const a = (s.angle * Math.PI) / 180;
     const speed = s.air ? airSpeed(s.power) : speedForPower(s.power);
     this.guidePreview.compute(this.level, this.ball.body, Math.cos(a), Math.sin(a), speed, s.power, null, { air: s.air, bend: s.bend }, true);
+    // A passing lesson's first line ends where the teammate takes the ball, not wherever it would roll without them.
+    if (def.then && this.chance.passes.length === 0) {
+      const others = this.level.mates.filter((mate) => mate.index !== this.chance.kicker);
+      this.guidePreview.stopAt((x, y, t, z, v) => z <= MATE.maxHeight && v <= MATE.maxSpeed && others.some((mate) => Math.hypot(mate.positionAt(t).x - x, mate.positionAt(t).y - y) <= MATE.control));
+    }
   }
 
   /** Which free-kick controls to show: what has been taught, and the one this chance is teaching. */
@@ -1837,9 +1842,9 @@ export class Game {
   }
 
   /** Today's gift and the next visit's, or null once today's is claimed. */
-  private giftInfo(): GiftInfo | null {
+  private giftInfo(onMenu = false): GiftInfo | null {
     const day = this.today();
-    const gift = giftToday(this.save.data.gifts, day);
+    const gift = onMenu ? giftForMenu(this.save.data.gifts, day, hasScored(this.save.data)) : giftToday(this.save.data.gifts, day);
     return gift && { gift, tomorrow: giftTomorrow(this.save.data.gifts, day) };
   }
 

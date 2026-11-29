@@ -30,3 +30,6 @@ export const claimGift = (state: GiftState, day: string): GiftState => (state.la
 
 /** The gift of the visit after today's. */
 export const giftTomorrow = (state: GiftState, day: string): Gift => giftAt(state.lastDay === day ? state.claimed : state.claimed + 1);
+
+/** The gift the menu greets with: none for a player who has never scored, who is on the way to a first kick. */
+export const giftForMenu = (state: GiftState, day: string, everScored: boolean): Gift | null => (everScored ? giftToday(state, day) : null);

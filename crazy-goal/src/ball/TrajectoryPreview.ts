@@ -76,6 +76,17 @@ export class TrajectoryPreview {
     return this.caught;
   }
 
+  /** Ends the line at the first dot `taken` says someone gets, as the pass in a lesson ends at the teammate's feet. */
+  stopAt(taken: (x: number, y: number, t: number, z: number, speed: number) => boolean): void {
+    for (let i = 0; i < this.count; i++) {
+      if (!taken(this.points[i * 2], this.points[i * 2 + 1], this.times[i], this.zs[i], this.speeds[i])) continue;
+      this.count = i + 1;
+      // A bounce further along the line never happens.
+      this.hasHit = false;
+      return;
+    }
+  }
+
   /** `field`, when given, is applied to the ghost before every step (the magnet's pull). */
   compute(level: Level, ball: RigidBody, dirX: number, dirY: number, speed: number, power: number, field: ((b: RigidBody) => void) | null = null, kick: { air: boolean; bend: number } = { air: false, bend: 0 }, full = false, reach = 1): void {
     const g = this.ghost;

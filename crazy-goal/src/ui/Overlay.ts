@@ -455,7 +455,9 @@ export class Overlay {
     const storeSheet = el('div', 'sheet sheet-wide store-sheet');
     this.storeCoins = el('p', 'store-wallet');
     this.storeBody = el('div', 'store-body');
-    storeSheet.append(el('h2', 'panel-title', 'STORE'), this.storeCoins, this.storeBody, button('btn btn-sun store-balls', 'BALLS', () => this.showSkins('store')), backButton('btn btn-ghost', () => this.showMenu()));
+    const storeFoot = el('div', 'store-foot');
+    storeFoot.append(backButton('btn btn-ghost', () => this.showMenu()), button('btn btn-sun store-balls', 'BALLS', () => this.showSkins('store')));
+    storeSheet.append(el('h2', 'panel-title', 'STORE'), this.storeCoins, this.storeBody, storeFoot);
     this.storeScreen.append(storeSheet);
     // STREET LEAGUE: the table, with BACK always under it.
     this.leagueScreen = el('div', 'screen levels league');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SKINS } from '../ball/Skins';
-import { SAVE_VERSION, parseSave } from './SaveManager';
+import { SAVE_VERSION, hasScored, parseSave } from './SaveManager';
 
 const v1 = {
   version: 1,
@@ -116,5 +116,19 @@ describe('the move to the two worlds (version 3)', () => {
     first.gifts = { lastDay: '2026-12-01', claimed: 4 };
     first.taught.air = false;
     expect(parseSave(JSON.stringify(first))).toEqual(first);
+  });
+});
+
+describe('a player who has been here before', () => {
+  const scored = (save: object) => hasScored(parseSave(JSON.stringify(save)));
+
+  it('has scored in the new career or in the old one', () => {
+    expect(scored({ version: 3, levels: { 'w1-01': { goals: 1 } } })).toBe(true);
+    expect(scored({ version: 2, levels: { 'm-01': { goals: 4 } } })).toBe(true);
+  });
+
+  it('is not someone who only tried', () => {
+    expect(hasScored(parseSave(null))).toBe(false);
+    expect(scored({ version: 3, levels: { 'w1-01': { goals: 0, attempts: 3 } } })).toBe(false);
   });
 });
