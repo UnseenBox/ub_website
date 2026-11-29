@@ -49,6 +49,8 @@ export interface OverlayHandlers {
   canDuel(): boolean;
   /** GOAL RUSH: start a run. */
   rush(): void;
+  /** MATCHDAY: play today's match. */
+  matchday(): void;
   /** A rewarded ad for coins, from the pause menu. */
   reward(): void;
   levels(): void;
@@ -116,9 +118,23 @@ export interface MenuInfo {
   league: LeagueInfo;
   /** GOAL RUSH: whether it is open, and the most goals in a run. */
   rush: { unlocked: boolean; best: number };
+  /** MATCHDAY: the days in a row still held, and whether today's match is done. */
+  matchday: { streak: number; played: boolean };
 }
 
 /** WORLD COMPLETE, as the panel shows it: the world, its stars, its reward, and the stadium that comes next. */
+export interface FullTimeInfo {
+  home: number;
+  away: number;
+  /** English club names; `tr()` translates them. */
+  club: string;
+  tomorrow: string;
+  /** What this match paid: 0 when the day's match had already been played. */
+  coins: number;
+  won: boolean;
+  streak: number;
+}
+
 export interface WorldInfo {
   world: number;
   /** English; `tr()` translates it. */
@@ -247,6 +263,8 @@ export class Overlay {
   private readonly storeButton: HTMLElement;
   private readonly rushButton: HTMLButtonElement;
   private readonly rushBest: HTMLElement;
+  private readonly matchdayNote: HTMLElement;
+  private readonly runOverHeading: HTMLElement;
   private readonly runOverScreen: HTMLElement;
   private readonly runOverBody: HTMLElement;
   private readonly leagueScreen: HTMLElement;
@@ -372,7 +390,11 @@ export class Overlay {
     this.rushBest = el('span', 'menu-frenzy-best', '');
     this.rushButton.append(el('span', 'menu-frenzy-label', 'GOAL RUSH'), this.rushBest);
     this.rushButton.hidden = true;
-    secondary.append(this.rushButton);
+    // MATCHDAY: today's match, with the streak under the name.
+    const matchdayButton = button('menu-frenzy menu-matchday', '', () => handlers.matchday());
+    this.matchdayNote = el('span', 'menu-frenzy-best', '');
+    matchdayButton.append(el('span', 'menu-frenzy-label', 'MATCHDAY'), this.matchdayNote);
+    secondary.append(this.rushButton, matchdayButton);
 
     const menuPanel = el('div', 'menu-panel');
     menuPanel.append(mark, hero, shortcuts, secondary);
@@ -462,7 +484,8 @@ export class Overlay {
     this.runOverScreen = el('div', 'screen levels world');
     const runOverSheet = el('div', 'sheet sheet-wide world-sheet');
     this.runOverBody = el('div', 'world-body');
-    runOverSheet.append(el('h2', 'panel-title', 'RUN OVER'), this.runOverBody);
+    this.runOverHeading = el('h2', 'panel-title', 'RUN OVER');
+    runOverSheet.append(this.runOverHeading, this.runOverBody);
     this.runOverScreen.append(runOverSheet);
 
     root.append(this.menu, this.pause, this.levels, this.settings, this.skins, this.storeScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen);
@@ -610,6 +633,8 @@ export class Overlay {
     this.renderResult(info.league.pending);
     this.rushButton.hidden = !info.rush.unlocked;
     this.rushBest.textContent = tr('BEST {n}', { n: info.rush.best });
+    const { streak, played } = info.matchday;
+    this.matchdayNote.textContent = played || streak > 0 ? tr('DAY STREAK {n}', { n: streak }) : tr('TODAY');
     return info;
   }
 
@@ -783,6 +808,7 @@ export class Overlay {
 
   /** RUN OVER: the goals of a GOAL RUSH run, with AGAIN (a new run), MENU, and `onExtra` for one more life. */
   showRunOver(stats: { goals: number; best: number; coins: number }, onAgain: () => void, onMenu: () => void, onExtra?: () => void): void {
+    this.runOverHeading.textContent = tr('RUN OVER');
     const leave = (then: () => void) => (): void => {
       this.show(null);
       then();
@@ -837,6 +863,31 @@ export class Overlay {
       this.show(null);
       onContinue();
     });
+  }
+
+  /** FULL TIME: the MATCHDAY scoreboard, what it paid, the streak, and who comes tomorrow. */
+  showMatchday(info: FullTimeInfo, onMenu: () => void, onDouble?: () => void): void {
+    this.runOverHeading.textContent = tr('FULL TIME');
+    const double: HTMLElement[] = [];
+    if (onDouble) {
+      const b = button('btn btn-sun run-life', '', onDouble);
+      b.textContent = `${tr('x2 COINS')} \u25b6`;
+      b.setAttribute('aria-label', `${tr('x2 COINS')}. ${tr('WATCH AN AD')}`);
+      double.push(b);
+    }
+    this.runOverBody.replaceChildren(
+      el('p', 'world-name', `${tr('KORA FC')} ${info.home} : ${info.away} ${tr(info.club)}`),
+      el('p', 'world-stars', tr(info.won ? 'YOU WIN!' : 'HARD LUCK')),
+      el('p', 'world-reward', info.coins > 0 ? tr('+{n} COINS', { n: info.coins }) : tr('ALREADY PLAYED TODAY')),
+      el('p', 'world-stars', tr('DAY STREAK {n}', { n: info.streak })),
+      el('p', 'world-trophies', tr('TOMORROW: {club}', { club: tr(info.tomorrow) })),
+      ...double,
+      button('btn btn-primary run-menu', 'MENU', () => {
+        this.show(null);
+        onMenu();
+      }),
+    );
+    this.show(this.runOverScreen);
   }
 
   private showSkins(): void {

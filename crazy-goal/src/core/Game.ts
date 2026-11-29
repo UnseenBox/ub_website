@@ -5,6 +5,8 @@ import { CLUB_START, ballIsOpen, gainXp, nextLockedBall, xpForScore, xpToNext, t
 import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pendingResult, prizeFor, seasonClock, settleLeague, standings } from '../progression/League';
 import { newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed, rushUnlocked, type RushRun } from '../progression/Rush';
 import { generateChance } from '../levels/generate';
+import { awayGoals, dayKey, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
+import { CLUBS } from '../../data/clubs';
 import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle } from '../progression/Worlds';
 import { bonusMet } from '../scoring/Bonus';
 import { AudioManager } from '../audio/AudioManager';
@@ -305,6 +307,14 @@ export class Game {
   rush: RushRun | null = null;
   /** The RUN OVER card has been put up for this run. */
   private rushCardUp = false;
+  /** MATCHDAY: the match being played, or null. */
+  matchday: MatchRun | null = null;
+  /** The last miss used up the chance: the next one (or full time) follows. */
+  private matchMovedOn = false;
+  /** The full-time card has been put up for this match. */
+  private matchCardUp = false;
+  /** Development: pretend it is another day (`__cg.today('2026-12-01')`). */
+  todayOverride: string | null = null;
   /** The last solo goal was the level's first clear, and its coins have been doubled by an ad. */
   private goalFirstClear = false;
   private goalDoubled = false;
@@ -410,9 +420,7 @@ export class Game {
       resume: () => this.setPaused(false),
       restart: () => {
         this.setPaused(false);
-        // In a run each chance is one try: RESTART begins the run again, never the same chance for free.
-        if (this.rush) this.startRush();
-        else this.resetShot();
+        this.restartShot();
       },
       pause: () => this.setPaused(true),
       home: () => this.returnToMenu(),
@@ -436,6 +444,7 @@ export class Game {
       menuInfo: () => this.menuInfo(),
       claimSeasonPrize: () => this.claimSeasonPrize(),
       rush: () => this.startRush(),
+      matchday: () => this.startMatchday(),
       store: () => this.storeInfo(),
       shopOpen: () => shopOpen(this.save.data, this.levels),
       buyUpgrade: (id) => this.buyUpgrade(id),
@@ -638,6 +647,7 @@ export class Game {
       club: { level: this.save.data.club.level, xp: this.save.data.club.xp, need: xpToNext(this.save.data.club.level) },
       league: this.leagueInfo(),
       rush: { unlocked: rushUnlocked(this.save.data, this.levels), best: this.save.data.rushBest },
+      matchday: { streak: liveStreak(this.save.data.daily, this.today()), played: this.save.data.daily.lastDay === this.today() },
     };
   }
 
@@ -665,7 +675,10 @@ export class Game {
     data.worlds = [];
     this.pendingWorld = null;
     data.rushBest = 0;
+    data.daily = { lastDay: '', streak: 0 };
+    data.gifts = { lastDay: '', claimed: 0 };
     this.rush = null;
+    this.matchday = null;
     this.skin = skinOf('tex-hex');
     this.save.save();
     // Back to the title card, not into a match: a live match under the menu leaves the in-match controls
@@ -764,8 +777,9 @@ export class Game {
       this.disarm();
       this.save.save();
     }
-    // A chance of the career ends any run that was going.
+    // A chance of the career ends any run or match that was going.
     this.rush = null;
+    this.matchday = null;
     this.shotRule = 'free';
     this.onShotEnd = null;
     this.clearDuelState();
@@ -780,6 +794,7 @@ export class Game {
    */
   loadCustom(def: LevelDefinition): void {
     this.rush = null;
+    this.matchday = null;
     this.shotRule = 'single';
     this.clearDuelState();
     this.duelLook = null;
@@ -933,6 +948,8 @@ export class Game {
 
   /** Which free-kick controls to show: what has been taught, and the one this chance is teaching. */
   kickParts(): { air: boolean; bend: boolean; reveal: 'bend' | 'air' | null } {
+    // The generated chances may need any shot, so their modes show every control.
+    if (this.rush || this.matchday) return { air: true, bend: true, reveal: null };
     return controlsShown(this.save.data.taught, this.guideDef() ?? undefined);
   }
 
@@ -1145,6 +1162,7 @@ export class Game {
   returnToMenu(): void {
     portal.gameplayStop();
     this.rush = null;
+    this.matchday = null;
     // Silence first, so loading the menu's backdrop stadium does not start its crowd for a moment.
     this.soundInMatch = false;
     this.audio.setMusicOn(false);
@@ -1236,7 +1254,7 @@ export class Game {
 
   /** SKIP, after many misses on a chance never scored: it asks an ad once the first free one is spent. */
   private skipOffer(): { ad: boolean } | null {
-    if (this.shotRule !== 'free' || this.rush || this.duel.active || !this.controlsAllowed()) return null;
+    if (this.shotRule !== 'free' || this.rush || this.matchday || this.duel.active || !this.controlsAllowed()) return null;
     // Between attempts only, so the misses counted are whole ones.
     if (this.state !== 'ready' || !this.chance.fresh) return null;
     const index = this.level.index;
@@ -1368,6 +1386,10 @@ export class Game {
     this.audio.stop('goal');
     if (this.rush) {
       this.rushNextChance();
+      return;
+    }
+    if (this.matchday) {
+      this.matchdayOnward();
       return;
     }
     if (this.level.index + 1 >= this.levels.length) {
@@ -1543,7 +1565,7 @@ export class Game {
     this.goalCine = false;
     this.strike = { x: b.x, y: b.y, air: kick.air };
     // An attempt is a whole chance: only its first kick counts one.
-    if (this.chance.fresh && !this.rush) this.record.attempts++;
+    if (this.chance.fresh && !this.rush && !this.matchday) this.record.attempts++;
     this.chance.kicked();
     this.save.save();
     this.setState('flight');
@@ -1796,6 +1818,99 @@ export class Game {
     );
   }
 
+  /** The day MATCHDAY and the gifts go by. */
+  today(): string {
+    return this.todayOverride ?? dayKey(new Date());
+  }
+
+  /** MATCHDAY: today's three chances against today's club, two tries each. */
+  startMatchday(): void {
+    this.audio.unlock();
+    this.sounds.ui();
+    this.overlay.hide();
+    this.paused = false;
+    this.rush = null;
+    this.matchday = newMatch(this.today());
+    this.matchCardUp = false;
+    portal.gameplayStart();
+    this.remember('game');
+    this.matchdayChance();
+  }
+
+  private matchdayChance(): void {
+    const run = this.matchday;
+    if (!run || run.over) return;
+    const { seeds, club } = matchdayFor(run.day);
+    this.overlay.hide();
+    this.loadTrial({ ...generateChance(seeds[run.chance], 2), id: `matchday-${run.day}-${run.chance}`, rival: club });
+  }
+
+  /** The next chance of the match, or full time. */
+  private matchdayOnward(): void {
+    if (this.matchday?.over) this.matchdayFinish();
+    else this.matchdayChance();
+  }
+
+  /** The missed try is over: the same chance again while it has a try left, otherwise onward. */
+  private matchdayAfterMiss(): void {
+    if (this.matchMovedOn) this.matchdayOnward();
+    else this.resetShot();
+  }
+
+  /** FULL TIME: the day's result is settled once, and the card shows it. */
+  private matchdayFinish(): void {
+    const run = this.matchday;
+    if (!run || this.matchCardUp) return;
+    this.matchCardUp = true;
+    portal.gameplayStop();
+    const settled = settleMatchday(this.save.data.daily, run.day, run.goals);
+    this.save.data.daily = settled.state;
+    this.save.data.coins += settled.coins;
+    this.save.save();
+    const double = settled.won && settled.coins > 0 && this.rewardReady();
+    if (double) this.events.emit('AD_OFFERED', { kind: 'double' });
+    this.showFullTime(run, settled.coins, settled.won, double);
+  }
+
+  private showFullTime(run: MatchRun, coins: number, won: boolean, double: boolean): void {
+    this.overlay.showMatchday(
+      {
+        home: run.goals,
+        away: awayGoals(run),
+        club: CLUBS[matchdayFor(run.day).club].name,
+        coins,
+        won,
+        streak: this.save.data.daily.streak,
+        tomorrow: CLUBS[matchdayFor(nextDay(run.day)).club].name,
+      },
+      () => this.returnToMenu(),
+      double
+        ? () => {
+            portal.rewarded(
+              this,
+              () => {
+                this.save.data.coins += coins;
+                this.save.save();
+                this.showFullTime(run, coins * 2, won, false);
+              },
+              (granted) => this.events.emit('AD_DONE', { kind: 'double', granted }),
+            );
+          }
+        : undefined,
+    );
+  }
+
+  /** RESTART from the pause menu. Where tries are counted, a try already struck counts as missed. */
+  private restartShot(): void {
+    if (!this.rush && !this.matchday) {
+      this.resetShot();
+      return;
+    }
+    const struck = this.state === 'flight' || this.state === 'received' || (this.state === 'ready' && !this.chance.fresh);
+    if (struck) this.missShot('miss');
+    else if (this.state === 'ready') this.resetShot();
+  }
+
   /** WORLDS: the first time a world's boss match is cleared, the world is complete: a trophy, its reward, and a panel. */
   private completeWorldIfBoss(): void {
     if (!this.level.def.boss) return;
@@ -1845,19 +1960,19 @@ export class Game {
     let card = scoreShot(facts, this.record.best, this.level.def.stars);
     const firstClear = this.record.goals === 0;
     const starsBefore = this.record.stars;
-    // A GOAL RUSH goal keeps the campaign's records, stars, coins and rewards out of it.
-    const rush = this.rush !== null;
-    const campaign = this.shotRule === 'free' && !rush;
+    // A GOAL RUSH or MATCHDAY goal keeps the campaign's records, stars, coins and rewards out of it.
+    const oneOff = this.rush !== null || this.matchday !== null;
+    const campaign = this.shotRule === 'free' && !oneOff;
     // A chance with a task keeps each star on its own: this goal adds the ones it won to those the level has.
     const task = this.level.def.task;
     const mask = task ? starMask(card.total, this.level.def.stars[0], bonusMet(task, facts)) : 0;
-    if (task) card = { ...card, stars: starCount(rush ? mask : this.record.mask | mask) };
+    if (task) card = { ...card, stars: starCount(oneOff ? mask : this.record.mask | mask) };
     this.goalFirstClear = campaign && firstClear;
     this.goalDoubled = false;
     this.missStreak = 0;
     this.stuckAnnounced = false;
     if (campaign) this.learn(this.guideDef());
-    if (!rush) this.record.goals++;
+    if (!oneOff) this.record.goals++;
     this.lastScore = card.total;
     this.goalCoins = 0;
     this.goalXp = 0;
@@ -1884,7 +1999,8 @@ export class Game {
     if (campaign) this.awardClub(card.total);
     if (campaign) this.completeWorldIfBoss();
     if (campaign) this.awardLeague(Math.max(0, card.stars - starsBefore));
-    if (rush) this.rushScored();
+    if (this.rush) this.rushScored();
+    if (this.matchday) this.matchday = matchGoal(this.matchday);
     this.save.save();
     this.ballGap = campaign ? this.starsToNextBall() : null;
     if (campaign) this.events.emit('LEVEL_GOAL', { level: this.level.index + 1, stars: card.stars, score: card.total, attempts: this.record.attempts, firstClear, bounces: card.bounces });
@@ -1926,11 +2042,16 @@ export class Game {
     b.bend = 0;
     this.path.push(b.x, b.y);
     this.missKind = forced ?? classifyMiss(this.analyzer.finish(false, b, this.level.goal, this.level.hasKeeper, chanceFacts(this.level, this.chance)));
-    if (this.shotRule === 'free' && !this.rush) {
+    if (this.shotRule === 'free' && !this.rush && !this.matchday) {
       this.missStreak++;
     }
     this.setState('missed');
     if (this.rush) this.rush = rushMiss(this.rush);
+    if (this.matchday) {
+      const before = this.matchday.chance;
+      this.matchday = matchMiss(this.matchday);
+      this.matchMovedOn = this.matchday.chance !== before;
+    }
     this.events.emit('SHOT_FAILED', { kind: this.missKind, x: b.x, y: b.y });
     if (this.shotRule === 'single') this.onShotEnd?.({ goal: false, score: 0, path: this.path, events: this.shotEvents, movers: this.shotMovers });
   }
@@ -1941,6 +2062,10 @@ export class Game {
     if (this.rush) {
       // In a run a press after a miss moves on to the next chance, never back to the same one.
       if (this.state === 'missed') this.rushAdvance();
+      return;
+    }
+    if (this.matchday && this.state === 'missed') {
+      this.matchdayAfterMiss();
       return;
     }
     this.resetShot();
@@ -2097,7 +2222,8 @@ export class Game {
     if (!want) this.advanceT = -1;
     else if (this.goalFirstClear && this.advanceT < 0) this.advanceT = 0;
     const double = want && this.doubleOffer();
-    this.overlay.setResult(want, this.rush !== null || (this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, this.rush !== null);
+    const oneOff = this.rush !== null || this.matchday !== null;
+    this.overlay.setResult(want, oneOff || (this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, oneOff);
     if (double) this.events.emit('AD_OFFERED', { kind: 'double' });
     if (want && !force) {
       if (!this.paused) this.offerBallToast();
@@ -2130,7 +2256,10 @@ export class Game {
     if (this.rush) {
       // In a run the missed try is over: a short beat later the next chance starts, or the run ends.
       if (this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) this.rushAdvance();
-    } else if (this.shotRule === 'free' && this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) this.resetShot();
+    } else if (this.shotRule === 'free' && this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) {
+      if (this.matchday) this.matchdayAfterMiss();
+      else this.resetShot();
+    }
     this.abilities.refresh(BOOST_COSTS);
   }
 }

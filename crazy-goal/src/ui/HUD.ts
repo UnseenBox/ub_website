@@ -1,3 +1,6 @@
+import { CLUBS } from '../../data/clubs';
+import { MATCHDAY, awayGoals, matchdayFor } from '../progression/Daily';
+import { RUSH } from '../progression/Rush';
 import type { DuelScore, Game } from '../core/Game';
 import { rtl, tr } from '../core/i18n';
 import { clamp01, easeOutBack, easeOutCubic, lerp, TAU } from '../core/math';
@@ -109,6 +112,21 @@ function hudPill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
   ctx.restore();
 }
 
+/** What the pill of a run or a match shows: `left` of its `balls` still lit, and the score. */
+interface RunPill {
+  balls: number;
+  left: number;
+  label: string;
+}
+
+function runPill(g: Game): RunPill | null {
+  if (g.rush) return g.rush.over ? null : { balls: RUSH.lives, left: g.rush.lives, label: tr('GOALS {n}', { n: g.rush.goals }) };
+  const m = g.matchday;
+  if (!m || m.over) return null;
+  const club = tr(CLUBS[matchdayFor(m.day).club].name);
+  return { balls: MATCHDAY.tries, left: m.tries, label: `${tr('KORA FC')} ${m.goals} : ${awayGoals(m)} ${club}` };
+}
+
 /**
  * Everything written on screen during play, drawn on the canvas in steady world units.
  * Solo play keeps the street bare: just the prompts, the miss call and the goal celebration.
@@ -162,13 +180,14 @@ export class Hud {
       if (g.tip.key === 'hint') this.drawHintPill(ctx, g, u, g.tip.text);
       else this.drawTip(ctx, g, u, g.tip.text);
     }
-    // GOAL RUSH: the run's lives and goals take the place of the star targets, through the whole run.
-    if (g.rush && !g.rush.over) {
+    // GOAL RUSH and MATCHDAY: their score takes the place of the star targets, from the first chance to the last.
+    const run = runPill(g);
+    if (run) {
       const keys = !cam.portrait && !g.input.pointer.touch && !COARSE.matches;
-      this.drawRushRow(ctx, g, u, left, top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0));
+      this.drawRunRow(ctx, g, u, left, top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0), run);
     }
     // What each star needs, in the corner of the screen where nothing else is, and only while aiming.
-    if ((g.state === 'ready' || g.state === 'aiming') && !g.paused && g.shotRule === 'free' && g.level.index >= 0 && !g.duel.active && !g.rush) {
+    if ((g.state === 'ready' || g.state === 'aiming') && !g.paused && g.shotRule === 'free' && g.level.index >= 0 && !g.duel.active) {
       const keys = !cam.portrait && !g.input.pointer.touch && !COARSE.matches;
       const colTop = top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0);
       // A lesson teaches without them: the stars are for later.
@@ -466,47 +485,44 @@ export class Hud {
     ctx.textBaseline = 'alphabetic';
   }
 
-  /** GOAL RUSH: the run's lives (balls) and goals, in one pill where the star targets sit. */
-  private drawRushRow(ctx: CanvasRenderingContext2D, g: Game, u: number, left: number, colTop: number): void {
-    const run = g.rush;
-    if (!run) return;
+  /** GOAL RUSH or MATCHDAY: the balls left (lives or tries) and the score, in one pill where the star targets sit. */
+  private drawRunRow(ctx: CanvasRenderingContext2D, g: Game, u: number, left: number, colTop: number, run: RunPill): void {
     const cam = g.camera;
     const { arena } = g.level.def;
     ctx.save();
     if (!cam.portrait) {
       ctx.translate(left, colTop);
       ctx.scale(u, u);
-      this.rushPill(ctx, 0, 0, run, false);
+      this.pill(ctx, 0, 0, run, false);
     } else {
       ctx.translate(arena.x + arena.w / 2, Math.max(cam.visible.y + 74 * u, arena.y - 215));
       ctx.scale(u, u);
-      this.rushPill(ctx, 0, 0, run, true);
+      this.pill(ctx, 0, 0, run, true);
     }
     ctx.restore();
     ctx.globalAlpha = 1;
     ctx.textBaseline = 'alphabetic';
   }
 
-  private rushPill(ctx: CanvasRenderingContext2D, x: number, y: number, run: NonNullable<Game['rush']>, centred: boolean): void {
-    const label = tr('GOALS {n}', { n: run.goals });
+  private pill(ctx: CanvasRenderingContext2D, x: number, y: number, run: RunPill, centred: boolean): void {
     const size = 13;
     const h = 34;
     ctx.font = `900 ${size}px ${FONT}`;
-    const livesW = 3 * 18 + 6;
-    const w = livesW + ctx.measureText(label).width + 26;
+    const ballsW = run.balls * 18 + 6;
+    const w = ballsW + ctx.measureText(run.label).width + 26;
     const left = centred ? x - w / 2 : x;
     hudPill(ctx, left, y - h / 2, w, h, h / 2);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < run.balls; i++) {
       const cx = left + 16 + i * 18 + 7;
       ctx.beginPath();
       ctx.arc(cx, y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = i < run.lives ? '#ffffff' : rgba(C.white, 0.22);
+      ctx.fillStyle = i < run.left ? '#ffffff' : rgba(C.white, 0.22);
       ctx.fill();
       ctx.strokeStyle = C.navy;
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    text(ctx, label, left + livesW + 16, y, { size, color: '#ffffff', baseline: 'middle', weight: 900, spacing: 1 });
+    text(ctx, run.label, left + ballsW + 16, y, { size, color: '#ffffff', baseline: 'middle', weight: 900, spacing: 1 });
   }
 
   /** The gentle hint after six misses in a row: one pill under the goal, until the next shot. */

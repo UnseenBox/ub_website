@@ -26,6 +26,8 @@ interface TestApi {
   shoot(angleDeg: number, power: number): void;
   /** Jumps to a level by number (1 based), locked or not. */
   level(n: number): void;
+  /** Pretends it is another day (`YYYY-MM-DD`) for MATCHDAY and the gifts; null is the real day again. */
+  today(day: string | null): void;
   /** Loads any definition as a solo match outside the campaign (index -1), to look at a pitch tier. */
   try(def: LevelDefinition): void;
   /** The winning routes of chance `n` (1-based), found by the headless player. */
@@ -100,6 +102,9 @@ export function installTestHooks(game: Game): void {
       game.loadLevel(n - 1);
     },
     sweepChance: (n) => sweepChance(game.levels[n - 1]),
+    today: (day) => {
+      game.todayOverride = day;
+    },
     try: (def) => {
       if (game.state === 'menu') game.play();
       game.loadTrial(def);
