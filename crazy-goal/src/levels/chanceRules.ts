@@ -10,6 +10,8 @@ import type { LevelDefinition, MechanicDef, Point } from './LevelDefinition';
 
 /** Closest two players may stand. */
 const PLAYER_GAP = 60;
+/** Two defenders may stand shoulder to shoulder, as in a wall: just not inside each other. */
+const WALL_GAP = 44;
 /** Closest two teammates may stand: farther, so one ball can never be in both their reaches at once. */
 const MATE_GAP = 70;
 /** How far inside the boards every player stands. */
@@ -20,6 +22,7 @@ const PATROL_GAP = 40;
 interface Spot {
   who: string;
   mate: boolean;
+  rival?: boolean;
   at: Point;
 }
 
@@ -66,11 +69,11 @@ export function layoutProblems(def: LevelDefinition): string[] {
   const rivals = def.mechanics.filter((m): m is RivalDef => m.type === 'rival');
 
   const spots: Spot[] = level.mates.map((m) => ({ who: m.index === 0 ? 'starter' : `mate ${m.index}`, mate: true, at: { x: m.x, y: m.y } }));
-  rivals.forEach((r, i) => spots.push({ who: `rival ${i + 1}`, mate: false, at: { x: r.x, y: r.y } }));
+  rivals.forEach((r, i) => spots.push({ who: `rival ${i + 1}`, mate: false, rival: true, at: { x: r.x, y: r.y } }));
   if (level.keeper) spots.push({ who: 'keeper', mate: false, at: { x: level.keeper.body.x, y: level.keeper.body.y } });
 
   const apart = (a: Spot, b: Spot): void => {
-    const min = a.mate && b.mate ? MATE_GAP : PLAYER_GAP;
+    const min = a.mate && b.mate ? MATE_GAP : a.rival && b.rival ? WALL_GAP : PLAYER_GAP;
     const d = distance(a.at, b.at);
     if (d < min) problems.push(`${a.who} and ${b.who} stand ${Math.round(d)} apart (need ${min})`);
   };
@@ -83,7 +86,7 @@ export function layoutProblems(def: LevelDefinition): string[] {
     spots.push(end);
   });
   rivals.forEach((r, i) => {
-    if (r.act === 'patrol' && r.to) spots.push({ who: `rival ${i + 1} at the end of his beat`, mate: false, at: r.to });
+    if (r.act === 'patrol' && r.to) spots.push({ who: `rival ${i + 1} at the end of his beat`, mate: false, rival: true, at: r.to });
   });
   for (const s of spots) {
     const d = edgeDistance(s.at, level.playable);

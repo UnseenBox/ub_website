@@ -146,6 +146,8 @@ export interface ChanceRoute {
 export interface SweepOptions {
   stepDeg?: number;
   powers?: readonly number[];
+  /** Powers for lofted kicks: a soft lob is what drops over a keeper or onto a teammate. */
+  airPowers?: readonly number[];
   /** How many different passes to each mate are followed up. */
   keepPerMate?: number;
   maxRoutes?: number;
@@ -164,8 +166,8 @@ const KICKS: readonly Kick[] = [
 /** How far either side of the straight line to a target the search aims. */
 const GOAL_WINDOW = 75;
 const MATE_WINDOW = 60;
-/** Goals recorded from one spot before the search moves on, so one easy position cannot fill the list. */
-const GOALS_PER_SPOT = 16;
+/** Goals recorded from one spot for each way of striking it, so one easy kick cannot fill the list. */
+const GOALS_PER_STRIKE = 4;
 
 const sameStrike = (a: Leg, b: Leg): boolean => a.kick.air === b.kick.air && a.kick.bend === b.kick.bend;
 
@@ -205,6 +207,7 @@ export function sweepChance(def: LevelDefinition, o: SweepOptions = {}): ChanceR
 function search(def: LevelDefinition, o: SweepOptions, wholeCircle: boolean): ChanceRoute[] {
   const step = o.stepDeg ?? 3;
   const powers = o.powers ?? [0.35, 0.5, 0.65, 0.8, 1];
+  const airPowers = o.airPowers ?? [0.1, 0.2, 0.3, 0.45, 0.65];
   const keepPerMate = o.keepPerMate ?? 3;
   const maxRoutes = o.maxRoutes ?? 60;
   const delays = o.delays ?? [0];
@@ -224,18 +227,19 @@ function search(def: LevelDefinition, o: SweepOptions, wholeCircle: boolean): Ch
     const angles = wholeCircle ? circle : [...new Set([...around(from, goalPoint, GOAL_WINDOW, step), ...targets.flatMap((t) => around(from, t, MATE_WINDOW, step))])];
 
     const passes = new Map<number, Leg[]>();
-    let goalsHere = 0;
+    const goalsHere = new Map<Kick, number>();
     for (const delay of delays) {
       for (const kick of KICKS) {
-        for (const power of powers) {
+        for (const power of kick.air ? airPowers : powers) {
           for (const angle of angles) {
             if (routes.length >= maxRoutes) return;
             const struck: Kick = o.boost && prefix.length === 0 ? { ...kick, boost: o.boost } : kick;
             const leg: Leg = delay > 0 ? { angle, power, kick: struck, delay } : { angle, power, kick: struck };
             const played = replayChance(def, [...prefix, leg]);
             const last = played.outcomes[played.outcomes.length - 1];
-            if (last.kind === 'goal' && goalsHere < GOALS_PER_SPOT) {
-              goalsHere++;
+            const scored = goalsHere.get(kick) ?? 0;
+            if (last.kind === 'goal' && scored < GOALS_PER_STRIKE) {
+              goalsHere.set(kick, scored + 1);
               const result = last.result;
               const receivers = played.outcomes.flatMap((o) => (o.to === undefined ? [] : [o.to]));
               routes.push({ legs: [...prefix, leg], receivers, score: scoreShot(result, 0, def.stars).total, tasks: BONUS_IDS.filter((id) => bonusMet(id, result)) });
@@ -248,7 +252,11 @@ function search(def: LevelDefinition, o: SweepOptions, wholeCircle: boolean): Ch
         }
       }
     }
-    for (const found of passes.values()) for (const leg of varied(found, keepPerMate)) visit([...prefix, leg]);
+    // Passes to teammates not yet used go first, so a move through everyone is found before the list fills.
+    // The starter counts as used: only the other teammates count for a move through everyone.
+    const used = new Set([0, ...at.outcomes.map((o) => o.to)]);
+    const next = [...passes.entries()].sort(([a], [b]) => Number(used.has(a)) - Number(used.has(b)));
+    for (const [, found] of next) for (const leg of varied(found, keepPerMate)) visit([...prefix, leg]);
   };
 
   visit([]);

@@ -144,6 +144,8 @@ export interface GuideDef {
   controls: { air: boolean; bend: boolean };
   /** The shot the ghost shows: angle in degrees (-90 is straight up), pull power 0 to 1, and how it is struck. */
   show: { angle: number; power: number; air: boolean; bend: number };
+  /** The second shot of a passing lesson, from the receiver's feet. */
+  then?: { angle: number; power: number; air: boolean; bend: number };
 }
 
 /** Pitch size: 1 fits one screen, 2 to 5 are bigger and the camera follows the ball (see data/levels/pitch.ts). */

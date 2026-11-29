@@ -936,8 +936,8 @@ export class Game {
     if (!def || this.guideNeedNow() !== null) return null;
     // The last lesson lets the player choose; it only shows a shot once it has had to help.
     if (def.move === 'free' && !this.guideAssisted) return null;
-    const s = guideShot(def, this.kick);
-    return { angle: s.angle, power: s.power };
+    const s = guideShot(def, this.kick, this.chance.passes.length);
+    return s && { angle: s.angle, power: s.power };
   }
 
   /** Lesson housekeeping, once a frame: help after misses, and keep the dotted path in step with the controls. */
@@ -957,10 +957,10 @@ export class Game {
     const ghost = this.guideGhost();
     // An ability lesson shows the ghost's two flights instead of the dotted path.
     if (!ghost || this.state !== 'ready' || def.boost) return;
-    const key = `${this.level.index}|${this.kick.type}|${this.kick.bend}|${ghost.angle}|${ghost.power}`;
+    const key = `${this.level.index}|${this.chance.passes.length}|${this.kick.type}|${this.kick.bend}|${ghost.angle}|${ghost.power}`;
     if (key === this.guideKey) return;
     this.guideKey = key;
-    const s = guideShot(def, this.kick);
+    const s = guideShot(def, this.kick, this.chance.passes.length)!;
     const a = (s.angle * Math.PI) / 180;
     const speed = s.air ? airSpeed(s.power) : speedForPower(s.power);
     this.guidePreview.compute(this.level, this.ball.body, Math.cos(a), Math.sin(a), speed, s.power, null, { air: s.air, bend: s.bend }, true);

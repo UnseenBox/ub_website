@@ -5,7 +5,7 @@ import type { LevelDefinition } from './LevelDefinition';
 
 /** The checks of one chance, for the *.validate.test.ts files (one per world, so they run side by side). */
 
-const SEARCH: SweepOptions = { stepDeg: 4, powers: [0.3, 0.45, 0.6, 0.8, 1], maxRoutes: 80 };
+const SEARCH: SweepOptions = { stepDeg: 4, powers: [0.3, 0.45, 0.6, 0.8, 1], airPowers: [0.08, 0.16, 0.25, 0.35, 0.5], maxRoutes: 160, keepPerMate: 4 };
 
 /** Waits tried when something on the pitch moves on its own. */
 const WAITS: SweepOptions = { ...SEARCH, delays: [0, 0.8, 1.6] };
@@ -54,9 +54,13 @@ export function describeChance(def: LevelDefinition): void {
     });
 
     if (def.guide?.move === 'pass') {
-      it('cannot be won without a pass', { timeout: 600000 }, () => {
+      it('cannot be won with a straight shot, without a pass', { timeout: 600000 }, () => {
         for (const power of [0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 1])
-          for (let angle = -180; angle < 180; angle += 3) expect(playChance(def, [{ angle, power, kick: { air: false, bend: 0 } }]).goal, `${angle} at ${power}`).toBe(false);
+          for (let angle = -180; angle < 180; angle += 3) {
+            // A bank off the boards is allowed: that is the crazy way round.
+            const first = playChance(def, [{ angle, power, kick: { air: false, bend: 0 } }]).outcomes[0];
+            expect(first.kind === 'goal' && first.result.bounces === 0, `${angle} at ${power}`).toBe(false);
+          }
       });
     }
   });

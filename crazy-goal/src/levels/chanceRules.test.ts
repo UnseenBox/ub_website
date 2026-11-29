@@ -13,7 +13,11 @@ describe('layoutProblems', () => {
   });
 
   it('keeps players 60 apart', () => {
-    expect(has(withMechanics([{ type: 'rival', ...m(0, 8.2) }]), 'apart')).toBe(true);
+    expect(has(withMechanics([{ type: 'rival', ...m(5, 9.2) }]), 'apart')).toBe(true);
+  });
+
+  it('lets defenders stand shoulder to shoulder in a wall', () => {
+    expect(layoutProblems(withMechanics([{ type: 'rival', ...m(-5, 15) }, { type: 'rival', ...m(-3.8, 15) }]))).toEqual([]);
   });
 
   it('keeps teammates 70 apart, so one ball cannot be taken by two', () => {
