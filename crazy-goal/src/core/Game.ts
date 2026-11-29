@@ -4,7 +4,7 @@ import { abilityPrice, aimScale, curlScale, nextPrice, noUpgrades, powerScale, U
 import { CLUB_START, ballIsOpen, gainXp, nextLockedBall, xpForScore, xpToNext, type LevelReward } from '../progression/Club';
 import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pendingResult, prizeFor, seasonClock, settleLeague, standings } from '../progression/League';
 import { FRENZY_COIN_PER_GOAL, frenzyPool, frenzyUnlocked, livesAfterGoal, newFrenzyRun, type FrenzyRun } from '../progression/Frenzy';
-import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle, worldThemeName } from '../progression/Worlds';
+import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle } from '../progression/Worlds';
 import { bonusMet } from '../scoring/Bonus';
 import { AudioManager } from '../audio/AudioManager';
 import { SKINS, skinOf, type Skin } from '../ball/Skins';
@@ -41,7 +41,7 @@ import { classifyMiss, type MissKind } from '../goal/GoalDetector';
 import { GoalNet } from '../goal/GoalNet';
 import { InputManager } from '../input/InputManager';
 import { Level } from '../levels/Level';
-import { MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, isLevelUnlocked, nextGoal, totalStars, type NextGoal, type TipKey, levelNumber } from '../progression/Progression';
+import { MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, SKIP_MISSES, shopOpen, skipIsFree, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, isLevelUnlocked, nextGoal, totalStars, type NextGoal, type TipKey, levelNumber } from '../progression/Progression';
 import type { LevelDefinition } from '../levels/LevelDefinition';
 import type { MechEvent, MechEventKind, MechSink } from '../mechanics/Mechanic';
 import { ParticleSystem } from '../particles/ParticleSystem';
@@ -64,7 +64,8 @@ import { MAX_FLIGHT, STILL_SECONDS, STILL_SPEED } from './flightRules';
 import { Hud } from '../ui/HUD';
 import { AbilityBar } from '../ui/AbilityBar';
 import { KickControls } from '../ui/KickControls';
-import { GuideCard, type GuideInfo } from '../ui/GuideCard';
+import { SkipChip } from '../ui/SkipChip';
+import { controlsShown } from '../ui/controlsShown';
 import { GUIDE_ASSIST_MISSES, guideAssist, guideNeed, guideShot, snapBend, type GuideNeed } from './Guide';
 import type { GuideDef } from '../levels/LevelDefinition';
 import { airSpeed, KICK, launchVz, type ShotType } from '../physics/Flight';
@@ -307,12 +308,13 @@ export class Game {
   /** Misses on this houma since it loaded or was last scored: the "stuck" offer counts them. */
   private missStreak = 0;
   private stuckAnnounced = false;
+  private skipAnnounced = false;
   /** Stars missing for the next ball, as of the last solo goal (the result card shows it). */
   ballGap: number | null = null;
   readonly duel: DuelController;
   readonly abilities: AbilityBar;
   readonly kickControls: KickControls;
-  readonly guideCard: GuideCard;
+  readonly skipChip: SkipChip;
   /** The lesson has set the controls for the player after missed shots. */
   private guideAssisted = false;
   /** An ability lesson: the boost on the ball is the lesson's own, free, and put back after every shot. */
@@ -430,6 +432,7 @@ export class Game {
       claimSeasonPrize: () => this.claimSeasonPrize(),
       frenzy: () => this.startFrenzy(),
       store: () => this.storeInfo(),
+      shopOpen: () => shopOpen(this.save.data, this.levels),
       buyUpgrade: (id) => this.buyUpgrade(id),
       buyAbilities: (id, count) => this.buyAbilities(id, count),
       resetProgress: () => this.resetProgress(),
@@ -466,8 +469,8 @@ export class Game {
       },
       tick: () => this.sounds.ui(),
     });
-    this.guideCard = new GuideCard({ info: () => this.guideInfo(), skip: () => {} });
-    this.overlay.addFloating(this.abilities.walletEl, this.abilities.el, this.kickControls.el, this.guideCard.el);
+    this.skipChip = new SkipChip({ offer: () => this.skipOffer(), claim: () => this.claimSkip() });
+    this.overlay.addFloating(this.abilities.walletEl, this.abilities.el, this.kickControls.el, this.skipChip.el);
     this.duel = new DuelController(this, this.overlay, canvas.parentElement ?? document.body);
 
     wireFeedback(this);
@@ -799,6 +802,7 @@ export class Game {
     this.placeCoin(level);
     this.missStreak = 0;
     this.stuckAnnounced = false;
+    this.skipAnnounced = false;
     this.shotTaken = false;
     this.lastScore = 0;
     this.lastPath.clear();
@@ -883,23 +887,6 @@ export class Game {
     return def ? guideNeed(def, this.kick) : null;
   }
 
-  /** What the coach card shows, or null while something else is over the screen. */
-  private guideInfo(): GuideInfo | null {
-    const def = this.guideDef();
-    if (!def || !this.controlsAllowed() || this.duel.active) return null;
-    if (this.state === 'menu' || this.state === 'goal' || this.state === 'replay') return null;
-    const series = def.series ?? 'tutorial';
-    const lessons = this.levels.filter((l) => l.guide && (l.guide.series ?? 'tutorial') === series);
-    return {
-      move: def.move,
-      step: lessons.indexOf(this.level.def) + 1,
-      total: lessons.length,
-      need: this.guideNeedNow(),
-      boost: def.boost,
-      skippable: false,
-    };
-  }
-
   /** The shot the ghost hand and the dotted path show right now, or null (nothing to show yet, or the player is on their own). */
   guideGhost(): { angle: number; power: number } | null {
     const def = this.guideDef();
@@ -936,14 +923,20 @@ export class Game {
     this.guidePreview.compute(this.level, this.ball.body, Math.cos(a), Math.sin(a), speed, s.power, null, { air: s.air, bend: s.bend }, true);
   }
 
-  /** Which free-kick controls to show: a lesson shows only the one it teaches. */
-  kickParts(): { air: boolean; bend: boolean } {
-    return this.guideDef()?.controls ?? { air: true, bend: true };
+  /** Which free-kick controls to show: what has been taught, and the one this chance is teaching. */
+  kickParts(): { air: boolean; bend: boolean; reveal: 'bend' | 'air' | null } {
+    return controlsShown(this.save.data.taught, this.guideDef() ?? undefined);
+  }
+
+  /** A lesson's move, once scored with (or skipped past), is learnt: its control stays for good. */
+  private learn(guide: GuideDef | null): void {
+    const move = guide?.move;
+    if (move === 'bend' || move === 'air' || move === 'pass') this.save.data.taught[move] = true;
   }
 
   /** The free-kick controls: solo play, ball waiting or being aimed, nothing over the screen. */
   /**
-   * The in-match controls (the kick, the abilities and their coin pill, the pause button, the coach card) show
+   * The in-match controls (the kick, the abilities and their coin pill, the pause button, the SKIP chip) show
    * only in a match with nothing over it: a match state, not paused, and no screen of the overlay up (menu,
    * stadiums, balls, store, settings, pause, league, world, run over).
    */
@@ -1048,8 +1041,9 @@ export class Game {
       this.shotRule === 'free' &&
       // A boost rides on the first kick of a chance only.
       this.chance.fresh &&
-      // The boost column is introduced at houma 6; before that it would only be clutter.
+      // The boost column opens with World 2; before that it would only be clutter.
       this.save.data.boostIntro &&
+      shopOpen(this.save.data, this.levels) &&
       // An ability lesson has its boost already on the ball.
       !this.guideDef()?.boost &&
       !this.duelScore &&
@@ -1117,7 +1111,7 @@ export class Game {
   private onLevelEntered(): void {
     if (this.shotRule !== 'free' || this.level.index < 0 || this.paused) return;
     this.events.emit('LEVEL_STARTED', { level: this.level.index + 1, chapter: chapterOf(this.level.index) });
-    if (this.level.index >= BOOST_INTRO_LEVEL && !this.save.data.boostIntro) {
+    if (shopOpen(this.save.data, this.levels) && !this.save.data.boostIntro) {
       // The lessons have shown what each ability does: the shop opens, with one MAGNET on the house.
       this.save.data.boostIntro = true;
       this.save.data.freeBoosts.magnet = (this.save.data.freeBoosts.magnet ?? 0) + BOOST_INTRO_FREE_MAGNETS;
@@ -1230,6 +1224,37 @@ export class Game {
       },
       (granted) => this.events.emit('AD_DONE', { kind: 'stuck', granted }),
     );
+  }
+
+  /** SKIP, after many misses on a chance never scored: it asks an ad once the first free one is spent. */
+  private skipOffer(): { ad: boolean } | null {
+    if (this.shotRule !== 'free' || this.frenzy || this.duel.active || !this.controlsAllowed()) return null;
+    // Between attempts only, so the misses counted are whole ones.
+    if (this.state !== 'ready' || !this.chance.fresh) return null;
+    const index = this.level.index;
+    if (index < 0 || index + 1 >= this.levels.length || this.record.goals > 0 || this.record.attempts < SKIP_MISSES) return null;
+    const free = skipIsFree(this.save.data.levels, portal.ads);
+    if (!free && portal.rewardCooldown() > 0) return null;
+    if (!free && !this.skipAnnounced) {
+      this.skipAnnounced = true;
+      this.events.emit('AD_OFFERED', { kind: 'skip' });
+    }
+    return { ad: !free };
+  }
+
+  private claimSkip(): void {
+    const offer = this.skipOffer();
+    if (!offer) return;
+    const next = this.level.index + 1;
+    const skip = (): void => {
+      // A lesson skipped has still been shown: without its control the chances after it could not be played.
+      this.learn(this.guideDef());
+      this.record.skipped = true;
+      this.save.save();
+      this.selectLevel(next);
+    };
+    if (!offer.ad) skip();
+    else portal.rewarded(this, skip, (granted) => this.events.emit('AD_DONE', { kind: 'skip', granted }));
   }
 
   /** "x2 COINS" on the result card of a first clear that paid coins, once. */
@@ -1415,7 +1440,7 @@ export class Game {
     this.updateGuide();
     this.overlay.setControlsAllowed(this.controlsAllowed());
     this.kickControls.refresh();
-    this.guideCard.refresh();
+    this.skipChip.refresh();
     input.endFrame();
   }
 
@@ -1780,8 +1805,8 @@ export class Game {
       max,
       reward: WORLD_REWARD,
       trophies: data.worlds.length,
-      nextTitle: next ? worldTitle(next) : null,
-      nextTheme: next ? worldThemeName(this.levels[worldRange(next, count)[0]].theme) : null,
+      worlds: WORLD_COUNT,
+      nextStadium: next ? PITCH[this.levels[worldRange(next, count)[0]].tier ?? 1].name : null,
     };
   }
 
@@ -1822,6 +1847,7 @@ export class Game {
     this.goalDoubled = false;
     this.missStreak = 0;
     this.stuckAnnounced = false;
+    if (campaign) this.learn(this.guideDef());
     if (!frenzy) this.record.goals++;
     this.lastScore = card.total;
     this.goalCoins = 0;
@@ -2052,7 +2078,10 @@ export class Game {
     if (want && this.pendingWorld && !force) {
       const info = this.pendingWorld;
       this.pendingWorld = null;
-      this.overlay.showWorld(info, () => this.syncButtons(true));
+      this.overlay.showWorld(info, () => {
+        if (info.nextStadium === null) this.syncButtons(true);
+        else this.overlay.showStadium(info.nextStadium, () => this.nextLevel());
+      });
       return;
     }
     // A first clear moves on by itself: the ring on NEXT MATCH starts filling once the result card is up.

@@ -72,6 +72,8 @@ export interface OverlayHandlers {
   menuInfo(): MenuInfo;
   /** What the store sells and what the player has. */
   store(): StoreInfo;
+  /** Whether the store has opened yet: it waits until World 1 is done. */
+  shopOpen(): boolean;
   /** Buys the next level of an upgrade; false when it cannot. */
   buyUpgrade(id: UpgradeId): boolean;
   /** Buys `count` charges of an ability; false when the coins are short. */
@@ -116,7 +118,7 @@ export interface MenuInfo {
   frenzy: { unlocked: boolean; best: number };
 }
 
-/** WORLD COMPLETE, as the panel shows it: the world, its stars, its reward, and a preview of the next world. */
+/** WORLD COMPLETE, as the panel shows it: the world, its stars, its reward, and the stadium that comes next. */
 export interface WorldInfo {
   world: number;
   /** English; `tr()` translates it. */
@@ -125,9 +127,10 @@ export interface WorldInfo {
   max: number;
   reward: number;
   trophies: number;
-  nextTitle: string | null;
-  /** The next world's theme, as a label (English; `tr()` translates it). */
-  nextTheme: string | null;
+  /** How many worlds there are, so trophies read as "n of all". */
+  worlds: number;
+  /** The next world's stadium (English; `tr()` translates it), or null after the last. */
+  nextStadium: string | null;
 }
 
 export interface LevelTile {
@@ -240,6 +243,8 @@ export class Overlay {
   private readonly storeScreen: HTMLElement;
   private readonly worldScreen: HTMLElement;
   private readonly worldBody: HTMLElement;
+  private readonly worldHeading: HTMLElement;
+  private readonly storeButton: HTMLElement;
   private readonly frenzyButton: HTMLButtonElement;
   private readonly frenzyBest: HTMLElement;
   private readonly runOverScreen: HTMLElement;
@@ -348,6 +353,7 @@ export class Overlay {
     this.ballsDot.hidden = true;
     ballsButton.append(ballsArt, el('span', 'menu-shortcut-label', 'BALLS'), this.ballsDot);
     const storeButton = button('menu-shortcut menu-shortcut-store', '', () => this.showStore());
+    this.storeButton = storeButton;
     storeButton.setAttribute('aria-label', tr('STORE'));
     const storeArt = pictureArt(storeIcon);
     storeButton.append(storeArt, el('span', 'menu-shortcut-label', 'STORE'));
@@ -449,7 +455,8 @@ export class Overlay {
     this.worldScreen = el('div', 'screen levels world');
     const worldSheet = el('div', 'sheet sheet-wide world-sheet');
     this.worldBody = el('div', 'world-body');
-    worldSheet.append(el('h2', 'panel-title', 'WORLD COMPLETE'), this.worldBody);
+    this.worldHeading = el('h2', 'panel-title', 'WORLD COMPLETE');
+    worldSheet.append(this.worldHeading, this.worldBody);
     this.worldScreen.append(worldSheet);
     // RUN OVER: a FRENZY run has ended: its streak, score, the best streak, and the coins it paid.
     this.runOverScreen = el('div', 'screen levels world');
@@ -519,6 +526,7 @@ export class Overlay {
   }
 
   showMenu(): void {
+    this.storeButton.hidden = !this.handlers.shopOpen();
     const info = this.refreshMenu();
     // A season that has just ended comes first, until its prize is claimed.
     this.show(info.league.pending ? this.resultScreen : this.menu);
@@ -793,30 +801,37 @@ export class Overlay {
     this.show(this.runOverScreen);
   }
 
-  /** WORLD COMPLETE: the panel for a world just completed, with its stars, its trophy and reward, and the next world. */
+  /** WORLD COMPLETE: the panel for a world just completed, with its stars, its trophy and its reward. */
   showWorld(info: WorldInfo, onContinue: () => void): void {
+    this.worldHeading.textContent = tr('WORLD COMPLETE');
     const trophy = el('div', 'world-trophy');
     trophy.innerHTML = ICONS.trophy;
-    const next = el('div', 'world-next');
-    if (info.nextTitle !== null) {
-      next.append(el('span', 'world-next-label', 'NEXT WORLD'), el('span', 'world-next-name', info.nextTitle));
-      if (info.nextTheme !== null) next.append(el('span', 'world-next-theme', info.nextTheme));
-    } else {
-      next.append(el('span', 'world-next-label', 'ALL WORLDS WON'));
-    }
     this.worldBody.replaceChildren(
       trophy,
       el('p', 'world-name', info.title),
       el('p', 'world-stars', tr('STARS {n} / {max}', { n: info.stars, max: info.max })),
       el('p', 'world-reward', tr('+{n} COINS', { n: info.reward })),
-      next,
-      el('p', 'world-trophies', tr('WORLD TROPHIES {n} / {max}', { n: info.trophies, max: 8 })),
-      button('btn btn-primary world-continue', 'CONTINUE', () => {
-        this.show(null);
-        onContinue();
-      }),
+      ...(info.nextStadium === null ? [el('p', 'world-next-label', 'ALL WORLDS WON')] : []),
+      el('p', 'world-trophies', tr('WORLD TROPHIES {n} / {max}', { n: info.trophies, max: info.worlds })),
+      this.worldContinue(onContinue),
     );
     this.show(this.worldScreen);
+  }
+
+  /** NEW STADIUM: the ground the next world is played in, shown between the trophy and the first kick there. */
+  showStadium(name: string, onContinue: () => void): void {
+    this.worldHeading.textContent = tr('NEW STADIUM');
+    const next = el('div', 'world-next');
+    next.append(el('span', 'world-next-name', name));
+    this.worldBody.replaceChildren(next, this.worldContinue(onContinue));
+    this.show(this.worldScreen);
+  }
+
+  private worldContinue(onContinue: () => void): HTMLElement {
+    return button('btn btn-primary world-continue', 'CONTINUE', () => {
+      this.show(null);
+      onContinue();
+    });
   }
 
   private showSkins(): void {

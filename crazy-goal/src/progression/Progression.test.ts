@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS, FIRST_CLEAR_MIN_COINS, STAR_COINS, STUCK_MISSES, chapterOf, chapterStart, coinsForGoal, isLevelUnlocked, isStuck, nextGoal, nextStarTarget, starHint, starsToNextSkin, totalStars, unseenSkins } from './Progression';
+import { CHAPTERS, FIRST_CLEAR_MIN_COINS, SKIP_MISSES, STAR_COINS, STUCK_MISSES, shopOpen, skipIsFree, chapterOf, chapterStart, coinsForGoal, isLevelUnlocked, isStuck, nextGoal, nextStarTarget, starHint, starsToNextSkin, totalStars, unseenSkins } from './Progression';
 
 const rec = (goals: number, stars = goals > 0 ? 1 : 0) => ({ goals, stars });
 
@@ -138,5 +138,38 @@ describe('the next star to win', () => {
   });
   it('keeps the score thresholds on a level without a task', () => {
     expect(nextGoal({ stars: [1000, 2000] }, { stars: 2, mask: 0 })).toEqual({ star: 3, target: 2000 });
+  });
+});
+
+describe('skipping a chance', () => {
+  it('is offered after eight misses', () => {
+    expect(SKIP_MISSES).toBe(8);
+  });
+
+  it('is free the first time ever, then costs an ad', () => {
+    expect(skipIsFree({ a: { goals: 0 } }, true)).toBe(true);
+    expect(skipIsFree({ a: { goals: 0, skipped: true } }, true)).toBe(false);
+  });
+
+  it('is free where there are no ads, so a stuck player is never trapped', () => {
+    expect(skipIsFree({ a: { goals: 0, skipped: true } }, false)).toBe(true);
+  });
+});
+
+describe('the store and the boosts', () => {
+  const levels = Array.from({ length: 24 }, (_, i) => ({ id: `l${i}` }));
+  const save = (done: Record<string, { goals: number; skipped?: boolean }>, veteran = false) => ({ levels: done as never, veteran });
+
+  it('stay hidden until World 1 is done', () => {
+    expect(shopOpen(save({ l10: { goals: 3 } }), levels)).toBe(false);
+  });
+
+  it('open once the World 1 boss is scored on, or skipped', () => {
+    expect(shopOpen(save({ l11: { goals: 1 } }), levels)).toBe(true);
+    expect(shopOpen(save({ l11: { goals: 0, skipped: true } }), levels)).toBe(true);
+  });
+
+  it('are open to a player of the old campaign', () => {
+    expect(shopOpen(save({}, true), levels)).toBe(true);
   });
 });

@@ -2474,6 +2474,75 @@ body {
   display: none;
 }
 
+/* A control just taught wears a NEW badge until it has been scored with. */
+.kick-mode,
+.kick-bend {
+  position: relative;
+}
+
+.kick-new {
+  position: absolute;
+  top: -12px;
+  inset-inline-end: -6px;
+  z-index: 1;
+  display: none;
+  padding: 3px 7px 2px;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  color: #fff;
+  background: var(--red, #e2472b);
+  border: 2px solid #fff;
+  border-radius: 999px;
+  pointer-events: none;
+  animation: kick-new 0.5s cubic-bezier(0.2, 1.8, 0.4, 1) both;
+}
+
+.is-new > .kick-new {
+  display: block;
+}
+
+@keyframes kick-new {
+  from {
+    transform: scale(0);
+  }
+}
+
+/* SKIP: bottom left on a phone, beside the dock's pause button; on a wide screen it sits over the pause button. */
+.skip-chip {
+  position: fixed;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  z-index: 20;
+  min-height: 40px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  color: #fff;
+  background: linear-gradient(180deg, #2a3a6a 0%, #111a33 100%);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.skip-chip.is-ad {
+  color: var(--navy);
+  background: var(--sun);
+  box-shadow: 0 3px 0 var(--sun-dark);
+}
+
+.skip-chip[hidden],
+.menu-shortcut[hidden] {
+  display: none;
+}
+
+.skip-chip:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 3px;
+}
+
 /* GROUND and AIR: two big buttons with the name under the picture. The lit one is the shot that will be struck. */
 .kick-modes {
   display: flex;
@@ -2784,200 +2853,20 @@ body {
   body:has(.kick-dock:not([hidden])) .pause-button {
     bottom: calc(156px + env(safe-area-inset-bottom));
   }
-}
 
-/* ---- The coach card: lesson pips, the move as a picture, its name, what to do. ---- */
-.guide-card {
-  position: fixed;
-  top: calc(8px + env(safe-area-inset-top));
-  left: 50%;
-  z-index: 20;
-  width: min(330px, calc(100vw - 24px));
-  padding: 8px 10px 10px;
-  color: #fff;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(24, 40, 84, 0.95), rgba(11, 20, 48, 0.97));
-  border: 2px solid rgba(255, 255, 255, 0.22);
-  border-radius: 22px;
-  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.3);
-  transform: translateX(-50%);
-}
+  .skip-chip {
+    right: auto;
+    left: calc(12px + env(safe-area-inset-left));
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
 
-.guide-card[hidden] {
-  display: none;
-}
-
-.guide-card.is-new {
-  animation: guide-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
-}
-
-.guide-pips[hidden] {
-  display: none;
-}
-
-.guide-pips {
-  display: flex;
-  justify-content: center;
-  gap: 7px;
-  margin-bottom: 7px;
-}
-
-.guide-pip {
-  width: 28px;
-  height: 7px;
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 4px;
-}
-
-.guide-pip.is-done {
-  background: var(--green-hi);
-}
-
-.guide-pip.is-now {
-  background: var(--sun);
-  box-shadow: 0 0 10px var(--sun);
-  animation: guide-glow 1.2s ease-in-out infinite;
-}
-
-.guide-body {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.guide-art {
-  flex: 0 0 48%;
-}
-
-.guide-art svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 12px;
-}
-
-.guide-side {
-  display: grid;
-  flex: 1;
-  gap: 8px;
-  min-width: 0;
-  justify-items: center;
-}
-
-.guide-title {
-  font-size: 15px;
-  font-weight: 900;
-  line-height: 1.1;
-  color: var(--sun);
-  text-align: center;
-  letter-spacing: 0.024em;
-}
-
-.guide-chips {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-}
-
-.guide-chip {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
-}
-
-.guide-chip svg {
-  width: 36px;
-  height: 36px;
-}
-
-.guide-chip + .guide-chip::before {
-  position: absolute;
-  top: 50%;
-  left: -12px;
-  width: 7px;
-  height: 7px;
-  content: '';
-  border-top: 3px solid rgba(255, 255, 255, 0.6);
-  border-right: 3px solid rgba(255, 255, 255, 0.6);
-  transform: translateY(-50%) rotate(45deg);
-}
-
-.guide-chip.is-now {
-  background: rgba(255, 200, 58, 0.22);
-  box-shadow: 0 0 0 2px var(--sun), 0 0 16px rgba(255, 200, 58, 0.5);
-  animation: guide-bob 1s ease-in-out infinite;
-}
-
-.guide-chip.is-wait {
-  opacity: 0.4;
-}
-
-.guide-chip.is-done {
-  background: rgba(76, 225, 108, 0.25);
-}
-
-.guide-tick {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  color: #fff;
-  background: var(--green-hi);
-  border-radius: 50%;
-}
-
-.guide-tick svg {
-  width: 13px;
-  height: 13px;
-}
-
-.mv-flow {
-  animation: mv-march 0.7s linear infinite;
-}
-
-@keyframes guide-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, -30px) scale(0.92);
+  body:has(.kick-dock:not([hidden])) .skip-chip {
+    bottom: calc(158px + env(safe-area-inset-bottom));
   }
 }
 
-@keyframes guide-glow {
-  50% {
-    box-shadow: 0 0 2px var(--sun);
-  }
-}
-
-@keyframes guide-bob {
-  50% {
-    transform: translateY(-3px);
-  }
-}
-
-@keyframes mv-march {
-  to {
-    stroke-dashoffset: -16;
-  }
-}
-
-/* A wide screen has stands on both sides of the pitch: the dock and the card sit over them. */
+/* A wide screen has stands on both sides of the pitch: the coins go to the top-left, over the stands. */
 @media (orientation: landscape) and (min-aspect-ratio: 5/4) {
-  .guide-card {
-    top: 14px;
-    right: calc(14px + env(safe-area-inset-right));
-    left: auto;
-    width: 270px;
-    transform: none;
-  }
-
-  /* The coach card owns the top-right corner here, so the coins go to the top-left, over the stands. */
   .coin-pill {
     right: auto;
     left: calc(14px + env(safe-area-inset-left));
@@ -2986,12 +2875,9 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .kick-dock,
-  .guide-card,
   .is-hint,
   .is-hint > .kick-finger,
-  .guide-chip.is-now,
-  .guide-pip.is-now,
-  .mv-flow,
+  .kick-new,
   .kick-mode.is-burst::after {
     animation: none;
   }
@@ -3050,66 +2936,6 @@ body {
   /* The coin pill stays in the corner; the pause button stays by the dock. */
   .coin-pill {
     padding: 5px 12px;
-  }
-}
-
-/* An ability lesson's chip: the round badge of the ability, already switched on. */
-.guide-chip.is-ability img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-}
-
-/* A narrow screen: the coach card keeps to the left so the coins in the corner stay visible, and it shrinks on a short one. */
-@media (max-aspect-ratio: 5/4) {
-  .guide-card {
-    left: calc(10px + env(safe-area-inset-left));
-    width: calc(100vw - 108px - env(safe-area-inset-left) - env(safe-area-inset-right));
-    transform: none;
-  }
-
-  .guide-card.is-new {
-    animation-name: guide-in-left;
-  }
-
-  @keyframes guide-in-left {
-    from {
-      opacity: 0;
-      transform: translateY(-30px) scale(0.92);
-    }
-  }
-}
-
-@media (max-aspect-ratio: 5/4) and (max-height: 760px) {
-  .guide-card {
-    padding: 6px 8px 8px;
-  }
-
-  .guide-pips {
-    margin-bottom: 5px;
-  }
-
-  .guide-art {
-    flex-basis: 44%;
-  }
-
-  .guide-title {
-    font-size: 12px;
-  }
-
-  .guide-chips {
-    gap: 14px;
-  }
-
-  .guide-chip {
-    width: 38px;
-    height: 38px;
-  }
-
-  .guide-chip svg {
-    width: 30px;
-    height: 30px;
   }
 }
 
@@ -3825,52 +3651,6 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .store-buy.is-short {
     animation: none;
-  }
-}
-
-/* ---- The tutorial's way out ---- */
-.guide-skip {
-  /* Hung just under the coach card, clear of its title. */
-  position: absolute;
-  top: calc(100% + 8px);
-  inset-inline-end: 4px;
-  padding: 5px 12px 4px;
-  font: inherit;
-  font-size: 14px;
-  letter-spacing: 0.04em;
-  color: #fff;
-  background: linear-gradient(180deg, #2a3a6a 0%, #111a33 100%);
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-radius: 999px;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
-  cursor: pointer;
-  pointer-events: auto;
-  -webkit-text-stroke: 0.12em #0a0f22;
-  paint-order: stroke fill;
-}
-
-.guide-skip::after {
-  content: ' ▸▸';
-  font-size: 0.8em;
-}
-
-.guide-skip:hover {
-  filter: brightness(1.15);
-}
-
-.guide-skip:active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
-}
-
-.guide-skip[hidden] {
-  display: none;
-}
-
-/* A phone on its side: the coach card at two-thirds size, so it stays in the stands beside the pitch. */
-@media (max-height: 520px) {
-  .guide-card {
-    zoom: 0.68;
   }
 }
 

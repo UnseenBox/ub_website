@@ -136,12 +136,8 @@ type MechanicShape =
  */
 export interface GuideDef {
   move: 'straight' | 'pass' | 'bend' | 'air' | 'bank' | 'free' | 'coin' | 'fire' | 'magnet' | 'rubber';
-  /** Lessons in one series share the progress pips on the coach card; the first five (the tutorial) have none. */
-  series?: string;
   /** An ability lesson: this boost is already on the ball (for free) and a ghost shows what it does. */
   boost?: 'fire' | 'magnet' | 'rubber';
-  /** Which free-kick controls the lesson shows. */
-  controls: { air: boolean; bend: boolean };
   /** The shot the ghost shows: angle in degrees (-90 is straight up), pull power 0 to 1, and how it is struck. */
   show: { angle: number; power: number; air: boolean; bend: number };
   /** The second shot of a passing lesson, from the receiver's feet. */

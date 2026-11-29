@@ -25,7 +25,7 @@ export const WORLD2: readonly LevelDefinition[] = [
     task: 'fire',
     target: 2500,
     rival: 'atlas-city',
-    guide: { move: 'fire', series: 'abilities', boost: 'fire', controls: { air: false, bend: false }, show: { angle: -98, power: 1, air: false, bend: 0 } },
+    guide: { move: 'fire', boost: 'fire', show: { angle: -98, power: 1, air: false, bend: 0 } },
   }),
   w2(2, 'THROUGH BALL', 'Lead your runner.', {
     ball: m(-3, 26),
@@ -61,7 +61,7 @@ export const WORLD2: readonly LevelDefinition[] = [
     task: 'bend-in',
     target: 3800,
     rival: 'atlas-city',
-    guide: { move: 'magnet', series: 'abilities', boost: 'magnet', controls: { air: false, bend: true }, show: { angle: -163, power: 0.55, air: false, bend: 0 } },
+    guide: { move: 'magnet', boost: 'magnet', show: { angle: -163, power: 0.55, air: false, bend: 0 } },
   }),
   w2(6, 'PATROL', 'Pass between their beats.', {
     ball: m(0, 26),
@@ -99,7 +99,7 @@ export const WORLD2: readonly LevelDefinition[] = [
     task: 'bank-pass',
     target: 3500,
     rival: 'atlas-city',
-    guide: { move: 'rubber', series: 'abilities', boost: 'rubber', controls: { air: false, bend: false }, show: { angle: -115, power: 1, air: false, bend: 0 } },
+    guide: { move: 'rubber', boost: 'rubber', show: { angle: -115, power: 1, air: false, bend: 0 } },
   }),
   w2(10, 'COUNTER ATTACK', 'Break before they slide in.', {
     ball: m(0, 32),

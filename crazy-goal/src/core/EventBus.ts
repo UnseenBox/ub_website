@@ -22,8 +22,8 @@ export interface GameEvents {
   LEVEL_STARTED: { level: number; chapter: number };
   LEVEL_GOAL: { level: number; stars: number; score: number; attempts: number; firstClear: boolean; bounces: number };
   BOOST_USED: { boost: string; free: boolean };
-  AD_OFFERED: { kind: 'stuck' | 'double' | 'pause' };
-  AD_DONE: { kind: 'stuck' | 'double' | 'pause'; granted: boolean };
+  AD_OFFERED: { kind: 'stuck' | 'double' | 'pause' | 'skip' };
+  AD_DONE: { kind: 'stuck' | 'double' | 'pause' | 'skip'; granted: boolean };
 }
 
 type Handler<P> = (payload: P) => void;

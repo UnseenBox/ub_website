@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GuideDef } from '../levels/LevelDefinition';
 import { guideShot } from './Guide';
 
-const def: GuideDef = { move: 'pass', controls: { air: false, bend: false }, show: { angle: -47, power: 0.35, air: false, bend: 0 }, then: { angle: -115, power: 0.6, air: false, bend: 0 } };
+const def: GuideDef = { move: 'pass', show: { angle: -47, power: 0.35, air: false, bend: 0 }, then: { angle: -115, power: 0.6, air: false, bend: 0 } };
 const kick = { type: 'ground' as const, bend: 0 };
 
 describe('guideShot', () => {

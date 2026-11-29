@@ -148,6 +148,9 @@ export function starHint(goal: GoalFacts): string {
 
 /** Onboarding: the boost shop stays hidden until World 1 is done (0-based level index of 2-1). */
 export const BOOST_INTRO_LEVEL = 12;
+
+/** The store and the boosts bar stay hidden until World 1 is done: the first ten minutes are only football. */
+export const shopOpen = (save: ProgressSave, levels: readonly ProgressLevel[]): boolean => isLevelUnlocked(save, levels, BOOST_INTRO_LEVEL);
 /** The free MAGNET handed over with the boost introduction. */
 export const BOOST_INTRO_FREE_MAGNETS = 1;
 /** The level where the scoring tip about banks is shown, before its first shot (0-based: 1-5, OFF THE BOARDS). */
@@ -180,4 +183,12 @@ export const STUCK_MISSES = 4;
 export const PAUSE_REWARD_ENABLED = false;
 
 export const isStuck = (misses: number): boolean => misses >= STUCK_MISSES;
+
+/** Misses on one chance before the SKIP chip appears: the game never holds a player back. */
+export const SKIP_MISSES = 8;
+
+/** The first skip ever costs nothing; later ones cost an ad, and where there are no ads they stay free. */
+export function skipIsFree(levels: Record<string, Partial<ProgressRecord> | undefined>, ads: boolean): boolean {
+  return !ads || !Object.values(levels).some((r) => r?.skipped === true);
+}
 

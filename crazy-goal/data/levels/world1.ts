@@ -21,7 +21,7 @@ export const WORLD1: readonly LevelDefinition[] = [
     task: 'rocket',
     target: 2300,
     rival: 'derb-lions',
-    guide: { move: 'straight', controls: { air: false, bend: false }, show: { angle: -102, power: 0.65, air: false, bend: 0 } },
+    guide: { move: 'straight', show: { angle: -102, power: 0.65, air: false, bend: 0 } },
   }),
   w1(2, 'PASS AND SHOOT', 'Find your teammate.', {
     ball: m(-3, 16),
@@ -33,7 +33,6 @@ export const WORLD1: readonly LevelDefinition[] = [
     rival: 'souk-stars',
     guide: {
       move: 'pass',
-      controls: { air: false, bend: false },
       show: { angle: -48, power: 0.45, air: false, bend: 0 },
       then: { angle: -106, power: 0.55, air: false, bend: 0 },
     },
@@ -45,7 +44,7 @@ export const WORLD1: readonly LevelDefinition[] = [
     task: 'bend-in',
     target: 4500,
     rival: 'port-sharks',
-    guide: { move: 'bend', controls: { air: false, bend: true }, show: { angle: -116, power: 0.9, air: false, bend: 1 } },
+    guide: { move: 'bend', show: { angle: -116, power: 0.9, air: false, bend: 1 } },
   }),
   w1(4, 'CHIP IT', 'The keeper is off his line.', {
     ball: m(0, 13),
@@ -54,7 +53,7 @@ export const WORLD1: readonly LevelDefinition[] = [
     task: 'lob-keeper',
     target: 2400,
     rival: 'corniche',
-    guide: { move: 'air', controls: { air: true, bend: false }, show: { angle: -90, power: 0.06, air: true, bend: 0 } },
+    guide: { move: 'air', show: { angle: -90, power: 0.06, air: true, bend: 0 } },
   }),
   w1(5, 'OFF THE BOARDS', 'Pass it off the wall.', {
     ball: m(-5, 18),
