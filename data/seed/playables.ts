@@ -8,6 +8,38 @@ import { L, SEED_DATE } from "./helpers";
  */
 export const playables: Playable[] = [
   {
+    id: "play_crazy-kora-matchday",
+    slug: "crazy-kora-matchday",
+    title: "KORA MATCHDAY",
+    added: "2026-11-29",
+    moods: ["quick", "friends", "phone"],
+    src: "/arcade/crazy-kora-matchday/index.html",
+    poster: "/arcade/crazy-kora-matchday/poster.jpg",
+    genre: L(
+      "Street football trick shots, and a daily match",
+      "Tirs acrobatiques de football de rue, et un match du jour",
+      "تسديدات بهلوانية في كرة قدم الحومة، ومباراة كل يوم",
+    ),
+    summary: L(
+      "Football in the houmas of the city, now with teammates and defenders. Pass, run and shoot: one try per chance, three stars each. Play the 24 chances of the Houma Ground and Town Ground, GOAL RUSH (endless chances, three lives), a daily MATCHDAY match with a streak, and a daily gift that ends in the KORA GOLD ball.",
+      "Du football dans les houmas de la ville, désormais avec des coéquipiers et des défenseurs. Passez, courez et tirez : un essai par chance, trois étoiles chacune. Jouez les 24 chances de la Houma et du Town Ground, GOAL RUSH (chances sans fin, trois vies), un match quotidien MATCHDAY avec une série, et un cadeau quotidien qui mène au ballon KORA GOLD.",
+      "كرة قدم في حومات المدينة، الآن مع زملاء ومدافعين. مرّر واركض وسدّد: محاولة واحدة لكل فرصة، وثلاث نجوم لكل واحدة. العب الفرص الـ24 في ملعب الحومة وملعب البلدة، و GOAL RUSH (فرص لا تنتهي وثلاث أرواح)، ومباراة MATCHDAY اليومية مع سلسلة أيام، وهدية يومية تنتهي بالكرة الذهبية KORA GOLD.",
+    ),
+    desktopControls: L(
+      "Drag back to aim · let go to shoot · click to retry · R to restart · Esc to pause",
+      "Tirez en arrière pour viser · relâchez pour tirer · clic pour réessayer · R pour recommencer · Échap pour la pause",
+      "اسحب للخلف للتصويب · أفلت للتسديد · انقر لإعادة المحاولة · R للبدء من جديد · Esc للإيقاف المؤقت",
+    ),
+    phoneControls: L(
+      "Works upright or sideways · drag anywhere to aim · lift your finger to shoot · tap to go again",
+      "Fonctionne à la verticale comme à l'horizontale · glissez n'importe où pour viser · levez le doigt pour tirer · touchez pour rejouer",
+      "تعمل بالوضع العمودي أو الأفقي · اسحب في أي مكان للتصويب · ارفع إصبعك للتسديد · المس للعب مجدداً",
+    ),
+    enabled: true,
+    order: 0,
+    updatedAt: SEED_DATE,
+  },
+  {
     id: "play_katana-cat",
     slug: "katana-cat",
     title: "KATANA CAT",
