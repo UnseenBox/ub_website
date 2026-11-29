@@ -5,9 +5,11 @@ import { lang, tr, type Lang } from '../core/i18n';
 import type { Division, SeasonResult, StandingRow } from '../progression/League';
 import type { Boost } from '../abilities/Cards';
 import { cardOf } from '../abilities/Cards';
-import { UPGRADE_MAX, type UpgradeId } from '../progression/Upgrades';
+import type { UpgradeId } from '../progression/Upgrades';
 import { ABILITY_ICON } from './abilityIcons';
 import { CareerHub, type HubInfo } from './hub/CareerHub';
+import { Locker, type LockerInfo, type LockerTab } from './locker/Locker';
+import type { Stage } from '../../data/career';
 import { sphereSnapshot } from '../rendering/SphereBall';
 import type { TextureId } from '../ball/Skins';
 import type { Gift } from '../progression/Gifts';
@@ -64,8 +66,10 @@ export interface OverlayHandlers {
   hubInfo(): HubInfo;
   /** PLAY: straight into the next chance. */
   play(): void;
-  /** What the store sells and what the player has. */
-  store(): StoreInfo;
+  /** What the locker shows: the gear, the travel tickets and the boosts. */
+  lockerInfo(): LockerInfo;
+  /** Buys a stage's travel ticket; false when it cannot. */
+  buyTicket(stage: Stage): boolean;
   /** Whether the store has opened yet: it waits until World 1 is done. */
   shopOpen(): boolean;
   /** Buys the next level of an upgrade; false when it cannot. */
@@ -77,12 +81,6 @@ export interface OverlayHandlers {
   claimSeasonPrize(): void;
 }
 
-/** The store screen: shot upgrades with their level and next price, and abilities to stock up on. */
-export interface StoreInfo {
-  coins: number;
-  upgrades: { id: UpgradeId; name: string; hint: string; level: number; price: number | null }[];
-  abilities: { id: Boost; owned: number; single: number; pack: number }[];
-}
 
 /** STREET LEAGUE as the screen shows it: the division, the days left, the table, the prizes, and the last season's result while unclaimed. */
 export interface LeagueInfo {
@@ -254,7 +252,6 @@ export class Overlay {
   private readonly levels: HTMLElement;
   private readonly settings: HTMLElement;
   private readonly skins: HTMLElement;
-  private readonly storeScreen: HTMLElement;
   private readonly worldScreen: HTMLElement;
   private readonly worldBody: HTMLElement;
   private readonly worldHeading: HTMLElement;
@@ -264,12 +261,12 @@ export class Overlay {
   private readonly runOverHeading: HTMLElement;
   private readonly runOverScreen: HTMLElement;
   private readonly runOverBody: HTMLElement;
+  private readonly lockerScreen: HTMLElement;
+  private readonly locker: Locker;
   private readonly leagueScreen: HTMLElement;
   private readonly leagueBody: HTMLElement;
   private readonly resultScreen: HTMLElement;
   private readonly resultBody: HTMLElement;
-  private readonly storeBody: HTMLElement;
-  private readonly storeCoins: HTMLElement;
   private readonly levelBody: HTMLElement;
   private readonly levelProgress: HTMLElement;
   private readonly skinGrid: HTMLElement;
@@ -300,12 +297,12 @@ export class Overlay {
     // THE DREAM's career hub: the player's card, the road, the main button and the four tiles.
     this.hub = new CareerHub({
       play: () => handlers.play(),
-      travel: () => handlers.levels(),
+      travel: () => this.showLocker('travel'),
       map: () => handlers.levels(),
       rush: () => handlers.rush(),
       matchday: () => handlers.matchday(),
       missions: () => {},
-      locker: () => this.showStore(),
+      locker: () => this.showLocker(),
       settings: () => this.showSettings(),
       duel: () => handlers.duel(),
     });
@@ -361,17 +358,19 @@ export class Overlay {
     const balls = el('div', 'sheet sheet-wide');
     this.skinProgress = el('p', 'skin-progress');
     this.skinGrid = el('div', 'grid');
-    balls.append(el('h2', 'panel-title', 'BALLS'), this.skinProgress, this.skinGrid, backButton('btn btn-ghost', () => (this.skinsFrom === 'store' ? this.showStore() : this.showMenu())));
+    balls.append(el('h2', 'panel-title', 'BALLS'), this.skinProgress, this.skinGrid, backButton('btn btn-ghost', () => (this.skinsFrom === 'store' ? this.showLocker() : this.showMenu())));
     this.skins.append(balls);
 
-    this.storeScreen = el('div', 'screen levels store');
-    const storeSheet = el('div', 'sheet sheet-wide store-sheet');
-    this.storeCoins = el('p', 'store-wallet');
-    this.storeBody = el('div', 'store-body');
-    const storeFoot = el('div', 'store-foot');
-    storeFoot.append(backButton('btn btn-ghost', () => this.showMenu()), button('btn btn-sun store-balls', 'BALLS', () => this.showSkins('store')));
-    storeSheet.append(el('h2', 'panel-title', 'STORE'), this.storeCoins, this.storeBody, storeFoot);
-    this.storeScreen.append(storeSheet);
+    this.lockerScreen = el('div', 'screen levels store');
+    this.locker = new Locker({
+      info: () => this.handlers.lockerInfo(),
+      buyGear: (id) => this.handlers.buyUpgrade(id),
+      buyTicket: (stage) => this.handlers.buyTicket(stage),
+      buyBoosts: (id, count) => this.handlers.buyAbilities(id, count),
+      balls: () => this.showSkins('store'),
+      back: () => this.showMenu(),
+    });
+    this.lockerScreen.append(this.locker.el);
     // STREET LEAGUE: the table, with BACK always under it.
     this.leagueScreen = el('div', 'screen levels league');
     const leagueSheet = el('div', 'sheet sheet-wide league-sheet');
@@ -399,8 +398,8 @@ export class Overlay {
     runOverSheet.append(this.runOverHeading, this.runOverBody);
     this.runOverScreen.append(runOverSheet);
 
-    root.append(this.menu, this.pause, this.levels, this.settings, this.skins, this.storeScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen);
-    this.screens = [this.menu, this.pause, this.levels, this.settings, this.skins, this.storeScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen];
+    root.append(this.menu, this.pause, this.levels, this.settings, this.skins, this.lockerScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen);
+    this.screens = [this.menu, this.pause, this.levels, this.settings, this.skins, this.lockerScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen];
 
     this.pauseButton = button('pause-button', '', handlers.pause);
     this.pauseButton.setAttribute('aria-label', 'Pause');
@@ -456,7 +455,7 @@ export class Overlay {
 
   /** True while the stadium list or the balls screen is up: menus, where the match's sound stops. */
   get inMenus(): boolean {
-    return this.root.classList.contains('is-open') && (!this.levels.hidden || !this.skins.hidden || !this.storeScreen.hidden || !this.leagueScreen.hidden || !this.resultScreen.hidden);
+    return this.root.classList.contains('is-open') && (!this.levels.hidden || !this.skins.hidden || !this.lockerScreen.hidden || !this.leagueScreen.hidden || !this.resultScreen.hidden);
   }
 
   showMenu(): void {
@@ -568,87 +567,10 @@ export class Overlay {
     this.showToast(tr('PROGRESS ERASED'), '', () => {}, 2400);
   }
 
-  /** The store: shot upgrades (three levels each) and abilities to stock up on, paid in coins. */
-  private showStore(): void {
-    const info = this.handlers.store();
-    const coinImg = (): HTMLImageElement => {
-      const img = document.createElement('img');
-      img.src = coinUrl;
-      img.alt = '';
-      img.draggable = false;
-      img.className = 'store-coin';
-      return img;
-    };
-    this.storeCoins.replaceChildren(coinImg(), el('span', 'store-wallet-n', String(info.coins)));
-    this.storeCoins.setAttribute('aria-label', tr('{n} COINS', { n: info.coins }));
-
-    // A price button: the coin and the number, or MAX. Short of coins it shakes and says how many more.
-    const priceButton = (cls: string, price: number | null, label: string, buy: () => boolean): HTMLButtonElement => {
-      const b = button(`btn ${cls} store-buy`, '', () => {
-        if (price === null) return;
-        if (buy()) {
-          this.showStore();
-          return;
-        }
-        b.classList.remove('is-short');
-        void b.offsetWidth;
-        b.classList.add('is-short');
-        this.showToast(tr('NEED {n} MORE COINS', { n: price - this.handlers.store().coins }), '', () => {}, 2200);
-      });
-      if (price === null) {
-        b.append(el('span', 'btn-label', 'MAX'));
-        b.disabled = true;
-      } else {
-        if (label) b.append(el('span', 'store-buy-count', label));
-        b.append(coinImg(), el('span', 'btn-label', String(price)));
-        b.classList.toggle('is-dear', price > info.coins);
-      }
-      return b;
-    };
-
-    const row = (art: HTMLElement, title: string, sub: HTMLElement, buys: HTMLElement[]): HTMLElement => {
-      const r = el('div', 'store-row');
-      const words = el('div', 'store-words');
-      words.append(el('span', 'store-name', title), sub);
-      const actions = el('div', 'store-actions');
-      actions.append(...buys);
-      r.append(art, words, actions);
-      return r;
-    };
-
-    const upgrades = info.upgrades.map((u) => {
-      const art = el('span', 'store-art');
-      art.innerHTML = ICONS[u.id];
-      const sub = el('span', 'store-sub');
-      const pips = el('span', 'store-pips');
-      for (let i = 0; i < UPGRADE_MAX; i++) pips.append(el('span', i < u.level ? 'store-pip is-on' : 'store-pip'));
-      sub.append(pips, el('span', 'store-hint', u.hint));
-      return row(art, u.name, sub, [priceButton('btn-primary', u.price, '', () => this.handlers.buyUpgrade(u.id))]);
-    });
-
-    const abilities = info.abilities.map((a) => {
-      const art = el('span', 'store-art store-art-ability');
-      const img = document.createElement('img');
-      img.src = ABILITY_ICON[a.id];
-      img.alt = '';
-      img.draggable = false;
-      art.append(img);
-      const sub = el('span', 'store-sub');
-      sub.append(el('span', a.owned > 0 ? 'store-owned is-some' : 'store-owned', tr('OWNED {n}', { n: a.owned })));
-      return row(art, cardOf(a.id).name, sub, [
-        priceButton('btn-sun', a.single, '×1', () => this.handlers.buyAbilities(a.id, 1)),
-        priceButton('btn-sun', a.pack, '×5', () => this.handlers.buyAbilities(a.id, 5)),
-      ]);
-    });
-
-    this.storeBody.replaceChildren(
-      el('h3', 'chapter-title', 'SHOT UPGRADES'),
-      ...upgrades,
-      el('h3', 'chapter-title', 'ABILITIES'),
-      el('p', 'store-note', 'ONE FOR EACH SHOT. USED BEFORE COINS.'),
-      ...abilities,
-    );
-    this.show(this.storeScreen);
+  /** THE LOCKER: gear, travel tickets, boosts and balls, on the tab asked for. */
+  showLocker(tab: LockerTab = 'gear'): void {
+    this.locker.show(tab);
+    this.show(this.lockerScreen);
   }
 
   /** STREET LEAGUE: the table, from the menu's info as it stands now. */

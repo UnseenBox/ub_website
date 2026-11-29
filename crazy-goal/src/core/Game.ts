@@ -1,14 +1,14 @@
 import type { Boost } from '../abilities/Cards';
 import { BOOST_COSTS } from '../abilities/Cards';
-import { abilityPrice, aimScale, curlScale, gearNeedsStage, nextPrice, noUpgrades, powerScale, UPGRADES, type UpgradeId } from '../progression/Upgrades';
+import { abilityPrice, aimScale, curlScale, gearNeedsStage, nextPrice, noUpgrades, powerScale, UPGRADE_MAX, UPGRADES, type UpgradeId } from '../progression/Upgrades';
 import { CLUB_START, ballIsOpen, gainXp, nextLockedBall, xpForScore, xpToNext, type LevelReward } from '../progression/Club';
 import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pendingResult, prizeFor, seasonClock, settleLeague, standings } from '../progression/League';
 import { RUSH, newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed, rushUnlocked, type RushRun } from '../progression/Rush';
 import { generateChance } from '../levels/generate';
 import { awayGoals, dayKey, hash, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
 import { advanceMissions, bonusCoins, ensureMissions, missionCoins, type MissionEvent, type MissionGate } from '../progression/Missions';
-import { stageDef, stageOfIndex, teamKit, type Stage } from '../../data/career';
-import { careerNext, dreamRoad, playerTitle } from '../progression/Career';
+import { STAGES, stageDef, stageOfIndex, teamKit, type Stage } from '../../data/career';
+import { buyTicket, careerNext, dreamRoad, playerTitle, ticketState } from '../progression/Career';
 import { CLUBS } from '../../data/clubs';
 import { claimGift, giftForMenu, giftToday, giftTomorrow } from '../progression/Gifts';
 import { LEAGUE_ENABLED } from '../progression/League';
@@ -83,7 +83,8 @@ import { traceShot, type Trace } from '../levels/sweep';
 import { portal, isPortal, isY8 } from '../portal/Portal';
 import { forgetStands } from '../rendering/StadiumArt';
 import type { HubInfo } from '../ui/hub/CareerHub';
-import { Overlay, type GiftInfo, setUiClick, type LeagueInfo, type MenuInfo, type StoreInfo, type WorldInfo } from '../ui/Overlay';
+import { Overlay, type GiftInfo, setUiClick, type LeagueInfo, type MenuInfo, type WorldInfo } from '../ui/Overlay';
+import type { LockerInfo } from '../ui/locker/Locker';
 import { EventBus, type GameEvents } from './EventBus';
 import { GameLoop } from './GameLoop';
 import type { GameState } from './GameState';
@@ -456,7 +457,8 @@ export class Game {
       claimGift: () => this.claimDailyGift(),
       rush: () => this.startRush(),
       matchday: () => this.startMatchday(),
-      store: () => this.storeInfo(),
+      lockerInfo: () => this.lockerInfo(),
+      buyTicket: (stage) => this.purchaseTicket(stage),
       shopOpen: () => shopOpen(this.save.data, this.levels),
       buyUpgrade: (id) => this.buyUpgrade(id),
       buyAbilities: (id, count) => this.buyAbilities(id, count),
@@ -1048,14 +1050,51 @@ export class Game {
     return this.shotRule === 'free' && !this.level.def.guide && !this.duel.active;
   }
 
-  /** Everything the store screen shows. */
-  private storeInfo(): StoreInfo {
-    const ups = this.save.data.upgrades;
+  /** Everything the locker shows: the gear and its next level, the travel tickets, and the boosts. */
+  private lockerInfo(): LockerInfo {
+    const data = this.save.data;
+    const furthest = stageOfIndex(this.furthestUnlocked());
+    const save = { levels: data.levels, veteran: data.veteran, tickets: data.tickets };
     return {
-      coins: this.save.data.coins,
-      upgrades: UPGRADES.map((u) => ({ id: u.id, name: u.name, hint: u.hint, level: ups[u.id], price: nextPrice(u.id, ups[u.id]) })),
-      abilities: (['fire', 'magnet', 'rubber'] as const).map((id) => ({ id, owned: this.save.data.freeBoosts[id] ?? 0, single: abilityPrice(id, 1), pack: abilityPrice(id, 5) })),
+      coins: data.coins,
+      gear: UPGRADES.map((u) => {
+        const level = data.upgrades[u.id];
+        const price = nextPrice(u.id, level);
+        const need = price !== null ? gearNeedsStage(level + 1) : null;
+        return {
+          id: u.id,
+          name: u.name,
+          level,
+          max: UPGRADE_MAX,
+          now: u.levels[level],
+          next: price !== null ? u.levels[level + 1] : null,
+          hint: u.hint,
+          price,
+          needs: need !== null && furthest < need ? stageDef(need).name : null,
+        };
+      }),
+      travel: STAGES.slice(1).map((def) => ({
+        stage: def.stage,
+        destination: def.name,
+        ticket: def.ticket!.name,
+        price: def.ticket!.price,
+        state: ticketState(save, this.levels, def.stage),
+        after: stageDef((def.stage - 1) as Stage).name,
+      })),
+      boosts: {
+        open: shopOpen(data, this.levels),
+        items: (['fire', 'magnet', 'rubber'] as const).map((id) => ({ id, owned: data.freeBoosts[id] ?? 0, single: abilityPrice(id, 1), pack: abilityPrice(id, 5) })),
+      },
     };
+  }
+
+  /** Buys a stage's travel ticket with the coins. False when it is owned, not yet for sale, or the coins are short. */
+  private purchaseTicket(stage: Stage): boolean {
+    if (!buyTicket(this.save.data, this.levels, stage)) return false;
+    this.save.save();
+    this.sounds.card(true);
+    this.overlay.refreshMenu();
+    return true;
   }
 
   /** Buys the next level of a shot upgrade. False when it is maxed or the coins are short. */
