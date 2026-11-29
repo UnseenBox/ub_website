@@ -1,3 +1,4 @@
+import type { Boost } from '../abilities/Cards';
 import { Ball } from '../ball/Ball';
 import { speedForPower, type Shot } from '../ball/ShotController';
 import { ChanceState, RECEIVE_HOLD, chanceFacts, nextKick, openMates, receivePass, touchesFor, type Strike } from '../core/Chance';
@@ -108,7 +109,7 @@ interface Played {
 }
 
 /** A fresh level played leg by leg, holding between kicks exactly as the game does. Stops at a goal or a miss. */
-function replay(def: LevelDefinition, legs: readonly Leg[]): Played {
+export function replayChance(def: LevelDefinition, legs: readonly Leg[]): Played {
   const level = new Level(def);
   const ball = new Ball(def.ballStart.x, def.ballStart.y);
   ball.reset(def.ballStart.x, def.ballStart.y);
@@ -129,13 +130,15 @@ function replay(def: LevelDefinition, legs: readonly Leg[]): Played {
 }
 
 export function playChance(def: LevelDefinition, legs: readonly Leg[]): { goal: boolean; outcomes: KickOutcome[] } {
-  const { outcomes } = replay(def, legs);
+  const { outcomes } = replayChance(def, legs);
   return { goal: outcomes.some((o) => o.kind === 'goal'), outcomes };
 }
 
 /** A way to win: the kicks, the Crazy Score and the tasks it meets. */
 export interface ChanceRoute {
   legs: Leg[];
+  /** Who took each pass, in order. */
+  receivers: number[];
   score: number;
   tasks: BonusId[];
 }
@@ -148,6 +151,8 @@ export interface SweepOptions {
   maxRoutes?: number;
   /** Seconds waited before each kick, tried in turn (for moving defenders). */
   delays?: readonly number[];
+  /** An ability on the first kick, for the chances that teach one. */
+  boost?: Boost;
 }
 
 const KICKS: readonly Kick[] = [
@@ -161,6 +166,23 @@ const GOAL_WINDOW = 75;
 const MATE_WINDOW = 60;
 /** Goals recorded from one spot before the search moves on, so one easy position cannot fill the list. */
 const GOALS_PER_SPOT = 16;
+
+const sameStrike = (a: Leg, b: Leg): boolean => a.kick.air === b.kick.air && a.kick.bend === b.kick.bend;
+
+/** Up to `n` of the passes found, one way of striking at a time, so a follow-up is not three of the same pass. */
+function varied(found: readonly Leg[], n: number): Leg[] {
+  const groups: Leg[][] = [];
+  for (const leg of found) {
+    const group = groups.find((g) => sameStrike(g[0], leg));
+    if (group) group.push(leg);
+    else groups.push([leg]);
+  }
+  const out: Leg[] = [];
+  for (let i = 0; out.length < n && groups.some((g) => g.length > i); i++) {
+    for (const g of groups) if (g.length > i && out.length < n) out.push(g[i]);
+  }
+  return out;
+}
 
 /** The aim angles within `window` degrees of the line from `from` to `to`, nearest the line first. */
 function around(from: Point, to: Point, window: number, step: number): number[] {
@@ -193,7 +215,7 @@ function search(def: LevelDefinition, o: SweepOptions, wholeCircle: boolean): Ch
   const visit = (prefix: Leg[]): void => {
     if (routes.length >= maxRoutes) return;
     // Where this kick is struck from, and who may take it.
-    const at = replay(def, prefix);
+    const at = replayChance(def, prefix);
     if (prefix.length > 0) nextKick(at.level, at.ball, at.chance);
     const from = { x: at.ball.body.x, y: at.ball.body.y };
     const passable = at.chance.touchesLeft > 1;
@@ -208,24 +230,25 @@ function search(def: LevelDefinition, o: SweepOptions, wholeCircle: boolean): Ch
         for (const power of powers) {
           for (const angle of angles) {
             if (routes.length >= maxRoutes) return;
-            const leg: Leg = delay > 0 ? { angle, power, kick, delay } : { angle, power, kick };
-            const played = replay(def, [...prefix, leg]);
+            const struck: Kick = o.boost && prefix.length === 0 ? { ...kick, boost: o.boost } : kick;
+            const leg: Leg = delay > 0 ? { angle, power, kick: struck, delay } : { angle, power, kick: struck };
+            const played = replayChance(def, [...prefix, leg]);
             const last = played.outcomes[played.outcomes.length - 1];
             if (last.kind === 'goal' && goalsHere < GOALS_PER_SPOT) {
               goalsHere++;
               const result = last.result;
-              routes.push({ legs: [...prefix, leg], score: scoreShot(result, 0, def.stars).total, tasks: BONUS_IDS.filter((id) => bonusMet(id, result)) });
+              const receivers = played.outcomes.flatMap((o) => (o.to === undefined ? [] : [o.to]));
+              routes.push({ legs: [...prefix, leg], receivers, score: scoreShot(result, 0, def.stars).total, tasks: BONUS_IDS.filter((id) => bonusMet(id, result)) });
             } else if (last.kind === 'pass' && passable && last.to !== undefined) {
-              const kept = passes.get(last.to) ?? [];
-              // Keep passes that differ: another way of striking it, or aimed well apart.
-              const similar = kept.some((k) => k.kick === leg.kick && Math.abs(k.angle - leg.angle) < 9);
-              if (kept.length < keepPerMate && !similar) passes.set(last.to, [...kept, leg]);
+              const found = passes.get(last.to) ?? [];
+              // Passes aimed about the same way, struck the same way, count once.
+              if (!found.some((k) => sameStrike(k, leg) && Math.abs(k.angle - leg.angle) < 9)) passes.set(last.to, [...found, leg]);
             }
           }
         }
       }
     }
-    for (const legs of passes.values()) for (const leg of legs) visit([...prefix, leg]);
+    for (const found of passes.values()) for (const leg of varied(found, keepPerMate)) visit([...prefix, leg]);
   };
 
   visit([]);

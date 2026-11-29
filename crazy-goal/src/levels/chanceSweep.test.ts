@@ -1,26 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { m, pitchOf } from '../../data/levels/pitch';
+import { FIXTURE as def } from './chance.fixture';
 import { playChance, sweepChance, type Leg } from './chanceSweep';
-import type { LevelDefinition } from './LevelDefinition';
-
-/** A teammate out to the right, three defenders straight ahead, a man in goal. */
-const def: LevelDefinition = {
-  id: 'fixture',
-  name: 'fixture',
-  hint: '',
-  ...pitchOf(1),
-  ballStart: m(0, 12),
-  walls: [],
-  mechanics: [
-    { type: 'mate', ...m(5, 8) },
-    { type: 'rival', ...m(-1.2, 7) },
-    { type: 'rival', ...m(0, 7) },
-    { type: 'rival', ...m(1.2, 7) },
-    { type: 'keeper', speed: 160 },
-  ],
-  stars: [1, 1],
-  tier: 1,
-};
 
 /** Along the ground, straight at the teammate. */
 const toMate = (power: number): Leg => ({ angle: (Math.atan2(-4 * 40, 5 * 40) * 180) / Math.PI, power, kick: { air: false, bend: 0 } });

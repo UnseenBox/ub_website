@@ -110,7 +110,11 @@ const route = (path: string): string => `<path d="${path}" class="mv-flow" fill=
 const pitch = (): string => `<rect width="160" height="92" rx="14" fill="${PITCH}"/><rect y="46" width="160" height="23" fill="${PITCH_DARK}" opacity=".5"/><rect y="0" width="160" height="23" fill="${PITCH_DARK}" opacity=".5"/>`;
 
 /** The picture of each lesson's move, 160 x 92: what it looks like, with no words. */
-export const MOVE_ART: Readonly<Record<'straight' | 'bend' | 'air' | 'bank' | 'free' | 'coin' | 'fire' | 'magnet' | 'rubber', () => string>> = {
+export const MOVE_ART: Readonly<Record<'straight' | 'pass' | 'bend' | 'air' | 'bank' | 'free' | 'coin' | 'fire' | 'magnet' | 'rubber', () => string>> = {
+  pass: () => {
+    const path = 'M56 78L118 34';
+    return svg('0 0 160 92', pitch() + goalTop(80) + route(path) + runner(path, 56, 78), 'mv');
+  },
   straight: () => {
     const path = 'M80 78L80 20';
     return svg('0 0 160 92', pitch() + goalTop(80) + route(path) + runner(path, 80, 78), 'mv');

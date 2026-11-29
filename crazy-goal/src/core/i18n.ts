@@ -103,6 +103,7 @@ const AR: Readonly<Record<string, string>> = {
   'PLAY A ONE-TWO': 'العب خذ وهات',
   'USE EVERY TEAMMATE': 'مرر لكل الزملاء',
   'SOLO GOAL': 'هدف فردي',
+  'PASS IT': 'مررها',
   'TOUCH NO DEFENDER': 'لا تلمس أي مدافع',
   'OFF A DEFENDER': 'سجل بعد لمس مدافع',
   'BANK A PASS': 'مرر بالحائط',

@@ -128,7 +128,7 @@ export type MechanicDef =
  * at the top of the screen shows the move as a picture.
  */
 export interface GuideDef {
-  move: 'straight' | 'bend' | 'air' | 'bank' | 'free' | 'coin' | 'fire' | 'magnet' | 'rubber';
+  move: 'straight' | 'pass' | 'bend' | 'air' | 'bank' | 'free' | 'coin' | 'fire' | 'magnet' | 'rubber';
   /** Lessons in one series share the progress pips on the coach card; the first five (the tutorial) have none. */
   series?: string;
   /** An ability lesson: this boost is already on the ball (for free) and a ghost shows what it does. */

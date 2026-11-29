@@ -28,6 +28,7 @@ export interface GuideCardHandlers {
 /** The lesson names: one or two words, big, over the picture of the move. */
 const TITLE: Readonly<Record<GuideDef['move'], string>> = {
   straight: 'STRAIGHT SHOT',
+  pass: 'PASS IT',
   bend: 'BEND IT',
   air: 'LOB IT',
   bank: 'BANK IT',
