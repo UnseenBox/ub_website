@@ -1,38 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { STUCK_MISSES, isStuck, starsToNextSkin, unseenSkins, CHAPTERS, FIRST_CLEAR_MIN_COINS, CHAPTER_GATES, STAR_COINS, chapterGate, chapterOf, chapterStart, chapterTitle, classicStars, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextGoal, nextStarTarget, starHint, totalStars } from './Progression';
+import { CHAPTERS, FIRST_CLEAR_MIN_COINS, STAR_COINS, STUCK_MISSES, chapterOf, chapterStart, coinsForGoal, isLevelUnlocked, isStuck, nextGoal, nextStarTarget, starHint, starsToNextSkin, totalStars, unseenSkins } from './Progression';
 
-const levels = Array.from({ length: 47 }, (_, i) => ({ id: `level-${String(i + 1).padStart(2, '0')}` }));
 const rec = (goals: number, stars = goals > 0 ? 1 : 0) => ({ goals, stars });
 
-describe('chapters', () => {
-  it('numbers chapters from 1 along the worlds of the campaign', () => {
-    expect(chapterOf(0)).toBe(1);
-    expect(chapterOf(9)).toBe(1);
-    expect(chapterOf(10)).toBe(2);
-    expect(chapterOf(46)).toBe(8);
-    expect(chapterOf(200)).toBe(8);
-    expect(CHAPTERS).toHaveLength(8);
-  });
-  it('titles and starts line up', () => {
-    expect(chapterTitle(1)).toBe('OPENING SEASON');
-    expect(chapterTitle(8)).toBe('BIG MATCHES');
-    expect(chapterStart(1)).toBe(0);
-    expect(chapterStart(2)).toBe(10);
-    expect(chapterStart(8)).toBe(42);
+describe('worlds as chapters', () => {
+  it('numbers the two worlds', () => {
+    expect([chapterOf(0), chapterOf(11), chapterOf(12), chapterOf(23), chapterOf(99)]).toEqual([1, 1, 2, 2, 2]);
+    expect(CHAPTERS.map((c) => c.title)).toEqual(['THE HOUMA GROUND', 'TOWN GROUND']);
+    expect([chapterStart(1), chapterStart(2)]).toEqual([0, 12]);
   });
 });
 
-describe('isLevelUnlocked inside a chapter: any goal on the previous level', () => {
+describe('isLevelUnlocked: one after the other', () => {
+  const save = (levels: Record<string, { goals: number; skipped?: boolean }>, veteran = false) => ({ levels: levels as never, veteran });
+  const list = Array.from({ length: 24 }, (_, i) => ({ id: `l${i}` }));
+
   it('the first level is always open', () => {
-    expect(isLevelUnlocked({ levels: {} }, levels, 0)).toBe(true);
+    expect(isLevelUnlocked(save({}), list, 0)).toBe(true);
   });
-  it('a level opens once the one before it has a goal', () => {
-    const save = { levels: { 'level-01': rec(1) } };
-    expect(isLevelUnlocked(save, levels, 1)).toBe(true);
-    expect(isLevelUnlocked(save, levels, 2)).toBe(false);
+
+  it('a level opens once the one before it has a goal, or was skipped', () => {
+    expect(isLevelUnlocked(save({ l0: { goals: 0 } }), list, 1)).toBe(false);
+    expect(isLevelUnlocked(save({ l0: { goals: 1 } }), list, 1)).toBe(true);
+    expect(isLevelUnlocked(save({ l0: { goals: 0, skipped: true } }), list, 1)).toBe(true);
   });
-  it('attempts without a goal do not open anything', () => {
-    expect(isLevelUnlocked({ levels: { 'level-01': rec(0) } }, levels, 1)).toBe(false);
+
+  it('no world is gated by stars', () => {
+    expect(isLevelUnlocked(save({ l11: { goals: 1 } }), list, 12)).toBe(true);
+  });
+
+  it('a veteran starts with the second world open, but no further', () => {
+    expect(isLevelUnlocked(save({}, true), list, 12)).toBe(true);
+    expect(isLevelUnlocked(save({}, true), list, 13)).toBe(false);
   });
 });
 
@@ -98,83 +97,6 @@ describe('starHint', () => {
   });
 });
 
-describe('chapter star gates', () => {
-  /** A save where every level up to `upTo` (inclusive) has a goal, and the first `stars` of them carry one star each. */
-  const withStars = (upTo: number, stars: number) => {
-    const save: { levels: Record<string, { goals: number; stars: number }> } = { levels: {} };
-    for (let i = 0; i <= upTo; i++) save.levels[levels[i].id] = { goals: 1, stars: i < stars ? 1 : 0 };
-    return save;
-  };
-
-  it('asks for one figure per chapter, and chapter 1 is free', () => {
-    expect(CHAPTER_GATES).toEqual([0, 0, 6, 14, 22, 30, 38, 46, 54]);
-    expect(chapterGate(1)).toBe(0);
-    expect(chapterGate(2)).toBe(6);
-    expect(chapterGate(3)).toBe(14);
-    expect(chapterGate(8)).toBe(54);
-    expect(chapterGate(9)).toBe(54); // past the table: the last figure
-  });
-
-  it('keeps the first level of a chapter locked one star short, and opens it at the gate', () => {
-    const first = chapterStart(3);
-    const need = chapterGate(3);
-    const save = withStars(first - 1, need - 1);
-    expect(classicStars(save)).toBe(need - 1);
-    expect(isLevelUnlocked(save, levels, first - 1)).toBe(true);
-    expect(isLevelUnlocked(save, levels, first)).toBe(false);
-    expect(isGateBlocked(save, levels, first)).toBe(true);
-    expect(gateStatus(save, levels, 3)).toEqual({ need, have: need - 1, open: false });
-    // The gate's last star opens it.
-    const better = withStars(first - 1, need);
-    expect(classicStars(better)).toBe(need);
-    expect(isLevelUnlocked(better, levels, first)).toBe(true);
-    expect(isGateBlocked(better, levels, first)).toBe(false);
-  });
-
-  it('does not gate levels inside a chapter, only the first of the chapter', () => {
-    const first = chapterStart(3);
-    // A goal anywhere in the chapter opens it, whatever the stars: the next level follows by the usual rule.
-    const save = withStars(first, 0);
-    expect(isLevelUnlocked(save, levels, first + 1)).toBe(true);
-  });
-
-  it('is not blocked by a gate while the previous level has no goal', () => {
-    expect(isGateBlocked({ levels: {} }, levels, chapterStart(3))).toBe(false);
-    expect(isLevelUnlocked({ levels: {} }, levels, chapterStart(3))).toBe(false);
-  });
-
-  it('grandfathers a chapter in which any level already has a goal', () => {
-    // An old save with goals up to the last level of the 7th world, one star each: 42 stars. Chapter 7 asks for 46.
-    const save = withStars(41, 42);
-    expect(classicStars(save)).toBe(42);
-    expect(isLevelUnlocked(save, levels, chapterStart(7))).toBe(true);
-    // The finals have no goals yet and 42 < 54: that gate still applies.
-    expect(isGateBlocked(save, levels, chapterStart(8))).toBe(true);
-  });
-
-  it('only counts level stars: Free Kicks stars do not open chapters', () => {
-    const first = chapterStart(3);
-    const save = withStars(first - 1, chapterGate(3) - 1);
-    expect(isLevelUnlocked(save, levels, first)).toBe(false);
-    expect(totalStars(save, 20)).toBe(chapterGate(3) - 1 + 20);
-  });
-
-  it('a skipped tutorial (eight lessons, one star each) plus one star on matches 2 and 3 opens chapter 2 at once', () => {
-    // Levels 0-7 are the lessons, 8 and 9 are matches 2 and 3, 10 is match 4 (ICE RINK, first of chapter 2).
-    const save = withStars(9, 10);
-    expect(classicStars(save)).toBe(10);
-    expect(isGateBlocked(save, levels, 10)).toBe(false);
-    expect(isLevelUnlocked(save, levels, 10)).toBe(true);
-  });
-
-  it('chapter 3 stays shut at 10 stars and opens at 14, so chapter 2 must be played too', () => {
-    const first = chapterStart(3);
-    expect(isLevelUnlocked(withStars(first - 1, 10), levels, first)).toBe(false);
-    // Skip, matches 2 and 3, then one star on each of chapter 2's five matches: 15 stars.
-    expect(isLevelUnlocked(withStars(first - 1, 15), levels, first)).toBe(true);
-  });
-});
-
 describe('ball unlocks', () => {
   const skins = [
     { id: 'classic', need: 0 },
@@ -201,17 +123,6 @@ describe('stuck assist', () => {
     expect(isStuck(3)).toBe(false);
     expect(isStuck(4)).toBe(true);
     expect(isStuck(9)).toBe(true);
-  });
-});
-
-describe('matchInfo', () => {
-  const levels = [{ guide: {} }, { guide: {} }, { guide: {} }, { guide: { series: 'abilities' } }, { guide: { series: 'dodge' } }, {}];
-  it('numbers the tutorial lessons inside match 1 and every other level as the next match', () => {
-    expect(matchInfo(levels, 0)).toEqual({ match: 1, lesson: 1 });
-    expect(matchInfo(levels, 2)).toEqual({ match: 1, lesson: 3 });
-    expect(matchInfo(levels, 3)).toEqual({ match: 1, lesson: 4 });
-    expect(matchInfo(levels, 4)).toEqual({ match: 2, lesson: null });
-    expect(matchInfo(levels, 5)).toEqual({ match: 3, lesson: null });
   });
 });
 

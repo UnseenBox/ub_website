@@ -10,10 +10,10 @@ export const FRENZY_LIVES = 3;
 export const FRENZY_BONUS_EVERY = 5;
 /** Coins a goal pays in a run. */
 export const FRENZY_COIN_PER_GOAL = 2;
-/** FRENZY opens once this match (match 4) has been cleared. */
-export const FRENZY_UNLOCK_ID = 'm04-ice-rink';
+/** FRENZY opens once this level (1-6) has been cleared. */
+export const FRENZY_UNLOCK_ID = 'w1-06';
 
-/** FRENZY is open once match 4 has been scored on. `goalsOf` gives a level's goals (0 when it was never scored). */
+/** FRENZY is open once level 1-6 has been scored on. `goalsOf` gives a level's goals (0 when it was never scored). */
 export const frenzyUnlocked = (goalsOf: (levelId: string) => number): boolean => goalsOf(FRENZY_UNLOCK_ID) > 0;
 
 /** Lives after a goal: a bonus life every five goals, never more than three. */

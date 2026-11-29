@@ -3,11 +3,9 @@ import { BOOST_COSTS } from '../abilities/Cards';
 import { abilityPrice, aimScale, curlScale, nextPrice, noUpgrades, powerScale, UPGRADES, type UpgradeId } from '../progression/Upgrades';
 import { CLUB_START, ballIsOpen, gainXp, nextLockedBall, xpForScore, xpToNext, type LevelReward } from '../progression/Club';
 import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pendingResult, prizeFor, seasonClock, settleLeague, standings } from '../progression/League';
-import { bonusFor } from '../levels/bonus';
-import { hintText } from '../levels/hints';
 import { FRENZY_COIN_PER_GOAL, frenzyPool, frenzyUnlocked, livesAfterGoal, newFrenzyRun, type FrenzyRun } from '../progression/Frenzy';
 import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle, worldThemeName } from '../progression/Worlds';
-import { BONUS_COINS, bonusMet, type BonusId } from '../scoring/Bonus';
+import { bonusMet } from '../scoring/Bonus';
 import { AudioManager } from '../audio/AudioManager';
 import { SKINS, skinOf, type Skin } from '../ball/Skins';
 import { saveLang, tr } from './i18n';
@@ -43,7 +41,7 @@ import { classifyMiss, type MissKind } from '../goal/GoalDetector';
 import { GoalNet } from '../goal/GoalNet';
 import { InputManager } from '../input/InputManager';
 import { Level } from '../levels/Level';
-import { LESSON_REWARD, MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextGoal, totalStars, type NextGoal, type TipKey } from '../progression/Progression';
+import { MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, isLevelUnlocked, nextGoal, totalStars, type NextGoal, type TipKey, levelNumber } from '../progression/Progression';
 import type { LevelDefinition } from '../levels/LevelDefinition';
 import type { MechEvent, MechEventKind, MechSink } from '../mechanics/Mechanic';
 import { ParticleSystem } from '../particles/ParticleSystem';
@@ -99,8 +97,6 @@ const MISS_HOLD = 0.3;
 const NEAR_MISS_HOLD = 0.35;
 /** A first clear moves on to the next match by itself after this long, unless AGAIN or pause stops it. */
 const AUTO_ADVANCE_SECONDS = 4;
-/** Misses in a row on one match before a gentle hint pill (what the sweep says scores there). */
-const HINT_MISSES = 6;
 /** Drag on a ball that is over the line: the net takes the pace off it. */
 const NET_DRAG = 5.5;
 /** Points kept of a shot's path, one every few physics steps. */
@@ -291,7 +287,6 @@ export class Game {
   coinY = 0;
   /** The coin cannot be collected now: already taken once, ever, or this is a duel street. */
   coinTaken = false;
-  /** Kora Coins the last solo goal paid (first clear and new stars), shown on the result card. */
   goalCoins = 0;
   /** CLUB LEVEL on the goal card: the XP this goal was worth, the levels it reached, and the coins those paid. */
   goalXp = 0;
@@ -300,7 +295,6 @@ export class Game {
   /** STREET LEAGUE: the LP this goal earned, for the goal card. */
   goalLp = 0;
   /** BONUS OBJECTIVE: the match's objective, whether this goal met it, and the coins it paid (once). */
-  goalBonus: { id: BonusId; met: boolean; coins: number } | null = null;
   /** Seconds the NEXT MATCH ring has filled on a first clear, or -1 when it is not running. */
   advanceT = -1;
   /** WORLDS: the world a boss match has just completed, whose panel is due after the celebration. */
@@ -472,7 +466,7 @@ export class Game {
       },
       tick: () => this.sounds.ui(),
     });
-    this.guideCard = new GuideCard({ info: () => this.guideInfo(), skip: () => this.skipTutorial() });
+    this.guideCard = new GuideCard({ info: () => this.guideInfo(), skip: () => {} });
     this.overlay.addFloating(this.abilities.walletEl, this.abilities.el, this.kickControls.el, this.guideCard.el);
     this.duel = new DuelController(this, this.overlay, canvas.parentElement ?? document.body);
 
@@ -630,13 +624,12 @@ export class Game {
     return {
       stars: { n: this.totalStars(), max: this.maxStars() },
       coins: this.save.data.coins,
-      continueNumber: matchInfo(this.levels, at)[matchInfo(this.levels, at).lesson ? 'lesson' : 'match'] ?? at + 1,
-      lesson: matchInfo(this.levels, at).lesson !== null,
+      continueNumber: levelNumber(at),
       continueName: this.levels[at]?.name ?? '',
       newBall: this.unseenBalls().length > 0,
       club: { level: this.save.data.club.level, xp: this.save.data.club.xp, need: xpToNext(this.save.data.club.level) },
       league: this.leagueInfo(),
-      frenzy: { unlocked: frenzyUnlocked((id) => this.save.data.levels[id]?.goals ?? 0), best: this.save.data.frenzyBest },
+      frenzy: { unlocked: frenzyUnlocked((id) => this.save.data.levels[id]?.goals ?? 0), best: this.save.data.rushBest },
     };
   }
 
@@ -663,7 +656,7 @@ export class Game {
     data.league = freshLeague(new Date());
     data.worlds = [];
     this.pendingWorld = null;
-    data.frenzyBest = 0;
+    data.rushBest = 0;
     this.frenzy = null;
     this.skin = skinOf('tex-hex');
     this.save.save();
@@ -903,31 +896,8 @@ export class Game {
       total: lessons.length,
       need: this.guideNeedNow(),
       boost: def.boost,
-      skippable: matchInfo(this.levels, this.level.index).lesson !== null,
+      skippable: false,
     };
-  }
-
-  /**
-   * Skips the tutorial: every lesson counts as played (a goal and one star, so the stars are still there to
-   * win) and the first real match starts. The lessons stay in the stadium list for anyone who wants them.
-   */
-  private skipTutorial(): void {
-    let first = -1;
-    this.levels.forEach((def, i) => {
-      if (matchInfo(this.levels, i).lesson === null) {
-        if (first < 0) first = i;
-        return;
-      }
-      const rec = this.save.level(def.id);
-      if (rec.goals === 0) rec.goals = 1;
-      // A skipped lesson counts as won with one star. It is marked as paid, so that star never pays coins later.
-      rec.stars = Math.max(rec.stars, 1);
-      rec.paidStars = Math.max(rec.paidStars, 1);
-    });
-    if (first < 0) return;
-    this.save.save();
-    this.sounds.ui();
-    this.loadLevel(first);
   }
 
   /** The shot the ghost hand and the dotted path show right now, or null (nothing to show yet, or the player is on their own). */
@@ -1309,24 +1279,19 @@ export class Game {
     }
   }
 
-  /** `focus` scrolls the map to that level: the first locked one when a chapter gate stopped NEXT. */
+  /** `focus` scrolls the map to that level. */
   openLevels(focus?: number): void {
     this.sounds.ui();
     if (this.state === 'aiming') this.cancelAim();
     if (this.state !== 'menu') this.paused = true;
     portal.gameplayStop();
-    const gates: Record<number, { need: number; have: number; open: boolean }> = {};
-    for (let c = 2; c <= 9; c++) gates[c] = gateStatus(this.save.data, this.levels, c);
     this.overlay.showLevels(
       this.levels.map((def, i) => {
         const rec = this.save.level(def.id);
-        const gate = isGateBlocked(this.save.data, this.levels, i) ? gateStatus(this.save.data, this.levels, chapterOf(i)) : undefined;
-        const m = matchInfo(this.levels, i);
-        return { name: def.name, group: m.lesson ? 'TUTORIAL' : (def.world ?? 'OPENING SEASON'), label: m.lesson ? `1.${m.lesson}` : String(m.match).padStart(2, '0'), hint: def.hint, stars: rec.stars, best: rec.best, unlocked: this.isUnlocked(i), next: scoreTarget(nextGoal(def, rec)), gate, coin: !rec.coin, bonus: rec.bonus, boss: def.boss === true };
+        return { name: def.name, group: def.world ?? '', label: levelNumber(i), hint: def.hint, stars: rec.stars, best: rec.best, unlocked: this.isUnlocked(i), next: scoreTarget(nextGoal(def, rec)), coin: !rec.coin, boss: def.boss === true };
       }),
       this.level.index,
       focus,
-      gates,
       { won: this.save.data.worlds.length, total: WORLD_COUNT },
     );
     this.abilities.refresh(BOOST_COSTS);
@@ -1378,9 +1343,6 @@ export class Game {
     }
     const next = this.level.index + 1;
     if (!this.isUnlocked(next)) {
-      // The chapter's star gate is shut: show the map at the gate instead of a locked level.
-      const gate = gateStatus(this.save.data, this.levels, chapterOf(next));
-      this.events.emit('LEVEL_GATE_BLOCKED', { level: next + 1, need: gate.need, have: gate.have });
       this.openLevels(next);
       return;
     }
@@ -1747,7 +1709,7 @@ export class Game {
     if (!run || run.over) return;
     const cleared = this.levels
       .map((_, i) => i)
-      .filter((i) => matchInfo(this.levels, i).lesson === null && (this.save.data.levels[this.levels[i].id]?.goals ?? 0) > 0);
+      .filter((i) => (this.save.data.levels[this.levels[i].id]?.goals ?? 0) > 0);
     const pool = frenzyPool(cleared, (i) => chapterOf(i), run.goals);
     if (pool.length === 0) return;
     const index = pool[Math.floor(Math.random() * pool.length)];
@@ -1767,7 +1729,7 @@ export class Game {
     run.coins += FRENZY_COIN_PER_GOAL;
     this.goalCoins = FRENZY_COIN_PER_GOAL;
     this.save.data.coins += FRENZY_COIN_PER_GOAL;
-    if (run.streak > this.save.data.frenzyBest) this.save.data.frenzyBest = run.streak;
+    if (run.streak > this.save.data.rushBest) this.save.data.rushBest = run.streak;
   }
 
   /** A miss in a run: a life goes, and the streak breaks. */
@@ -1794,7 +1756,7 @@ export class Game {
     portal.gameplayStop();
     this.save.save();
     this.overlay.showRunOver(
-      { streak: run.bestStreak, score: run.score, best: this.save.data.frenzyBest, coins: run.coins, goals: run.goals },
+      { streak: run.bestStreak, score: run.score, best: this.save.data.rushBest, coins: run.coins, goals: run.goals },
       () => this.startFrenzy(),
       () => this.returnToMenu(),
     );
@@ -1824,9 +1786,9 @@ export class Game {
   }
 
   /** Adds a goal's XP to the club, and pays each level it reaches. */
-  private awardClub(score: number, match: boolean): void {
+  private awardClub(score: number): void {
     const data = this.save.data;
-    const xp = xpForScore(score, match ? MATCH_REWARD.xpDivisor : LESSON_REWARD.xpDivisor);
+    const xp = xpForScore(score, MATCH_REWARD.xpDivisor);
     const gain = gainXp(data.club, xp);
     data.club = gain.club;
     this.goalXp = xp;
@@ -1848,8 +1810,6 @@ export class Game {
     const facts = this.analyzer.finish(true, b, goal, this.level.hasKeeper, chanceFacts(this.level, this.chance));
     let card = scoreShot(facts, this.record.best, this.level.def.stars);
     const firstClear = this.record.goals === 0;
-    // After the tutorial lessons every level is a match, and matches pay more (see MATCH_REWARD).
-    const matchNow = matchInfo(this.levels, this.level.index).lesson === null;
     const starsBefore = this.record.stars;
     // A FRENZY shot keeps the campaign's records, stars, coins and rewards out of it.
     const frenzy = this.frenzy !== null;
@@ -1869,11 +1829,10 @@ export class Game {
     this.clubLevels = [];
     this.clubCoins = 0;
     this.goalLp = 0;
-    this.goalBonus = null;
     // Solo coins are paid for progress only: the first clear, and each star won for the first time.
     if (campaign) {
       const stars = Math.max(this.record.stars, card.stars);
-      this.goalCoins = coinsForGoal({ firstClear, oldStars: this.record.paidStars, newStars: stars, total: card.total, match: matchNow });
+      this.goalCoins = coinsForGoal({ firstClear, oldStars: this.record.paidStars, newStars: stars, total: card.total, match: true });
       // A boss match pays double.
       if (this.level.def.boss) this.goalCoins *= BOSS_COIN_MULTIPLIER;
       this.record.paidStars = Math.max(this.record.paidStars, stars);
@@ -1887,20 +1846,9 @@ export class Game {
     if (campaign) this.record.mask |= mask;
     if (campaign && card.stars > this.record.stars) this.record.stars = card.stars;
     // CLUB LEVEL: every solo goal earns XP, replays too. Levels pay coins, and some give a ball or an ability.
-    if (campaign) this.awardClub(card.total, matchNow);
+    if (campaign) this.awardClub(card.total);
     if (campaign) this.completeWorldIfBoss();
     if (campaign) this.awardLeague(Math.max(0, card.stars - starsBefore));
-    // BONUS OBJECTIVE: a solo goal that meets this match's objective pays BONUS_COINS, the first time only.
-    const bonusId = campaign ? bonusFor(this.level.def.id) : null;
-    if (bonusId) {
-      const met = bonusMet(bonusId, facts);
-      const paid = met && !this.record.bonus;
-      if (paid) {
-        this.record.bonus = true;
-        this.save.data.coins += BONUS_COINS;
-      }
-      this.goalBonus = { id: bonusId, met, coins: paid ? BONUS_COINS : 0 };
-    }
     if (frenzy) this.frenzyScored(card.total);
     this.save.save();
     this.ballGap = campaign ? this.starsToNextBall() : null;
@@ -1945,9 +1893,6 @@ export class Game {
     this.missKind = forced ?? classifyMiss(this.analyzer.finish(false, b, this.level.goal, this.level.hasKeeper, chanceFacts(this.level, this.chance)));
     if (this.shotRule === 'free' && !this.frenzy) {
       this.missStreak++;
-      // Six misses in a row on one match: a gentle hint, from what the sweep says scores on it.
-      const hint = this.missStreak === HINT_MISSES ? hintText(this.level.def.id) : null;
-      if (hint) this.tip = { key: 'hint', text: hint };
     }
     this.setState('missed');
     if (this.frenzy) this.frenzyMissed();

@@ -5,9 +5,9 @@ import { FRENZY_LIVES, frenzyPool, frenzyUnlocked, livesAfterGoal, newFrenzyRun 
 const chapter = (i: number): number => Math.floor(i / 10) + 1;
 
 describe('FRENZY unlock', () => {
-  it('opens once match 4 has been scored on, and not before', () => {
+  it('opens once level 1-6 has been scored on, and not before', () => {
     expect(frenzyUnlocked(() => 0)).toBe(false);
-    expect(frenzyUnlocked((id) => (id === 'm04-ice-rink' ? 1 : 0))).toBe(true);
+    expect(frenzyUnlocked((id) => (id === 'w1-06' ? 1 : 0))).toBe(true);
     expect(frenzyUnlocked((id) => (id === 'match-03-pinball' ? 3 : 0))).toBe(false);
   });
 });

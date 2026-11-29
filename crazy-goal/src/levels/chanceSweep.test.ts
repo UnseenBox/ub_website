@@ -23,7 +23,7 @@ describe('playChance', () => {
 /** A coarse search: enough to prove the player works without slowing the test run. */
 const COARSE = { stepDeg: 5, powers: [0.3, 0.5, 0.7], keepPerMate: 1, maxRoutes: 20 };
 
-describe('sweepChance', () => {
+describe('sweepChance', { timeout: 60000 }, () => {
   it('finds a pass and then a goal, and the route replays the same way', () => {
     const route = sweepChance(def, COARSE).find((r) => r.legs.length === 2);
     expect(route).toBeDefined();

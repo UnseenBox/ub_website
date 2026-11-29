@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DUEL_TEMPLATES } from '../../data/duel/rounds';
-import { LEVELS } from '../../data/levels/matches';
 import { m, pitchOf } from '../../data/levels/pitch';
 import { Ball } from '../ball/Ball';
 import { EventBus, type GameEvents } from '../core/EventBus';
@@ -429,8 +428,8 @@ describe('Mates in a level', () => {
     expect(level.mechanics.some((x) => x instanceof Mate)).toBe(false);
   });
 
-  it('a duel street and the old campaign get no mates', () => {
-    for (const street of [...LEVELS, ...DUEL_TEMPLATES.map((t) => buildDuelLevel(t, null, 1))]) {
+  it('a duel street gets no mates', () => {
+    for (const street of DUEL_TEMPLATES.map((t) => buildDuelLevel(t, null, 1))) {
       expect(street.tier).toBeUndefined();
       expect(new Level(street).mates).toEqual([]);
     }

@@ -6,7 +6,6 @@ import ballsIcon from '../assets/icons/menu-balls.webp';
 import leagueIcon from '../assets/icons/menu-league.webp';
 import storeIcon from '../assets/icons/menu-store.webp';
 import { lang, tr, type Lang } from '../core/i18n';
-import { chapterOf } from '../progression/Progression';
 import type { Division, SeasonResult, StandingRow } from '../progression/League';
 import type { Boost } from '../abilities/Cards';
 import { cardOf } from '../abilities/Cards';
@@ -104,9 +103,8 @@ export interface MenuInfo {
   stars: { n: number; max: number };
   coins: number;
   /** The match LET'S PLAY continues at: its number (1-based) and its stadium's name. */
-  continueNumber: number;
-  /** The level Continue goes to is one of the tutorial lessons. */
-  lesson: boolean;
+  /** World and chance, like 1-4. */
+  continueNumber: string;
   continueName: string;
   /** A ball has unlocked that the player has not been told about. */
   newBall: boolean;
@@ -143,21 +141,10 @@ export interface LevelTile {
   unlocked: boolean;
   /** The next star still to win here and the Crazy Score it needs; absent at three stars. */
   next?: { star: number; target: number };
-  /** Set when the chapter's star gate is the only thing keeping this level shut. */
-  gate?: { need: number; have: number };
   /** The level's coin has not been collected yet. */
   coin?: boolean;
   /** The match is its world's boss: a red BOSS badge on the tile. */
   boss?: boolean;
-  /** The match's bonus objective has been met: a medal on the tile. */
-  bonus?: boolean;
-}
-
-/** One chapter's gate, for the header on the map: stars asked, stars had, and whether it blocks. */
-export interface ChapterGate {
-  need: number;
-  have: number;
-  open: boolean;
 }
 
 /** The arcade star sprite used wherever a star shows in the DOM. */
@@ -604,7 +591,7 @@ export class Overlay {
     this.starCount.setAttribute('aria-label', tr('STARS {n} / {max}', { n: info.stars.n, max: info.stars.max }));
     this.coinText.textContent = String(info.coins);
     this.coinText.parentElement?.setAttribute('aria-label', tr('{n} COINS', { n: info.coins }));
-    this.continueLine.textContent = `${tr(info.lesson ? 'LESSON {n}' : 'MATCH {n}', { n: info.continueNumber })} · ${tr(info.continueName)}`;
+    this.continueLine.textContent = `${tr('MATCH {n}', { n: info.continueNumber })} · ${tr(info.continueName)}`;
     this.playButton.setAttribute('aria-label', `${tr('PLAY')}, ${this.continueLine.textContent}`);
     this.ballsDot.hidden = !info.newBall;
     const club = info.club;
@@ -868,7 +855,6 @@ export class Overlay {
     tiles: readonly LevelTile[],
     current: number,
     focus?: number,
-    gates: Readonly<Record<number, ChapterGate>> = {},
     worlds: { won: number; total: number } = { won: 0, total: 0 },
   ): void {
     const { n, max } = this.handlers.stars();
@@ -914,9 +900,7 @@ export class Overlay {
       const want = tile.group;
       if (want !== chapter) {
         chapter = want;
-        const num = chapterOf(i);
         const total = chapterTotals.get(want);
-        const gate = gates[num];
         const h = document.createElement('h3');
         h.className = 'chapter-title';
         const name = document.createElement('span');
@@ -930,12 +914,6 @@ export class Overlay {
           h.append(stars);
         }
         this.levelBody.append(h);
-        if (gate && !gate.open) {
-          const note = document.createElement('p');
-          note.className = 'chapter-gate';
-          note.textContent = tr('{n} STARS TO OPEN. YOU HAVE {have}.', { n: gate.need, have: gate.have });
-          this.levelBody.append(note);
-        }
         grid = document.createElement('div');
         grid.className = 'grid';
         this.levelBody.append(grid);
@@ -961,24 +939,11 @@ export class Overlay {
         bestLine.innerHTML = ICONS.lock;
       }
       // A locked match still shows its name (greyed, with the padlock below), so the player can see what is coming.
-      const nameLine = tile.gate ? el('span', 'tile-name tile-gate') : el('span', 'tile-name', tile.name);
-      if (tile.gate) {
-        nameLine.textContent = tr('{n} STARS TO OPEN', { n: tile.gate.need });
-        b.title = tr('YOU HAVE {have} OF {need} STARS', { have: tile.gate.have, need: tile.gate.need });
-        b.setAttribute('aria-label', `${tr(tile.name)}, ${b.title}`);
-      }
-      b.append(el('span', 'tile-number', tile.label), nameLine, stars, bestLine);
+      b.append(el('span', 'tile-number', tile.label), el('span', 'tile-name', tile.name), stars, bestLine);
       if (tile.boss) {
         // The world's last match: a red badge on the tile, whether or not it is open yet.
         b.append(el('span', 'tile-boss', tr('BOSS')));
         b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('BOSS MATCH')}`);
-      }
-      if (tile.unlocked && tile.bonus) {
-        // The bonus objective was met on this match: a medal on the tile.
-        const medal = el('span', 'tile-medal');
-        medal.innerHTML = ICONS.medal;
-        b.append(medal);
-        b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('BONUS')}`);
       }
       if (tile.unlocked && tile.coin) {
         // The alley's coin is still out there.
@@ -992,7 +957,7 @@ export class Overlay {
         b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('COIN TO COLLECT')}`);
       }
       if (tile.unlocked && tile.next) {
-        // What the next star needs, so a player blocked by a gate can see where stars are still to be had.
+        // What the next star needs, so the player can see where stars are still to be had.
         const next = el('span', 'tile-next');
         const pips = el('span', 'tile-next-pips');
         for (let s = 0; s < tile.next.star; s++) pips.append(starSprite());
@@ -1004,7 +969,7 @@ export class Overlay {
       buttons.push(b);
     });
     this.show(this.levels);
-    // Bring the level that matters into view: the gate that just stopped NEXT, else where the player is.
+    // Bring the level that matters into view.
     buttons[focus ?? current]?.scrollIntoView({ block: 'center' });
   }
 

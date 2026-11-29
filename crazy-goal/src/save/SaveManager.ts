@@ -7,10 +7,13 @@ import { freshLeague, parseLeague, type League } from '../progression/League';
 
 const KEY = 'crazy-goal-save';
 /**
- * Version 2 added the economy and onboarding fields. A save is never wiped for being a different
- * version: older ones are migrated, newer ones keep every field this build understands.
+ * Version 2 added the economy and onboarding fields; version 3 moved to the two worlds of chances. A save is never
+ * wiped for being a different version: older ones are migrated, newer ones keep every field this build understands.
  */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
+
+/** Goals in the old campaign that make a player a veteran. */
+const VETERAN_GOALS = 10;
 
 export interface LevelRecord {
   best: number;
@@ -26,6 +29,8 @@ export interface LevelRecord {
   bonus: boolean;
   /** The stars of a chance with a task, as bits (see ScoreSystem.starMask). 0 on other levels. */
   mask: number;
+  /** The player skipped it when stuck. */
+  skipped: boolean;
 }
 
 export interface SaveData {
@@ -57,11 +62,21 @@ export interface SaveData {
   league: League;
   /** WORLDS: the worlds whose boss match has been cleared (each one pays its reward once). */
   worlds: number[];
-  /** FRENZY: the longest streak of goals in a row, across every run. */
-  frenzyBest: number;
+  /** GOAL RUSH (FRENZY before it): the best run. */
+  rushBest: number;
+  /** The records of the old campaign's matches, kept when the worlds replaced them. */
+  legacy: Record<string, LevelRecord>;
+  /** A player of the old campaign: starts with the second world open and knows the moves. */
+  veteran: boolean;
+  /** The moves the player has been taught, so their controls show. */
+  taught: { bend: boolean; air: boolean; pass: boolean };
+  /** MATCHDAY: the last day played (`YYYY-MM-DD`) and the days in a row. */
+  daily: { lastDay: string; streak: number };
+  /** The gift calendar: the last day a gift was taken and how many have been. */
+  gifts: { lastDay: string; claimed: number };
 }
 
-const freshLevel = (): LevelRecord => ({ best: 0, attempts: 0, goals: 0, stars: 0, coin: false, paidStars: 0, bonus: false, mask: 0 });
+const freshLevel = (): LevelRecord => ({ best: 0, attempts: 0, goals: 0, stars: 0, coin: false, paidStars: 0, bonus: false, mask: 0, skipped: false });
 
 const fresh = (): SaveData => ({
   version: SAVE_VERSION,
@@ -80,7 +95,12 @@ const fresh = (): SaveData => ({
   grantedSkins: [],
   league: freshLeague(new Date()),
   worlds: [],
-  frenzyBest: 0,
+  rushBest: 0,
+  legacy: {},
+  veteran: false,
+  taught: { bend: false, air: false, pass: false },
+  daily: { lastDay: '', streak: 0 },
+  gifts: { lastDay: '', claimed: 0 },
 });
 
 const volume = (v: unknown, fallback: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : fallback);
@@ -90,6 +110,32 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 const BOOSTS: readonly Boost[] = ['fire', 'magnet', 'rubber'];
+
+const day = (v: unknown): string => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '');
+
+const starsOf = (levels: Record<string, LevelRecord>): number => Object.values(levels).reduce((n, r) => n + r.stars, 0);
+
+/** The well formed level records. A version 1 star was always paid for in goal coins, so it counts as paid. */
+function records(raw: unknown, v1: boolean): Record<string, LevelRecord> {
+  const out: Record<string, LevelRecord> = {};
+  if (!isRecord(raw)) return out;
+  for (const [id, rec] of Object.entries(raw)) {
+    if (!isRecord(rec)) continue;
+    const stars = Math.min(3, num(rec.stars));
+    out[id] = {
+      best: num(rec.best),
+      attempts: num(rec.attempts),
+      goals: num(rec.goals),
+      stars,
+      coin: rec.coin === true,
+      bonus: rec.bonus === true,
+      mask: Math.min(7, num(rec.mask)),
+      skipped: rec.skipped === true,
+      paidStars: v1 || rec.paidStars === undefined ? stars : Math.min(3, num(rec.paidStars)),
+    };
+  }
+  return out;
+}
 
 /**
  * Reads whatever is stored and keeps only what is well formed. Version 1 is migrated, a version
@@ -108,22 +154,13 @@ export function parseSave(raw: string | null): SaveData {
   out.music = volume(data.music, out.music);
   out.coins = num(data.coins);
   if (typeof data.skin === 'string') out.skin = data.skin;
-  if (isRecord(data.levels)) {
-    for (const [id, rec] of Object.entries(data.levels)) {
-      if (!isRecord(rec)) continue;
-      const stars = Math.min(3, num(rec.stars));
-      out.levels[id] = {
-        best: num(rec.best),
-        attempts: num(rec.attempts),
-        goals: num(rec.goals),
-        stars,
-        coin: rec.coin === true,
-        bonus: rec.bonus === true,
-        mask: Math.min(7, num(rec.mask)),
-        // A v1 star was always paid for in goal coins: migrate as `stars` so nobody is paid twice.
-        paidStars: legacy || rec.paidStars === undefined ? stars : Math.min(3, num(rec.paidStars)),
-      };
-    }
+  const old = data.version < 3;
+  if (old) {
+    // The old campaign is gone: its records are kept aside, and the player starts the worlds fresh.
+    out.legacy = records(data.levels, legacy);
+  } else {
+    out.levels = records(data.levels, false);
+    out.legacy = records(data.legacy, false);
   }
   out.tips = strings(data.tips);
   out.boostIntro = data.boostIntro === true;
@@ -140,9 +177,9 @@ export function parseSave(raw: string | null): SaveData {
   }
   out.grantedSkins = strings(data.grantedSkins);
   out.league = parseLeague(data.league, new Date());
-  const frenzyBest = num(data.frenzyBest);
-  out.frenzyBest = frenzyBest > 0 ? Math.floor(frenzyBest) : 0;
-  if (Array.isArray(data.worlds)) {
+  out.rushBest = Math.floor(num(old ? data.frenzyBest : data.rushBest));
+  // The old worlds' trophies belong to the old campaign.
+  if (!old && Array.isArray(data.worlds)) {
     out.worlds = [...new Set(data.worlds.map((w) => num(w)))].filter((w) => Number.isInteger(w) && w >= 1 && w <= WORLD_COUNT);
   }
   if (isRecord(data.upgrades)) {
@@ -150,14 +187,25 @@ export function parseSave(raw: string | null): SaveData {
   }
   if (legacy) {
     // A v1 player who has already played houma 6 had the boost column all along: no introduction.
-    const six = out.levels['houma-06'];
+    const six = out.legacy['houma-06'];
     out.boostIntro = !!six && (six.attempts > 0 || six.goals > 0);
     // Everything a v1 player has already earned is old news, not a surprise to announce.
-    let stars = 0;
-    for (const rec of Object.values(out.levels)) stars += rec.stars;
-    out.seenSkins = SKINS.filter((s) => s.need <= stars).map((s) => s.id);
+    out.seenSkins = SKINS.filter((s) => s.need <= starsOf(out.legacy)).map((s) => s.id);
   } else {
     out.seenSkins = strings(data.seenSkins);
+  }
+  if (old) {
+    // Every ball the old stars had unlocked stays the player's, for good.
+    const stars = starsOf(out.legacy);
+    for (const s of SKINS) if (s.need > 0 && s.need <= stars && !out.grantedSkins.includes(s.id)) out.grantedSkins.push(s.id);
+    out.veteran = Object.values(out.legacy).reduce((n, r) => n + r.goals, 0) >= VETERAN_GOALS;
+    if (out.veteran) out.taught = { bend: true, air: true, pass: true };
+  } else {
+    out.veteran = data.veteran === true;
+    const t = isRecord(data.taught) ? data.taught : {};
+    out.taught = { bend: t.bend === true, air: t.air === true, pass: t.pass === true };
+    if (isRecord(data.daily)) out.daily = { lastDay: day(data.daily.lastDay), streak: Math.floor(num(data.daily.streak)) };
+    if (isRecord(data.gifts)) out.gifts = { lastDay: day(data.gifts.lastDay), claimed: Math.floor(num(data.gifts.claimed)) };
   }
   return out;
 }

@@ -1,6 +1,6 @@
 /**
  * Analytics: a subscriber on the game's EventBus that turns what the player does into a handful of
- * named events (the funnel that tunes the chapter gate, the coin values and the "stuck" threshold).
+ * named events (the funnel that tunes the coin values and the "stuck" threshold).
  *
  * It is provider-agnostic. A development build logs every event to the console; a production build
  * has a no-op provider and sends nothing, to anyone, until the owner picks a provider and gives it
@@ -52,7 +52,6 @@ export function wireAnalytics(events: EventBus<GameEvents>, sink: Pick<Analytics
   const offs = [
     events.on('LEVEL_STARTED', (e) => sink.track('level_start', { level: e.level, chapter: e.chapter })),
     events.on('LEVEL_GOAL', (e) => sink.track('level_goal', { level: e.level, stars: e.stars, score: e.score, attempts: e.attempts, first_clear: e.firstClear, bounces: e.bounces })),
-    events.on('LEVEL_GATE_BLOCKED', (e) => sink.track('level_gate_blocked', { level: e.level, need: e.need, have: e.have })),
     events.on('BOOST_USED', (e) => sink.track('boost_used', { boost: e.boost, free: e.free })),
     events.on('AD_OFFERED', (e) => sink.track('ad_offer', { kind: e.kind })),
     events.on('AD_DONE', (e) => sink.track('ad_done', { kind: e.kind, granted: e.granted })),

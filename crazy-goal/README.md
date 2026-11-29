@@ -10,7 +10,7 @@ No game engine and no physics library. TypeScript, Vite, Canvas 2D, Web Audio, a
 
 ## What is in it
 
-- **Matches, one stadium at a time** (see "One game, built match by match"). Three stars per match, a stadium list with best scores, progress saved. Match 1 is a stadium pitch with a goal.
+- **Chances, one stadium at a time** (see "MATCHDAY: the career"). Three stars each, a stadium list with best scores, progress saved.
 - **Things in the street:** low walls, leafy hedges (soft bounce), orange crates (dead bounce), the parked taxi (lively bounce, alarm), tyre stacks (throw the ball back faster), pinball bumpers (kick it back harder, with a flash), spinning turnstiles (time your shot), gusty fans (wind that breathes), builder's sand (slows it), a washed-down slope (curves it), manholes (in one, out the other), a delivery scooter (moving, never stops), a pane of glass (bounces a soft shot, breaks for a hard one), a doorbell that opens a shutter, and Mimi the cat in goal.
 - **Your last shot stays chalked on the ground**, so you can see what you did and fix it.
 - **Crazy Score:** style labels for how the goal went in, a combo multiplier per bounce, a result card.
@@ -30,38 +30,26 @@ All the rules of progress are pure functions with named constants in `src/progre
 - **Stars.** Any goal is 1 star; each level sets the Crazy Scores for 2 and 3 (`stars` in level data). The HUD shows the three targets while you aim, and the result card says what the next star needs.
 - **Coins are for progress, not farming.** The first clear of a level pays `max(10, score / 100)`; each star a level has ever shown pays 10 once (`paidStars` in the save); the coin hanging in each alley pays 10 once ever (`coin` in the save); replaying a level for nothing new pays 0. Duel streets have no coin.
 - **Chapters are the worlds of the campaign and are gated by stars.** The first level of chapter `c >= 2` also needs `10 x (c - 1)` stars; any chapter in which a level already has a goal stays open (grandfathering).
-- **Boosts** (HARISSA, MAGNET, RUBBER) are taught by three ability lessons right after the five moves (see "One game, built match by match"); the shop stays hidden until the first match after them, which also hands over one free MAGNET.
+- **Boosts** (HARISSA, MAGNET, RUBBER) are shown one at a time in World 2; the shop stays hidden until World 1 is done, which also hands over one free MAGNET.
 - **Balls** unlock by total stars (`src/ball/Skins.ts`). With only a few matches the higher balls cannot be reached yet; how balls unlock as matches grow is an open design question.
 
 The save (`crazy-goal-save`) is at version 2 and is never wiped: `src/save/SaveManager.ts` migrates version 1 and keeps the known fields of a newer version. 
 
-## One game, built match by match
+## MATCHDAY: the career
 
-**Reset, 2026-11-12.** The hundred houmas and the Free Kicks mode were removed so the game can be rebuilt as one gameplay style: a stadium with a goal, then match after match that adds objects, areas, obstacles and, later, the free-kick moves (air shots and bend) as abilities the player can also use. Matches are built one at a time and polished before the next one starts (`data/levels/matches.ts`). **Match 1 is the tutorial** (`data/levels/matches.ts`): five short lessons in one stadium, the ball always at the bottom centre, each teaching one move: KICK OFF (straight), CURL IT (bend), LOB IT (air), BANK IT (off a board), FREE KICK (a wall of three, any move). A lesson's `guide` data (`GuideDef` in `src/levels/LevelDefinition.ts`) says which controls to show, and the shot to demonstrate. While a lesson runs (until its first goal) the screen shows: a coach card at the top (`src/ui/GuideCard.ts`: lesson pips, an animated picture of the move, its name, two icon chips), a ghost hand and a flowing dotted line along the real path (`drawGuidePath` in `src/rendering/AimArt.ts`), and a pulsing ring and finger on the control it wants next. After two misses the lesson sets the controls for the player. The rules are in `src/core/Guide.ts`; the lessons are checked by `src/levels/levels.validate.test.ts` (the shown shot scores, the wall stops a straight shot, a curler works on both sides).
+The career is made of **chances**: a pitch with players on it and a goal with a keeper. Pass to a teammate and you
+kick again from his feet; defenders stand, shuffle, press, jump and slide; the stadium grows from world to world and
+the camera follows the play on the bigger ones. Each chance has three stars, each its own goal: score, reach the
+Crazy Score, and the chance's crazy task. Design: `docs/superpowers/specs/2026-11-25-matchday-makeover-design.md`.
 
-The free-kick moves are part of the one gameplay style (`src/physics/Flight.ts`): **AIR** lofts the ball (it has a height and flies over anything lower than it, such as the wall, and still scores under the crossbar) and **BEND** curls it round the wall (a sideways pull that turns the velocity, fades out when the ball is slow, and stops at the first touch). Both run inside `PhysicsWorld.stepBody`, so the aim preview and the validation sweep fly exactly like the real ball. The controls (`src/ui/KickControls.ts`) are pictures with no words: two round buttons (ball on the ground, ball over a defender) and a bend dial with a live curve that snaps to straight and to full bend. They sit bottom centre on a phone and bottom left on a wide screen. Goals earn OVER THE WALL and BANANA SHOT labels.
+| World | Stadium | Chances | Teaches |
+| --- | --- | --- | --- |
+| 1 | THE HOUMA GROUND (19 x 25 m) | `data/levels/world1.ts` | shooting, passing, curl, lob, banks, runners |
+| 2 | TOWN GROUND (25 x 35 m, follow camera) | `data/levels/world2.ts` | HARISSA, MAGNET, RUBBER, moving hazards |
 
-**The ability lessons** (levels `ability-fire`, `ability-magnet`, `ability-rubber`, `series: 'abilities'`, `guide.boost` in `data/levels/matches.ts`) have no text, only a demonstration on the real pitch. The ability is already on the ball for free (and put back after every shot; the wallet is never touched). While the ball waits, a ghost plays the same shot twice in a loop (`src/rendering/DemoArt.ts`): first without the ability, a pale ball that fails with a red cross, then with it, a glowing ball that scores with a green tick, with what the ability did marked on the way: a flame where HARISSA burned through the board, the goal's rings and bolts as MAGNET grips, a ring at the bounce where RUBBER kept its speed. Both flights are recorded by `traceShot` (`src/levels/sweep.ts`), the same headless physics the validation uses. The coach card shows an animated picture of the same thing (`MOVE_ART` in `src/ui/KickIcons.ts`). `levels.validate.test.ts` checks that each shown shot fails without the ability, scores with it and has no fluke neighbours.
-
-**The stadium** is `roundedRect` in `data/levels/shapes.ts`: a pitch with rounded corners (an `explicit` boundary, so there is no wedge by the goal), ad boards whose panels run on round the corners, a low kerb along the near end, touchlines and corner flags (`paintPitchLines`), a running track, oval stands with the crowd following the bowl, floodlights, a players' tunnel and the big screen (`paintStands` in `src/rendering/ArenaArt.ts`).
-
-**Layout.** On a narrow screen the camera fits the pitch between a strip for the coach card and coins above it and a strip for the controls below it (`pad` in `Camera.setFrames`), the boosts become a row of chips above the free-kick dock, and the coach card keeps left of the coin counter, so nothing is drawn over the pitch. On a wide screen the controls sit over the stands either side, the coach card top right and the coin counter top left. The stadium and balls sheets (`.sheet`) are never wider than the room inside the screen's padding.
-
-**The campaign: 40 matches.** Match 1 is the tutorial (eight lessons), matches 2 and 3 are in `data/levels/matches.ts`, and matches 4 to 40 are in `data/levels/campaign.ts`, in seven worlds, each a different idea on a different ground (`theme`, `surface`, `boundary` outline and `mechanics` all differ):
-
-| World | Matches | What is new |
-| --- | --- | --- |
-| GROUND RULES | 4-8 | the ground changes the ball: ice, sand and puddles, a slope, boost strips, a gust of wind |
-| STREET OBJECTS | 9-14 | things in the way: tyres, a manhole that teleports, a pane of glass, a doorbell that opens a shutter, a taxi, hedges |
-| KEEPERS AND MOVERS | 15-20 | timing: a scooter, Mimi the keeper (a lob flies over her), a turnstile, bumpers, a spinning market, night traffic |
-| WEATHER | 21-25 | wind, snow, rain and heat, each pushing the ball |
-| AFTER DARK | 26-30 | night streets: bumpers, sewer pipes with spinners, a hedge maze, frozen ground, the keeper again |
-| ROOFTOPS AND HARBOUR | 31-35 | a tin roof, the tide, a conductor's spinners, the docks, a carousel |
-| BIG MATCHES | 36-40 | everything at once, ending on THE FINAL WHISTLE |
-
-Every match is checked by `src/levels/levels.validate.test.ts` (it can be scored, it has at least three routes, a three star route exists), and its two star thresholds come from sweeping it with every kind of shot (`src/levels/stars.test.ts` prints them). A lofted ball flies over Mimi and over a scooter (`clear` on their bodies), so the free-kick moves matter in the campaign too. The matches came from the old hundred houmas (kept in the git tag below), picked for variety and eased where they were too tight for the new moves.
-
-Everything removed is in git: `git checkout kora-houmas-and-freekicks-v1` (the commit just before the reset) has the 100 houmas, the Free Kicks mode, the Daily Kick, `window.CrazyKoraShell` and `docs/FREE_KICKS.md`.
+Levels open one after another (no star gates). The old 40 walled matches are in git, tag `kora-walled-matches-v1`.
+A save from before (version 2) keeps coins, upgrades, balls and club level; a player with 10 or more old goals starts
+with World 2 open.
 
 ## Install, run, build
 
@@ -179,8 +167,8 @@ Feel is tuned in `BALL_TUNING` (`ball/Ball.ts`), `SHOT_TUNING` (`ball/ShotContro
 
 ## Adding a level
 
-1. Add an entry to `CAMPAIGN` in `data/levels/campaign.ts`: where the ball starts, the goal, `walls`, `mechanics`, and the scores for two and three stars.
-2. Run the game and call `__cg.sweep(n)` in the console, where `n` is its number. It fires every angle at several powers at a private copy of the level and lists the shots that score, with bounce counts and which mechanics they used. An empty list means the level is impossible; if every hit looks the same, it has only one answer.
+1. Add a chance to a world file with `chance()` from `data/levels/chance.ts` (positions in metres via `m()`).
+2. Run `CHANCE_TABLE=1 npx vitest run --mode levels --silent=false src/levels/chances.w<n>`: it proves the chance can be won and meets its task, and suggests its star target.
 
 ## Adding a mechanic
 

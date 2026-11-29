@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SKINS } from '../ball/Skins';
 import { SAVE_VERSION, parseSave } from './SaveManager';
 
 const v1 = {
@@ -23,8 +24,8 @@ describe('parseSave', () => {
     expect(s.muted).toBe(true);
     expect(s.sound).toBe(0.5);
     expect(s.music).toBe(0.1);
-    expect(s.levels['houma-01']).toMatchObject({ best: 2600, attempts: 7, goals: 3, stars: 3 });
-    expect(s.levels['houma-02']).toMatchObject({ best: 1180, goals: 1, stars: 1 });
+    expect(s.legacy['houma-01']).toMatchObject({ best: 2600, attempts: 7, goals: 3, stars: 3 });
+    expect(s.legacy['houma-02']).toMatchObject({ best: 1180, goals: 1, stars: 1 });
     expect(s.tips).toEqual([]);
     expect(s.boostIntro).toBe(false);
     expect(s.freeBoosts).toEqual({});
@@ -32,9 +33,9 @@ describe('parseSave', () => {
 
   it('pays nobody twice: v1 stars become paidStars', () => {
     const s = parseSave(JSON.stringify(v1));
-    expect(s.levels['houma-01'].paidStars).toBe(3);
-    expect(s.levels['houma-02'].paidStars).toBe(1);
-    expect(s.levels['houma-01'].coin).toBe(false);
+    expect(s.legacy['houma-01'].paidStars).toBe(3);
+    expect(s.legacy['houma-02'].paidStars).toBe(1);
+    expect(s.legacy['houma-01'].coin).toBe(false);
   });
 
   it('does not announce balls a v1 player already owns', () => {
@@ -42,12 +43,12 @@ describe('parseSave', () => {
     expect(s.seenSkins).toEqual(['tex-hex']);
   });
 
-  it('round-trips a v2 save', () => {
+  it('round-trips a migrated save', () => {
     const first = parseSave(JSON.stringify(v1));
     first.tips = ['bank'];
     first.boostIntro = true;
     first.freeBoosts = { magnet: 1 };
-    first.levels['houma-01'].coin = true;
+    first.legacy['houma-01'].coin = true;
     first.seenSkins = ['classic'];
     const again = parseSave(JSON.stringify(first));
     expect(again).toEqual(first);
@@ -73,18 +74,47 @@ describe('parseSave', () => {
     expect(s.coins).toBe(0);
     expect(s.tips).toEqual(['bank']);
     expect(s.freeBoosts).toEqual({ magnet: 2 });
-    expect(s.levels['houma-01']).toBeUndefined();
-    expect(s.levels['houma-02'].stars).toBe(3);
+    expect(s.legacy['houma-01']).toBeUndefined();
+    expect(s.legacy['houma-02'].stars).toBe(3);
   });
 });
 
 describe('the star mask', () => {
-  const save = (level: object) => JSON.stringify({ version: 2, levels: { a: level } });
+  const save = (level: object) => JSON.stringify({ version: 3, levels: { a: level } });
   it('is 0 for a level saved without one', () => {
     expect(parseSave(save({ goals: 1, stars: 1 })).levels.a.mask).toBe(0);
   });
   it('is kept, and never more than the three stars', () => {
     expect(parseSave(save({ goals: 1, mask: 5 })).levels.a.mask).toBe(5);
     expect(parseSave(save({ goals: 1, mask: 99 })).levels.a.mask).toBe(7);
+  });
+});
+
+describe('the move to the two worlds (version 3)', () => {
+  const levels = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`m-${i}`, { goals: 1, stars: i < 30 ? 2 : 1, best: 2000 }]));
+  const old = { version: 2, coins: 500, skin: 'tex-flame', upgrades: { power: 2, curl: 1, aim: 3 }, frenzyBest: 9, worlds: [1, 2, 3], levels };
+
+  it('keeps what a player owns and opens the second world to a veteran', () => {
+    const s = parseSave(JSON.stringify(old));
+    expect([s.version, s.coins, s.skin, s.upgrades]).toEqual([3, 500, 'tex-flame', { power: 2, curl: 1, aim: 3 }]);
+    expect(s.levels).toEqual({});
+    expect(Object.keys(s.legacy)).toHaveLength(40);
+    // 70 old stars: every ball they had unlocked stays theirs.
+    for (const skin of SKINS) if (skin.need > 0 && skin.need <= 70) expect(s.grantedSkins).toContain(skin.id);
+    expect([s.veteran, s.taught, s.rushBest, s.worlds]).toEqual([true, { bend: true, air: true, pass: true }, 9, []]);
+  });
+
+  it('a new player is no veteran and has learned nothing yet', () => {
+    const s = parseSave(null);
+    expect([s.version, s.veteran, s.taught, s.daily, s.gifts, s.rushBest]).toEqual([3, false, { bend: false, air: false, pass: false }, { lastDay: '', streak: 0 }, { lastDay: '', claimed: 0 }, 0]);
+  });
+
+  it('round-trips a version 3 save', () => {
+    const first = parseSave(JSON.stringify(old));
+    first.levels['w1-01'] = { best: 3000, attempts: 2, goals: 1, stars: 2, coin: true, paidStars: 2, bonus: false, mask: 3, skipped: false };
+    first.daily = { lastDay: '2026-12-01', streak: 3 };
+    first.gifts = { lastDay: '2026-12-01', claimed: 4 };
+    first.taught.air = false;
+    expect(parseSave(JSON.stringify(first))).toEqual(first);
   });
 });

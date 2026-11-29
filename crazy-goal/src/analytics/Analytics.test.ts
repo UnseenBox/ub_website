@@ -32,10 +32,9 @@ describe('Analytics', () => {
     bus.emit('BOOST_USED', { boost: 'magnet', free: true });
     bus.emit('AD_OFFERED', { kind: 'stuck' });
     bus.emit('AD_DONE', { kind: 'stuck', granted: true });
-    bus.emit('LEVEL_GATE_BLOCKED', { level: 13, need: 16, have: 12 });
-    expect(seen).toEqual(['level_start', 'level_goal', 'boost_used', 'ad_offer', 'ad_done', 'level_gate_blocked']);
+    expect(seen).toEqual(['level_start', 'level_goal', 'boost_used', 'ad_offer', 'ad_done']);
     off();
     bus.emit('LEVEL_STARTED', { level: 2, chapter: 1 });
-    expect(seen).toHaveLength(6);
+    expect(seen).toHaveLength(5);
   });
 });
