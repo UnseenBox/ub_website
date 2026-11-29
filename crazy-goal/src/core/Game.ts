@@ -7,6 +7,7 @@ import { newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed,
 import { generateChance } from '../levels/generate';
 import { awayGoals, dayKey, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
 import { CLUBS } from '../../data/clubs';
+import { claimGift, giftToday, giftTomorrow } from '../progression/Gifts';
 import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle } from '../progression/Worlds';
 import { bonusMet } from '../scoring/Bonus';
 import { AudioManager } from '../audio/AudioManager';
@@ -75,7 +76,7 @@ import { airSpeed, KICK, launchVz, type ShotType } from '../physics/Flight';
 import { traceShot, type Trace } from '../levels/sweep';
 import { portal, isPortal, isY8 } from '../portal/Portal';
 import { forgetStands } from '../rendering/StadiumArt';
-import { Overlay, setUiClick, type LeagueInfo, type MenuInfo, type StoreInfo, type WorldInfo } from '../ui/Overlay';
+import { Overlay, type GiftInfo, setUiClick, type LeagueInfo, type MenuInfo, type StoreInfo, type WorldInfo } from '../ui/Overlay';
 import { EventBus, type GameEvents } from './EventBus';
 import { GameLoop } from './GameLoop';
 import type { GameState } from './GameState';
@@ -443,6 +444,8 @@ export class Game {
       stars: () => ({ n: this.totalStars(), max: this.maxStars() }),
       menuInfo: () => this.menuInfo(),
       claimSeasonPrize: () => this.claimSeasonPrize(),
+      gift: () => this.giftInfo(),
+      claimGift: () => this.claimDailyGift(),
       rush: () => this.startRush(),
       matchday: () => this.startMatchday(),
       store: () => this.storeInfo(),
@@ -1823,6 +1826,31 @@ export class Game {
     return this.todayOverride ?? dayKey(new Date());
   }
 
+  /** Today's gift and the next visit's, or null once today's is claimed. */
+  private giftInfo(): GiftInfo | null {
+    const day = this.today();
+    const gift = giftToday(this.save.data.gifts, day);
+    return gift && { gift, tomorrow: giftTomorrow(this.save.data.gifts, day) };
+  }
+
+  private claimDailyGift(): void {
+    const day = this.today();
+    const gift = giftToday(this.save.data.gifts, day);
+    if (!gift) return;
+    const data = this.save.data;
+    data.gifts = claimGift(data.gifts, day);
+    const boost = (id: Boost, n: number): void => {
+      data.freeBoosts[id] = (data.freeBoosts[id] ?? 0) + n;
+    };
+    if ('coins' in gift) data.coins += gift.coins;
+    else if ('boost' in gift) boost(gift.boost, gift.count);
+    else if ('allBoosts' in gift) for (const id of ['fire', 'magnet', 'rubber'] as const) boost(id, gift.allBoosts);
+    else if (!data.grantedSkins.includes(gift.skin)) data.grantedSkins.push(gift.skin);
+    this.save.save();
+    this.sounds.card(true);
+    this.abilities.refresh(BOOST_COSTS);
+  }
+
   /** MATCHDAY: today's three chances against today's club, two tries each. */
   startMatchday(): void {
     this.audio.unlock();
@@ -2215,6 +2243,15 @@ export class Game {
       this.overlay.showWorld(info, () => {
         if (info.nextStadium === null) this.syncButtons(true);
         else this.overlay.showStadium(info.nextStadium, () => this.nextLevel());
+      });
+      return;
+    }
+    // The day's first goal brings the gift to a player who has not passed by the menu.
+    const gift = want && !force ? this.giftInfo() : null;
+    if (gift) {
+      this.overlay.showGift(gift, () => {
+        this.claimDailyGift();
+        this.syncButtons(true);
       });
       return;
     }

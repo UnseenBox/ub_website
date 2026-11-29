@@ -14,6 +14,7 @@ import { ABILITY_ICON } from './abilityIcons';
 import { logoSvg } from './Logo';
 import { sphereSnapshot } from '../rendering/SphereBall';
 import type { TextureId } from '../ball/Skins';
+import type { Gift } from '../progression/Gifts';
 
 /** A menu shortcut's picture: the illustration itself, in the square the old icon took. */
 function pictureArt(src: string): HTMLElement {
@@ -51,6 +52,9 @@ export interface OverlayHandlers {
   rush(): void;
   /** MATCHDAY: play today's match. */
   matchday(): void;
+  /** Today's gift while it is unclaimed. */
+  gift(): GiftInfo | null;
+  claimGift(): void;
   /** A rewarded ad for coins, from the pause menu. */
   reward(): void;
   levels(): void;
@@ -123,6 +127,11 @@ export interface MenuInfo {
 }
 
 /** WORLD COMPLETE, as the panel shows it: the world, its stars, its reward, and the stadium that comes next. */
+export interface GiftInfo {
+  gift: Gift;
+  tomorrow: Gift;
+}
+
 export interface FullTimeInfo {
   home: number;
   away: number;
@@ -553,6 +562,13 @@ export class Overlay {
     const info = this.refreshMenu();
     // A season that has just ended comes first, until its prize is claimed.
     this.show(info.league.pending ? this.resultScreen : this.menu);
+    // The first visit to the menu on a day brings that day's gift.
+    const gift = this.handlers.gift();
+    if (gift)
+      this.showGift(gift, () => {
+        this.handlers.claimGift();
+        this.showMenu();
+      });
   }
 
   showPause(): void {
@@ -890,11 +906,57 @@ export class Overlay {
     this.show(this.runOverScreen);
   }
 
+  /** DAILY GIFT: today's gift to claim, with the one the next visit brings. */
+  showGift(info: GiftInfo, onClaim: () => void): void {
+    this.runOverHeading.textContent = tr('DAILY GIFT');
+    this.runOverBody.replaceChildren(
+      this.giftArt(info.gift),
+      el('p', 'world-name', this.giftName(info.gift)),
+      el('p', 'world-trophies', tr('TOMORROW: {gift}', { gift: this.giftName(info.tomorrow) })),
+      button('btn btn-primary gift-claim', 'CLAIM', () => {
+        this.show(null);
+        onClaim();
+      }),
+    );
+    this.show(this.runOverScreen);
+  }
+
+  private giftName(gift: Gift): string {
+    if ('coins' in gift) return tr('+{n} COINS', { n: gift.coins });
+    if ('boost' in gift) return `${tr(cardOf(gift.boost).name)} \u00d7${gift.count}`;
+    if ('allBoosts' in gift) return tr('ONE OF EACH BOOST');
+    return tr('KORA GOLD BALL');
+  }
+
+  private giftArt(gift: Gift): HTMLElement {
+    const art = el('div', 'gift-art');
+    const picture = (url: string): HTMLImageElement => {
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = '';
+      img.draggable = false;
+      return img;
+    };
+    if ('coins' in gift) art.append(picture(coinUrl));
+    else if ('boost' in gift) art.append(picture(ABILITY_ICON[gift.boost]));
+    else if ('allBoosts' in gift) art.append(...(['fire', 'magnet', 'rubber'] as const).map((id) => picture(ABILITY_ICON[id])));
+    else {
+      const img = picture('');
+      const skin = this.handlers.skins().find((k) => k.id === gift.skin);
+      if (skin)
+        void sphereSnapshot(skin.texture, 128).then((url) => {
+          if (url) img.src = url;
+        });
+      art.append(img);
+    }
+    return art;
+  }
+
   private showSkins(): void {
     this.handlers.skinsSeen();
     const skins = this.handlers.skins();
     const { n } = this.handlers.stars();
-    const next = skins.filter((s) => !s.open).sort((a, b) => a.need - b.need)[0];
+    const next = skins.filter((s) => !s.open && Number.isFinite(s.need)).sort((a, b) => a.need - b.need)[0];
     this.skinProgress.textContent = next ? tr('STARS {n} / {max}', { n, max: next.need }) + ' → ' + tr(next.name) : tr('STARS {n} / {max}', { n, max: n });
     this.skinGrid.replaceChildren(
       ...skins.map((skin) => {
@@ -903,7 +965,8 @@ export class Overlay {
           this.showSkins();
         });
         b.disabled = !skin.open;
-        b.setAttribute('aria-label', `${tr(skin.name)}, ${skin.open ? tr(skin.selected ? 'SELECTED' : 'UNLOCKED') : tr('{n} STARS', { n: skin.need })}`);
+        const lock = Number.isFinite(skin.need) ? tr('{n} STARS', { n: skin.need }) : tr('DAILY GIFT');
+        b.setAttribute('aria-label', `${tr(skin.name)}, ${skin.open ? tr(skin.selected ? 'SELECTED' : 'UNLOCKED') : lock}`);
         // The real ball in this skin's colours.
         const ball = el('span', 'skin-ball');
         // A still of the painted sphere, made once the picture has loaded.
@@ -915,7 +978,7 @@ export class Overlay {
           if (url) art.src = url;
         });
         ball.append(art);
-        b.append(ball, el('span', 'tile-name', skin.name), el('span', 'skin-need', skin.open ? (skin.selected ? '●' : '') : tr('{n} STARS', { n: skin.need })));
+        b.append(ball, el('span', 'tile-name', skin.name), el('span', 'skin-need', skin.open ? (skin.selected ? '●' : '') : lock));
         return b;
       }),
     );

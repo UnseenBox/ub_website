@@ -69,5 +69,6 @@ export const ballIsOpen = (skin: { need: number; id: string }, stars: number, gr
 
 /** The first ball still locked (in list order, which is by stars), or null when every ball is open. */
 export function nextLockedBall<T extends { need: number; id: string }>(skins: readonly T[], stars: number, granted: readonly string[]): T | null {
-  return skins.find((s) => !ballIsOpen(s, stars, granted)) ?? null;
+  // A ball no number of stars opens is a gift's to give.
+  return skins.find((s) => Number.isFinite(s.need) && !ballIsOpen(s, stars, granted)) ?? null;
 }

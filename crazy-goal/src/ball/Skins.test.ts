@@ -3,7 +3,7 @@ import { SKINS, STARTER_SKIN, skinOf } from './Skins';
 
 describe('the balls', () => {
   it('are all pictures, and the starter one is free', () => {
-    expect(SKINS.length).toBe(8);
+    expect(SKINS.length).toBe(9);
     expect(SKINS.every((s) => s.texture !== undefined)).toBe(true);
     expect(skinOf(STARTER_SKIN).need).toBe(0);
   });

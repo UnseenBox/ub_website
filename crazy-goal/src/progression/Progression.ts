@@ -173,7 +173,7 @@ export function unseenSkins<T extends UnlockableSkin>(total: number, skins: read
 /** Stars still missing for the next locked ball, or null when every ball is open. */
 export function starsToNextSkin(total: number, skins: readonly UnlockableSkin[]): number | null {
   let best: number | null = null;
-  for (const s of skins) if (s.need > total && (best === null || s.need < best)) best = s.need;
+  for (const s of skins) if (Number.isFinite(s.need) && s.need > total && (best === null || s.need < best)) best = s.need;
   return best === null ? null : best - total;
 }
 

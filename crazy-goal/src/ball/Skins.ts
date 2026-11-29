@@ -1,5 +1,5 @@
 /** A picture painted on the ball, wrapped round the sphere (see rendering/SphereBall.ts). */
-export type TextureId = 'hex' | 'honey' | 'tri' | 'flame' | 'toxic' | 'star' | 'ice' | 'skull';
+export type TextureId = 'hex' | 'honey' | 'tri' | 'flame' | 'toxic' | 'star' | 'ice' | 'skull' | 'gold';
 
 /**
  * A ball the player can pick: a picture wrapped round it. Its colours are only the fallback shown
@@ -10,7 +10,7 @@ export interface Skin {
   name: string;
   base: string;
   patch: string;
-  /** Total stars, across every alley, needed to unlock it. */
+  /** Total stars, across every alley, needed to unlock it. `Infinity`: only the gift calendar gives it. */
   need: number;
   texture: TextureId;
 }
@@ -24,6 +24,7 @@ export const SKINS: readonly Skin[] = [
   { id: 'tex-star', name: 'STARS', base: '#fbf7ee', patch: '#5b2bb0', need: 58, texture: 'star' },
   { id: 'tex-ice', name: 'ICE', base: '#e8f6ff', patch: '#3d9df2', need: 68, texture: 'ice' },
   { id: 'tex-skull', name: 'SKULL', base: '#1b1b1b', patch: '#ff7a1a', need: 78, texture: 'skull' },
+  { id: 'tex-gold', name: 'KORA GOLD', base: '#ffd23f', patch: '#8a5a00', need: Infinity, texture: 'gold' },
 ];
 
 /** The free starter: the ball a new player has, and the one a removed skin falls back to. */
