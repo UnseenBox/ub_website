@@ -2,7 +2,7 @@ import type { Game, ShotPath } from '../core/Game';
 import { clamp01, easeOutCubic, smoothstep, TAU } from '../core/math';
 import { Tyre, TYRE_RADIUS } from '../mechanics/Tyre';
 import { BOOST_TRAIL, drawBoostOver, drawBoostUnder, drawMagnetField, drawScorch, drawSmoke } from './AbilityArt';
-import { drawAimGround, drawAimOver, drawGuidePath, drawKickBadge, drawTutorialGhost } from './AimArt';
+import { drawAimBand, drawAimHandle, drawAimOver, drawGuidePath, drawKickBadge, drawTutorialGhost } from './AimArt';
 import { drawAbilityDemo } from './DemoArt';
 import { drawBlock, drawBoundaryJoint, paintStaticShadows } from './ArenaArt';
 import { drawBall, drawBallAura, drawBallShadow, drawTrail } from './BallArt';
@@ -30,7 +30,7 @@ const MAX_BACKING_WIDTH = 3200;
  *   static layer (stands, pitch, chalk, goal floor, fixed shadows), cached offscreen
  *   ground level (flat mechanics, last shot's chalk line, goal cue, elastic, trail, ball shadow)
  *   solids, split around the ball so nearer things overlap it
- *   particles, aim UI, popups
+ *   particles, aim UI (in a chance with the pull handle too, over the players), popups
  *   HUD, then the debug overlay
  */
 export class Renderer {
@@ -196,7 +196,7 @@ export class Renderer {
     ctx.rect(goal.leftPostX, goal.backY, goal.rightPostX - goal.leftPostX, goal.depth);
     ctx.clip();
     // What the players on the pitch are drawn from.
-    const scene = { level, ball };
+    const scene = { level, ball, chance: g.chance, state: g.state, aimed: g.aimedMate };
     for (const m of level.mechanics) {
       drawMechanicGround(ctx, m, time, scene);
       if (m instanceof Tyre && m.gone) drawScorch(ctx, m.x, m.y, TYRE_RADIUS * 2, TYRE_RADIUS * 2, 0);
@@ -206,7 +206,12 @@ export class Renderer {
     if (boost === 'magnet') drawMagnetField(ctx, goal, time, bx, by, level.magnetOn && !aiming && g.state !== 'ready');
     drawPath(ctx, g.lastPath, look ? look.attacker : C.chalk);
     drawGoalCue(ctx, goal, time, g.state === 'ready' || aiming ? 1 : 0.35);
-    if (aiming) drawAimGround(ctx, ball, bx, by, shot);
+    // In a chance a man stands behind the ball, where a short pull ends: there the handle goes over the players.
+    const handleOnTop = level.mates.length > 0;
+    if (aiming) {
+      drawAimBand(ctx, ball, bx, by, shot);
+      if (!handleOnTop) drawAimHandle(ctx, ball, shot);
+    }
     if (g.coinVisible) drawCoin(ctx, g.coinX, g.coinY, time, g.record.coin);
     drawTrail(ctx, g.trail, ball.radius, trailColour);
     drawBallShadow(ctx, ball, bx, by);
@@ -246,7 +251,10 @@ export class Renderer {
     for (const m of solids) if (m.sortY >= sortY) drawMechanicSolid(ctx, m, time, scene);
 
     g.particles.draw(ctx);
-    if (aiming) drawAimOver(ctx, ball, bx, by, shot, g.preview, time);
+    if (aiming) {
+      if (handleOnTop) drawAimHandle(ctx, ball, shot);
+      drawAimOver(ctx, ball, bx, by, shot, g.preview, time);
+    }
     const badge = g.kickBadge();
     if (badge) drawKickBadge(ctx, ball, bx, by, badge, time);
     // The lesson: a flowing line of light along the shot to make, and a ghost hand showing the pull.

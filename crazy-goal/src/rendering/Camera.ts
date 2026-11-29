@@ -195,6 +195,11 @@ export class Camera {
     this.baseY = this.followY;
     this.visible.x = this.followX - this.visible.w / 2;
     this.visible.y = this.followY - this.visible.h / 2;
+    this.syncRoom();
+  }
+
+  /** The room between the control strips lies where the visible rectangle does. */
+  private syncRoom(): void {
     this.room.x = this.visible.x;
     this.room.w = this.visible.w;
     this.room.y = this.visible.y + this.padTop / this.scale;
@@ -231,6 +236,7 @@ export class Camera {
     v.h = this.height / this.scale;
     v.x = this.baseX - v.w / 2;
     v.y = this.baseY - v.h / 2;
+    this.syncRoom();
   }
 
   /** 0 to 1. Shake grows with the square of trauma, so small hits barely register. */

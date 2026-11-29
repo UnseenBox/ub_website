@@ -47,6 +47,40 @@ const BALL_H = 26;
 /** Gap between the alley wall and the duel's scoreboard. */
 const PLAQUE_GAP = 46;
 
+/** The touches row, in units of its own: the room each boot gets, the pill's end padding and its height. */
+const BOOT_STEP = 25;
+const BOOT_PAD = 9;
+const BOOTS_H = 30;
+/** The fewest CSS pixels per unit of its own the row is drawn at, so that a boot stays about 14 pixels long. */
+const BOOT_MIN = 0.65;
+/** Where each stud of a boot starts, from the boot's middle. */
+const STUDS = [-9, -2, 5] as const;
+/** The inside of a boot whose touch is spent. */
+export const BOOT_SPENT = rgba(C.white, 0.14);
+// Made once: the row is drawn on every frame.
+const BOOT_SPENT_EDGE = rgba(C.white, 0.45);
+const BOOTS_DROP = rgba('#000000', 0.3);
+const BOOTS_BODY = rgba('#17223f', 0.92);
+const BOOTS_RIM = rgba(C.white, 0.24);
+
+/** One football boot from the side, toe to the right: solid while its touch is still to come, hollow once spent. */
+function boot(ctx: CanvasRenderingContext2D, x: number, y: number, left: boolean): void {
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y - 8);
+  ctx.lineTo(x - 3, y - 8);
+  ctx.quadraticCurveTo(x - 1, y - 2, x + 4, y - 1.5);
+  ctx.quadraticCurveTo(x + 11, y - 0.5, x + 11, y + 4);
+  ctx.lineTo(x - 10, y + 4);
+  ctx.quadraticCurveTo(x - 12, y - 2, x - 10, y - 8);
+  ctx.closePath();
+  for (let i = 0; i < STUDS.length; i++) ctx.rect(x + STUDS[i], y + 4, 4, 3.5);
+  ctx.strokeStyle = left ? C.navy : BOOT_SPENT_EDGE;
+  ctx.lineWidth = left ? 2.5 : 1.5;
+  ctx.stroke();
+  ctx.fillStyle = left ? C.sun : BOOT_SPENT;
+  ctx.fill();
+}
+
 /**
  * The HUD's glass: a navy pill with a drop below it, a lit rim and a sheen across the top half, so the
  * scoreboard and tips read as raised plates over the pitch, like the buttons round them.
@@ -123,6 +157,7 @@ export class Hud {
     }
     if (g.state === 'menu') return;
     if (cam.following && g.shotRule === 'free') this.drawPointers(ctx, g, u);
+    this.drawTouches(ctx, g, u);
 
     if (g.tip && (g.state === 'ready' || g.state === 'aiming') && !g.paused) {
       // A hint (six misses in a row) sits under the goal, clear of the controls; scoring tips sit under the kerb.
@@ -171,6 +206,41 @@ export class Hud {
     ctx.lineJoin = 'round';
     ctx.stroke();
     ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * The kicks of a chance as a row of boots: lit while still to come, hollow once spent. Only a chance of more than one
+   * touch has it (so no level without a tier and no duel); the goal card and a replay are left clear.
+   */
+  private drawTouches(ctx: CanvasRenderingContext2D, g: Game, u: number): void {
+    const { touches, touchesLeft } = g.chance;
+    if (touches <= 1 || g.state === 'goal' || g.state === 'replay') return;
+    const cam = g.camera;
+    const { room } = cam;
+    const k = Math.max(Math.min(u, 1.5), BOOT_MIN / cam.scale);
+    const w = touches * BOOT_STEP + BOOT_PAD * 2;
+    // The corner the controls leave free: bottom left above the dock on a phone; on a wide screen bottom right, beside
+    // the pause button, which takes the last 68 CSS pixels.
+    const x = cam.portrait ? room.x + 8 / cam.scale : room.x + room.w - 68 / cam.scale - w * k;
+    const y = room.y + room.h - 10 / cam.scale - BOOTS_H * k;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(k, k);
+    roundRect(ctx, 0, 3, w, BOOTS_H, BOOTS_H / 2);
+    ctx.fillStyle = BOOTS_DROP;
+    ctx.fill();
+    roundRect(ctx, 0, 0, w, BOOTS_H, BOOTS_H / 2);
+    ctx.fillStyle = BOOTS_BODY;
+    ctx.fill();
+    ctx.strokeStyle = BOOTS_RIM;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    for (let i = 0; i < touches; i++) {
+      // A right-to-left reader counts the row from its other end.
+      const slot = rtl ? touches - 1 - i : i;
+      boot(ctx, BOOT_PAD + BOOT_STEP * (slot + 0.5), BOOTS_H / 2, i < touchesLeft);
+    }
     ctx.restore();
   }
 

@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { m, pitchOf } from '../../data/levels/pitch';
 import { Ball, BALL_TUNING } from '../ball/Ball';
-import type { LevelDefinition, MechanicDef } from '../levels/LevelDefinition';
+import { reachTarget } from '../ball/reach';
+import { speedForPower } from '../ball/ShotController';
+import { TrajectoryPreview } from '../ball/TrajectoryPreview';
+import type { LevelDefinition, MechanicDef, Point } from '../levels/LevelDefinition';
 import { Level } from '../levels/Level';
+import { MATE } from '../mechanics/Mate';
 import type { MechEvent } from '../mechanics/Mechanic';
-import { ChanceState, RECEIVE_HOLD, isLive, kickSpot, nextKick, openMates, receivePass, touchesFor, type PassFact } from './Chance';
+import { airSpeed } from '../physics/Flight';
+import { ChanceState, RECEIVE_HOLD, isLive, kickSpot, mateOnLine, nextKick, openMates, receivePass, touchesFor, type PassFact } from './Chance';
 import type { GameState } from './GameState';
 
 const mate = (x: number, y: number): MechanicDef => ({ type: 'mate', ...m(x, y) });
@@ -113,6 +118,127 @@ describe('ChanceState', () => {
     c.received(pass(0, 2));
     c.reset();
     expect([c.open(1), c.open(2)]).toEqual([true, true]);
+  });
+});
+
+const STATES: GameState[] = ['menu', 'ready', 'aiming', 'flight', 'received', 'goal', 'missed', 'replay'];
+
+describe('canReceive: who can receive the next kick', () => {
+  const who = (c: ChanceState, state: GameState): boolean[] => [0, 1, 2].map((i) => c.canReceive(i, state));
+  const waiting: GameState[] = ['ready', 'aiming'];
+
+  it('while the kick waits: anyone but the man on the ball', () => {
+    const c = new ChanceState(3);
+    for (const state of waiting) expect(who(c, state)).toEqual([false, true, true]);
+  });
+
+  it('while the kick after a pass waits: the passer too, though nobody is open until it is struck', () => {
+    const c = new ChanceState(3);
+    c.kicked();
+    c.received(pass(0, 2));
+    expect([c.open(0), c.open(1), c.open(2)]).toEqual([false, false, false]);
+    for (const state of waiting) expect(who(c, state)).toEqual([true, true, false]);
+  });
+
+  it('while the last kick waits: nobody, since no touch would be left after it', () => {
+    const one = new ChanceState(1);
+    const used = new ChanceState(3);
+    used.kicked();
+    used.received(pass(0, 2));
+    used.kicked();
+    used.received(pass(2, 1));
+    for (const c of [one, used]) for (const state of waiting) expect(who(c, state)).toEqual([false, false, false]);
+  });
+
+  it('in flight: whoever is open for this kick, until a mate takes it', () => {
+    const c = new ChanceState(2);
+    c.kicked();
+    expect(who(c, 'flight')).toEqual([false, true, true]);
+    c.received(pass(0, 1));
+    expect(who(c, 'flight')).toEqual([false, false, false]);
+  });
+
+  it('in flight after the last kick: nobody', () => {
+    const c = new ChanceState(1);
+    c.kicked();
+    expect(who(c, 'flight')).toEqual([false, false, false]);
+  });
+
+  it('in any other state: nobody', () => {
+    const c = new ChanceState(3);
+    for (const state of STATES.filter((s) => s !== 'ready' && s !== 'aiming' && s !== 'flight')) expect(who(c, state)).toEqual([false, false, false]);
+  });
+});
+
+describe('mateOnLine: the mate the aim line lights up', () => {
+  const UP = { x: 0, y: -1 };
+  const DOWN = { x: 0, y: 1 };
+
+  /** A pitch with the ball low down, mates straight above it, and the aim line of one kick from `from`. */
+  function aim(mates: MechanicDef[], power: number, opts: { air?: boolean; chance?: ChanceState; state?: GameState; dir?: Point; from?: (level: Level) => Point } = {}): { lit: number; line: Point[]; level: Level; preview: TrajectoryPreview } {
+    const level = new Level(def({ ballStart: m(0, 20), mechanics: mates }));
+    const chance = opts.chance ?? new ChanceState(3);
+    const from = opts.from?.(level) ?? level.def.ballStart;
+    const ball = new Ball(from.x, from.y);
+    const preview = new TrajectoryPreview(ball.radius);
+    const dir = opts.dir ?? UP;
+    const air = opts.air ?? false;
+    preview.compute(level, ball.body, dir.x, dir.y, air ? airSpeed(power) : speedForPower(power), power, null, { air, bend: 0 });
+    const line = Array.from({ length: preview.count }, (_, i) => ({ x: preview.points[i * 2], y: preview.points[i * 2 + 1] }));
+    return { lit: mateOnLine(level.mates, chance, opts.state ?? 'aiming', preview), line, level, preview };
+  }
+
+  /** A mate straight up from the ball spot, `units` away. */
+  const up = (units: number): MechanicDef => ({ type: 'mate', x: m(0, 20).x, y: m(0, 20).y - units });
+
+  it('lights the mate a gentle pass reaches', () => {
+    expect(aim([up(160)], 0.3).lit).toBe(1);
+  });
+
+  it('does not light him for a line that passes him too fast to take', () => {
+    const shot = aim([up(160)], 1);
+    // The line does go through him: it is the pace that beats him.
+    expect(reachTarget(shot.line, [shot.level.mates[1]], MATE.control)).toBe(0);
+    expect(shot.lit).toBe(-1);
+  });
+
+  it('does not light him for a lob that passes over his head', () => {
+    const shot = aim([up(220)], 0, { air: true });
+    // Slow enough all the way, and straight over him: it is the height that beats him.
+    expect(airSpeed(0)).toBeLessThan(MATE.maxSpeed);
+    expect(reachTarget(shot.line, [shot.level.mates[1]], MATE.control)).toBe(0);
+    expect(shot.lit).toBe(-1);
+  });
+
+  it('lights him once the same lob comes down on him', () => {
+    expect(aim([up(400)], 0, { air: true }).lit).toBe(1);
+  });
+
+  it('goes past the one it cannot be taken by to the one it can', () => {
+    expect(aim([up(220), up(400)], 0, { air: true }).lit).toBe(2);
+  });
+
+  it('lights nobody when this is the last touch', () => {
+    const shot = aim([up(160)], 0.3, { chance: new ChanceState(1) });
+    expect(reachTarget(shot.line, [shot.level.mates[1]], MATE.control)).toBe(0);
+    expect(shot.lit).toBe(-1);
+  });
+
+  it('never lights the man on the ball, though the line starts at his feet: the give-and-go lights the starter', () => {
+    const chance = new ChanceState(3);
+    chance.kicked();
+    chance.received(pass(0, 1));
+    const shot = aim([up(160)], 0.3, { chance, dir: DOWN, from: (level) => level.mates[1].feetSpot() });
+    expect(reachTarget(shot.line, [shot.level.mates[1]], MATE.control)).toBe(0);
+    expect(shot.lit).toBe(0);
+  });
+
+  it('lights nobody without a line, or out of an aim', () => {
+    const shot = aim([up(160)], 0.3);
+    const chance = new ChanceState(3);
+    expect(mateOnLine(shot.level.mates, chance, 'goal', shot.preview)).toBe(-1);
+    shot.preview.clear();
+    expect(mateOnLine(shot.level.mates, chance, 'aiming', shot.preview)).toBe(-1);
   });
 });
 

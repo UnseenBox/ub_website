@@ -4,6 +4,7 @@ import { Bumper, BUMPER_RADIUS } from '../mechanics/Bumper';
 import { Cat, CAT_RADIUS } from '../mechanics/Cat';
 import { Fan } from '../mechanics/Fan';
 import { Glass } from '../mechanics/Glass';
+import { MATE, Mate } from '../mechanics/Mate';
 import type { Mechanic } from '../mechanics/Mechanic';
 import { Pipe, PIPE_RADIUS } from '../mechanics/Pipe';
 import { Scooter, SCOOTER_LENGTH, SCOOTER_WIDTH } from '../mechanics/Scooter';
@@ -19,6 +20,11 @@ import { footballerFor, isFootballer, type PitchScene } from './playerLooks';
 const GLASS_LIFT = 38;
 const GATE_LIFT = 30;
 const BELL_LIFT = 30;
+/** The ring under a mate who can receive the next kick: chalk white, and green once the aim line reaches him. */
+export const PASS_RING = { open: rgba('#ffffff', 0.92), aimed: '#8cff4d' } as const;
+// Made once: the rings are drawn on every frame.
+const PASS_RING_EDGE = rgba(C.ink, 0.55);
+const PASS_RING_FILL = rgba(PASS_RING.aimed, 0.36);
 
 /** Shadows of the mechanics that never move, drawn opaque into the static shadow layer. */
 export function paintMechanicShadows(ctx: CanvasRenderingContext2D, mechanics: readonly Mechanic[]): void {
@@ -55,6 +61,8 @@ export function paintMechanicShadows(ctx: CanvasRenderingContext2D, mechanics: r
 
 /** Things that lie flat: drawn straight after the ground, under every solid. */
 export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, time: number, scene: PitchScene): void {
+  // First, so that it lies on the ground under his shadow and under him.
+  if (m instanceof Mate && scene.chance.canReceive(m.index, scene.state)) drawPassRing(ctx, m, time, scene.aimed === m.index);
   // Players move, so their shadows are laid live, here, and never in the cached layer.
   const player = footballerFor(m, scene, time);
   if (player) drawFootballerShadow(ctx, player);
@@ -76,6 +84,26 @@ export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, t
   } else if (m instanceof Bumper || m instanceof Spinner) {
     drawMovingShadow(ctx, m);
   }
+}
+
+/**
+ * The pulsing ring as wide as a mate's reach: a ball whose middle comes inside it, low and slow enough, is his. Reached
+ * by the aim line it also fills and thickens, so the change does not rest on colour alone.
+ */
+function drawPassRing(ctx: CanvasRenderingContext2D, m: Mate, time: number, aimed: boolean): void {
+  ctx.beginPath();
+  ctx.arc(m.x, m.y, MATE.control + Math.sin(time * 6) * 2.5, 0, TAU);
+  if (aimed) {
+    ctx.fillStyle = PASS_RING_FILL;
+    ctx.fill();
+  }
+  // A dark edge under the colour, so it reads on both bands of the grass.
+  ctx.strokeStyle = PASS_RING_EDGE;
+  ctx.lineWidth = aimed ? 11 : 7;
+  ctx.stroke();
+  ctx.strokeStyle = aimed ? PASS_RING.aimed : PASS_RING.open;
+  ctx.lineWidth = aimed ? 6.5 : 3.5;
+  ctx.stroke();
 }
 
 /** A mechanic that stands up from the ground, sorted by where its base is. */

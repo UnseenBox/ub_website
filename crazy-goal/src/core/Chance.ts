@@ -1,7 +1,9 @@
 import type { Ball } from '../ball/Ball';
+import { reachTarget } from '../ball/reach';
+import type { TrajectoryPreview } from '../ball/TrajectoryPreview';
 import type { Level } from '../levels/Level';
 import type { LevelDefinition, Point } from '../levels/LevelDefinition';
-import type { Mate } from '../mechanics/Mate';
+import { MATE, type Mate } from '../mechanics/Mate';
 import type { MechEvent } from '../mechanics/Mechanic';
 import type { GameState } from './GameState';
 
@@ -72,6 +74,16 @@ export class ChanceState {
     return this.passOpen && !this.taken && index !== this.kicker;
   }
 
+  /**
+   * Whether mate `index` can receive the next kick, as the player is shown it: his ring, the aim line lighting it, his
+   * arm up. While a kick waits to be struck that is any mate but the man on the ball, if a touch will be left after it
+   * (nobody is `open` yet then). In flight it is whoever is open. At any other time, nobody.
+   */
+  canReceive(index: number, state: GameState): boolean {
+    if (state === 'ready' || state === 'aiming') return this.touchesLeft > 1 && index !== this.kicker;
+    return state === 'flight' && this.open(index);
+  }
+
   kicked(): void {
     this.touchesLeft--;
     this.taken = false;
@@ -89,6 +101,22 @@ export class ChanceState {
     this.passes.length = 0;
     this.taken = false;
   }
+}
+
+/** The mates the aim line is tried against: one list, since the question is asked on every frame. */
+const receivers: Mate[] = [];
+
+/**
+ * The mate the aim line lights up, by his place in `Level.mates`, or -1: the first one who can receive the kick that
+ * the line passes within his reach while the ball is low and slow enough for him to take it there.
+ */
+export function mateOnLine(mates: readonly Mate[], chance: ChanceState, state: GameState, preview: TrajectoryPreview): number {
+  let n = 0;
+  for (let i = 0; i < mates.length; i++) if (chance.canReceive(mates[i].index, state)) receivers[n++] = mates[i];
+  receivers.length = n;
+  if (n === 0 || preview.count === 0) return -1;
+  const hit = reachTarget(preview.catchable(MATE.maxHeight, MATE.maxSpeed), receivers, MATE.control);
+  return hit < 0 ? -1 : receivers[hit].index;
 }
 
 /** Before every physics step: who is open for the pass. Once the ball is in the net (`scored`) nobody takes it out. */

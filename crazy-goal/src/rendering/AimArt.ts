@@ -20,24 +20,29 @@ export function aimOffset(shot: ShotController, time: number, out: { x: number; 
   out.y = -shot.dirY * k + Math.cos(time * 83) * tremble;
 }
 
-/** The elastic and its handle. Sits on the ground, under the ball. */
-export function drawAimGround(ctx: CanvasRenderingContext2D, ball: Ball, x: number, y: number, shot: ShotController): void {
+/** The elastic from the ball to the pull handle. It lies on the ground, under the ball. */
+export function drawAimBand(ctx: CanvasRenderingContext2D, ball: Ball, x: number, y: number, shot: ShotController): void {
+  if (!shot.armed) return;
   const hx = ball.body.x + shot.pullX;
   const hy = ball.body.y + shot.pullY;
-  if (shot.armed) {
-    // A band that thins as it stretches: wide at the ball, a point at the handle.
-    const nx = -shot.dirY;
-    const ny = shot.dirX;
-    const half = ball.radius * lerp(0.85, 0.5, shot.power);
-    ctx.beginPath();
-    ctx.moveTo(x + nx * half, y + ny * half);
-    ctx.lineTo(hx + nx * 3, hy + ny * 3);
-    ctx.lineTo(hx - nx * 3, hy - ny * 3);
-    ctx.lineTo(x - nx * half, y - ny * half);
-    ctx.closePath();
-    ctx.fillStyle = rgba(C.ink, 0.2 + 0.14 * shot.power);
-    ctx.fill();
-  }
+  // A band that thins as it stretches: wide at the ball, a point at the handle.
+  const nx = -shot.dirY;
+  const ny = shot.dirX;
+  const half = ball.radius * lerp(0.85, 0.5, shot.power);
+  ctx.beginPath();
+  ctx.moveTo(x + nx * half, y + ny * half);
+  ctx.lineTo(hx + nx * 3, hy + ny * 3);
+  ctx.lineTo(hx - nx * 3, hy - ny * 3);
+  ctx.lineTo(x - nx * half, y - ny * half);
+  ctx.closePath();
+  ctx.fillStyle = rgba(C.ink, 0.2 + 0.14 * shot.power);
+  ctx.fill();
+}
+
+/** The handle at the end of the pull. */
+export function drawAimHandle(ctx: CanvasRenderingContext2D, ball: Ball, shot: ShotController): void {
+  const hx = ball.body.x + shot.pullX;
+  const hy = ball.body.y + shot.pullY;
   ctx.beginPath();
   ctx.arc(hx, hy, 11, 0, TAU);
   ctx.fillStyle = rgba(C.white, 0.85);

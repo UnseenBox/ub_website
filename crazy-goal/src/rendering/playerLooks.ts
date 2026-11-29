@@ -1,5 +1,7 @@
 import { AWAY_KEEPER, CLUBS, type Kit } from '../../data/clubs';
 import type { Ball } from '../ball/Ball';
+import type { ChanceState } from '../core/Chance';
+import type { GameState } from '../core/GameState';
 import { clamp, damp } from '../core/math';
 import type { Level } from '../levels/Level';
 import { Cat } from '../mechanics/Cat';
@@ -17,6 +19,11 @@ import type { Footballer, Pose } from './PlayerArt';
 export interface PitchScene {
   level: Level;
   ball: Ball;
+  /** The chance in hand and the state of play: together they say who can receive the next kick. */
+  chance: ChanceState;
+  state: GameState;
+  /** The mate the aim line lights up (his place in `Level.mates`), or -1. */
+  aimed: number;
 }
 
 /** The man on the ball is drawn at least this far from it, so that he never covers it. */
@@ -81,7 +88,7 @@ function wantOfMate(m: Mate, scene: PitchScene): Want {
   return {
     x: m.x,
     y: m.y,
-    pose: m.running ? 'run' : m.enabled ? 'call' : 'idle',
+    pose: m.running ? 'run' : scene.chance.canReceive(m.index, scene.state) ? 'call' : 'idle',
     kit: CLUBS.kora.kit,
     num: MATE_NUMBERS[m.index % MATE_NUMBERS.length],
     facing: (mx, my) => (!m.running ? watch : Math.hypot(mx, my) > 0.01 ? Math.atan2(my, mx) : null),

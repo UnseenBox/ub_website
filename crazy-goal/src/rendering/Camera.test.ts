@@ -99,6 +99,21 @@ describe('follow camera', () => {
     expect(room.y).toBeGreaterThan(visible.y);
     expect(room.y + room.h).toBeLessThan(visible.y + visible.h);
   });
+  it('a framed pitch has the same room between its strips, also after following one', () => {
+    const cam = new Camera();
+    const frame = { cx: 800, cy: 600, w: 870, h: 1120 };
+    for (const [w, h, top, bottom] of [[390, 844, 120, 200], [1366, 768, 0, 0]]) {
+      cam.setFollow(follow);
+      // As the game goes back to a framed pitch.
+      cam.setFollow(null);
+      cam.setFrames({ ...frame, w: 1320 }, frame, () => ({ top: 120, bottom: 200 }));
+      cam.resize(w, h, 1);
+      const { room, visible, scale } = cam;
+      expect([room.x, room.w]).toEqual([visible.x, visible.w]);
+      expect(room.y).toBeCloseTo(visible.y + top / scale, 8);
+      expect(room.y + room.h).toBeCloseTo(visible.y + visible.h - bottom / scale, 8);
+    }
+  });
 });
 
 describe('pull parity', () => {

@@ -51,7 +51,7 @@ import { Popups } from '../particles/Popups';
 import { FIXED_DT, type ContactListener } from '../physics/PhysicsWorld';
 import type { RigidBody } from '../physics/RigidBody';
 import { aimOffset } from '../rendering/AimArt';
-import { ChanceState, RECEIVE_HOLD, isLive, kickSpot, nextKick, openMates, receivePass, touchesFor, type Strike } from './Chance';
+import { ChanceState, RECEIVE_HOLD, isLive, kickSpot, mateOnLine, nextKick, openMates, receivePass, touchesFor, type Strike } from './Chance';
 import { saveSession, loadSession, firstScreen, type SessionScreen } from './session';
 import { analytics, wireAnalytics } from '../analytics/Analytics';
 import { PITCH } from '../../data/levels/pitch';
@@ -730,6 +730,11 @@ export class Game {
     const { goal } = this.level.def;
     const at = focusFor(this.state, kickSpot(this.level, this.chance), { x: this.ball.renderX, y: this.ball.renderY, vx: b.vx, vy: b.vy }, { x: goal.x, y: goal.lineY }, this.camera.visible.h);
     this.camera.focus(at.x, at.y);
+  }
+
+  /** The teammate the aim line lights up (his place in `level.mates`), or -1. */
+  get aimedMate(): number {
+    return mateOnLine(this.level.mates, this.chance, this.state, this.preview);
   }
 
   /** The boost to draw on the ball right now: the one armed while waiting, the one in play once struck. */

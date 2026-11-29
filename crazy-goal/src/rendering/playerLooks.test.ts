@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AWAY_KEEPER, CLUBS } from '../../data/clubs';
 import { m, pitchOf } from '../../data/levels/pitch';
 import { Ball } from '../ball/Ball';
+import { ChanceState, touchesFor } from '../core/Chance';
 import { Level } from '../levels/Level';
 import type { LevelDefinition } from '../levels/LevelDefinition';
 import type { Mechanic } from '../mechanics/Mechanic';
@@ -32,7 +33,8 @@ function def(over: Partial<LevelDefinition> = {}): LevelDefinition {
 
 function scene(over: Partial<LevelDefinition> = {}): PitchScene {
   const level = new Level(def(over));
-  return { level, ball: new Ball(level.def.ballStart.x, level.def.ballStart.y) };
+  // A chance waiting for its first kick, with no aim line out.
+  return { level, ball: new Ball(level.def.ballStart.x, level.def.ballStart.y), chance: new ChanceState(touchesFor(level.def)), state: 'ready', aimed: -1 };
 }
 
 /** Puts the ball somewhere, as the renderer would see it. */
@@ -75,17 +77,29 @@ describe('footballerFor', () => {
     for (const x of cat.level.mechanics.filter((x) => !cat.level.mates.includes(x as never))) expect(footballerFor(x, cat, 0)).toBeNull();
   });
 
-  it('poses a mate by his state: running, calling while open, otherwise idle', () => {
+  it('poses a mate running, calling while he can receive the next kick, otherwise idle', () => {
     const s = scene();
     const mate = s.level.mates[1];
     const pose = (): string => footballerFor(mate, s, 0)!.pose;
-    expect(pose()).toBe('idle');
-    mate.enabled = true;
+    // Waiting for the first kick: he calls, though the game has not opened him yet.
+    expect(mate.enabled).toBe(false);
     expect(pose()).toBe('call');
+    // The man on the ball does not.
+    expect(footballerFor(s.level.mates[0], s, 0)!.pose).toBe('idle');
     mate.running = true;
     expect(pose()).toBe('run');
-    mate.enabled = false;
-    expect(pose()).toBe('run');
+    mate.running = false;
+    s.state = 'received';
+    mate.enabled = true;
+    expect(pose()).toBe('idle');
+  });
+
+  it('has nobody calling when only one touch is left', () => {
+    const s = scene({ touches: 1 });
+    for (const mate of s.level.mates) {
+      mate.enabled = true;
+      expect(footballerFor(mate, s, 0)!.pose).toBe('idle');
+    }
   });
 
   it('poses a rival as he acts', () => {
