@@ -5,7 +5,9 @@ import { CLUB_START, ballIsOpen, gainXp, nextLockedBall, xpForScore, xpToNext, t
 import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pendingResult, prizeFor, seasonClock, settleLeague, standings } from '../progression/League';
 import { RUSH, newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed, rushUnlocked, type RushRun } from '../progression/Rush';
 import { generateChance } from '../levels/generate';
-import { awayGoals, dayKey, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
+import { awayGoals, dayKey, hash, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
+import { advanceMissions, bonusCoins, ensureMissions, missionCoins, type MissionEvent, type MissionGate } from '../progression/Missions';
+import { stageOfIndex, type Stage } from '../../data/career';
 import { CLUBS } from '../../data/clubs';
 import { claimGift, giftForMenu, giftToday, giftTomorrow } from '../progression/Gifts';
 import { LEAGUE_ENABLED } from '../progression/League';
@@ -1057,7 +1059,7 @@ export class Game {
     const level = this.save.data.upgrades[id];
     const price = nextPrice(id, level);
     // Level k is sold only once the career has reached stage k.
-    if (price === null || chapterOf(this.furthestUnlocked()) < gearNeedsStage(level + 1) || this.save.data.coins < price) return false;
+    if (price === null || stageOfIndex(this.furthestUnlocked()) < gearNeedsStage(level + 1) || this.save.data.coins < price) return false;
     this.save.data.coins -= price;
     this.save.data.upgrades[id] += 1;
     this.save.save();
@@ -1768,6 +1770,46 @@ export class Game {
     this.save.save();
   }
 
+  /** What the missions can see of the career: what is learnt and unlocked, and what is left to play and to win. */
+  private missionGate(): MissionGate {
+    const data = this.save.data;
+    const left = this.levels.filter((l) => !((data.levels[l.id]?.goals ?? 0) > 0 || data.levels[l.id]?.skipped === true)).length;
+    return {
+      bend: data.taught.bend,
+      air: data.taught.air,
+      pass: data.taught.pass,
+      rush: rushUnlocked(data, this.levels),
+      chancesLeft: left,
+      starsLeft: Math.max(0, this.maxStars() - this.totalStars()),
+    };
+  }
+
+  /** Moves today's missions on for one event, and pays what the event finished. */
+  private missionEvent(event: MissionEvent): void {
+    const data = this.save.data;
+    const day = this.today();
+    const stage: Stage = stageOfIndex(this.furthestUnlocked());
+    const result = advanceMissions(ensureMissions(data.missions, day, stage, this.missionGate()), event);
+    data.missions = result.state;
+    if (result.done.length > 0) {
+      const coins = missionCoins(stage) * result.done.length;
+      data.coins += coins;
+      this.overlay.showToast(tr('MISSION DONE +{n}', { n: coins }), '', () => {}, 2400);
+    }
+    if (result.bonus) {
+      const coins = bonusCoins(stage);
+      data.coins += coins;
+      // From the second stage the day's bonus also brings one charge of an ability.
+      if (stage > 1) {
+        const boost = (['fire', 'magnet', 'rubber'] as const)[hash(day) % 3];
+        data.freeBoosts[boost] = (data.freeBoosts[boost] ?? 0) + 1;
+      }
+      this.overlay.showToast(tr('ALL MISSIONS DONE +{n}', { n: coins }), '', () => {}, 2400);
+    }
+    this.save.save();
+    this.abilities.refresh(BOOST_COSTS);
+  }
+
   /** GOAL RUSH: chances that never run out, one try each, three lives. */
   startRush(): void {
     if (!rushUnlocked(this.save.data, this.levels)) return;
@@ -1814,6 +1856,7 @@ export class Game {
     const run = this.rush;
     if (!run || this.rushCardUp) return;
     this.rushCardUp = true;
+    this.missionEvent({ kind: 'rush-over', goals: run.goals });
     portal.gameplayStop();
     this.save.save();
     const extra = !run.continued && this.rewardReady();
@@ -1915,6 +1958,7 @@ export class Game {
     this.save.data.daily = settled.state;
     this.save.data.coins += settled.coins;
     this.save.save();
+    this.missionEvent({ kind: 'matchday-done' });
     const double = settled.won && settled.coins > 0 && this.rewardReady();
     if (double) this.events.emit('AD_OFFERED', { kind: 'double' });
     this.showFullTime(run, settled.coins, settled.won, double);
@@ -2002,6 +2046,7 @@ export class Game {
     const b = this.ball.body;
     const goal = this.level.goal;
     const facts = this.analyzer.finish(true, b, goal, this.level.hasKeeper, chanceFacts(this.level, this.chance));
+    if (this.shotRule === 'free') this.missionEvent({ kind: 'goal', facts });
     let card = scoreShot(facts, this.record.best, this.level.def.stars);
     const firstClear = this.record.goals === 0;
     const starsBefore = this.record.stars;
@@ -2013,6 +2058,7 @@ export class Game {
     const mask = task ? starMask(card.total, this.level.def.stars[0], bonusMet(task, facts)) : 0;
     if (task) card = { ...card, stars: starCount(oneOff ? mask : this.record.mask | mask) };
     this.goalFirstClear = campaign && firstClear;
+    if (campaign && firstClear) this.missionEvent({ kind: 'clear' });
     this.goalDoubled = false;
     this.missStreak = 0;
     this.stuckAnnounced = false;
@@ -2040,6 +2086,7 @@ export class Game {
     if (campaign && card.newBest) this.record.best = card.total;
     if (campaign) this.record.mask |= mask;
     if (campaign && card.stars > this.record.stars) this.record.stars = card.stars;
+    if (campaign && card.stars > starsBefore) this.missionEvent({ kind: 'stars', n: card.stars - starsBefore });
     // CLUB LEVEL: every solo goal earns XP, replays too. Levels pay coins, and some give a ball or an ability.
     if (campaign) this.awardClub(card.total);
     if (campaign) this.completeWorldIfBoss();

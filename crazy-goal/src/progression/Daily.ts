@@ -14,7 +14,7 @@ export const dayKey = (now: Date): string => now.toISOString().slice(0, 10);
 export const nextDay = (day: string): string => dayKey(new Date(Date.parse(`${day}T00:00:00Z`) + 86_400_000));
 
 /** FNV-1a: a number from a day's name. */
-function hash(text: string): number {
+export function hash(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return h >>> 0;
