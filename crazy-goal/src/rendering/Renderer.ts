@@ -15,7 +15,8 @@ import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows, solidsByDe
 import { cacheKey, cacheScale, coverRect } from './cacheScale';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
 import { paintPitch, pitchPath } from './PitchArt';
-import { drawCrowdFlashes, paintStands } from './StadiumArt';
+import { drawCrowdFlashes } from './StadiumArt';
+import { paintSurround } from './VenueArt';
 import { BOSS_CROWD_EXCITEMENT } from '../progression/Worlds';
 
 /** World units of static scenery kept beyond the screen edge, for shake and zoom to move into. */
@@ -112,7 +113,7 @@ export class Renderer {
     const ctx = cache.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(k, 0, 0, k, -r.x * k, -r.y * k);
-    paintStands(ctx, r, g.level, k);
+    paintSurround(ctx, r, g.level, k);
     paintPitch(ctx, g.level);
     paintGoalFloor(ctx, g.level.goal);
 

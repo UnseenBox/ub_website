@@ -3,6 +3,9 @@ import type { Point } from '../levels/LevelDefinition';
 import type { Level } from '../levels/Level';
 import { C, rgba } from './Palette';
 import { moodOf, type Mood } from './StadiumArt';
+import { surfaceOf, venueOf } from './VenueArt';
+
+const SURFACE_COLOUR = { asphalt: '#4a4f57', dirt: '#a8794f', grass: '#3f9a4a' } as const;
 
 /**
  * The pitch: grass inside the boards, mown in a pattern of its own for each match, chalked with
@@ -43,9 +46,11 @@ export function paintPitch(ctx: CanvasRenderingContext2D, level: Level): void {
   pitchPath(ctx, level);
   ctx.clip();
 
-  ctx.fillStyle = mood.grass;
+  // THE DREAM's surfaces: asphalt on the street and dirt on the dirt ground; only grass is mown.
+  const surface = surfaceOf(venueOf(level.def));
+  ctx.fillStyle = surface === 'grass' ? mood.grass : SURFACE_COLOUR[surface];
   ctx.fillRect(arena.x - 40, arena.y - 40, arena.w + 80, arena.h + 80);
-  mow(ctx, level, mood, mowingOf(level));
+  if (surface === 'grass') mow(ctx, level, mood, mowingOf(level));
 
   // Blades, short and pale, thrown across the grass.
   ctx.strokeStyle = rgba(mood.blade, 0.4);
