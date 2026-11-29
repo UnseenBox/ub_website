@@ -12,6 +12,7 @@ import type { LevelDefinition, Tier } from '../levels/LevelDefinition';
 import { m, PITCH, pitchOf } from '../../data/levels/pitch';
 import { portal } from '../portal/Portal';
 import { sweepLevel, type Kick, type SweepResult } from '../levels/sweep';
+import { sweepChance, type ChanceRoute } from '../levels/chanceSweep';
 
 type SweepHit = SweepResult;
 
@@ -27,6 +28,8 @@ interface TestApi {
   level(n: number): void;
   /** Loads any definition as a solo match outside the campaign (index -1), to look at a pitch tier. */
   try(def: LevelDefinition): void;
+  /** The winning routes of chance `n` (1-based), found by the headless player. */
+  sweepChance(n: number): ChanceRoute[];
   /** Loads an empty chance on pitch tier `n` (1 to 5), to look at its stands. */
   tier(n: Tier): void;
   info(): Record<string, string | number | boolean>;
@@ -96,6 +99,7 @@ export function installTestHooks(game: Game): void {
       if (game.state === 'menu') game.play();
       game.loadLevel(n - 1);
     },
+    sweepChance: (n) => sweepChance(game.levels[n - 1]),
     try: (def) => {
       if (game.state === 'menu') game.play();
       game.loadTrial(def);

@@ -62,6 +62,7 @@ import { SaveManager, freshLevelRecord, type LevelRecord } from '../save/SaveMan
 import { scoreShot, starCount, starMask } from '../scoring/ScoreSystem';
 import { STREET_LABELS } from '../scoring/StyleRecognizer';
 import { ShotAnalyzer } from '../scoring/ShotAnalyzer';
+import { MAX_FLIGHT, STILL_SECONDS, STILL_SPEED } from './flightRules';
 import { Hud } from '../ui/HUD';
 import { AbilityBar } from '../ui/AbilityBar';
 import { KickControls } from '../ui/KickControls';
@@ -91,12 +92,7 @@ const PULL_ARENA = { w: PITCH[1].w, h: PITCH[1].h };
 
 /** Coins for watching a rewarded ad on a portal. The shop stays the coin-free alternative. */
 const REWARD_COINS = 30;
-/** A ball slower than this for STILL_SECONDS is over. */
 const BEND_STEPS = [-1, -0.5, 0, 0.5, 1] as const;
-const STILL_SPEED = 4;
-const STILL_SECONDS = 0.1;
-/** No shot is allowed to run longer than this, whatever the street does to it. */
-const MAX_FLIGHT = 9;
 /** How long the miss label holds before the ball is put back, by how close it was. */
 // A miss hands the ball back after this long on its own (a press retries at once, at any time).
 const MISS_HOLD = 0.3;
