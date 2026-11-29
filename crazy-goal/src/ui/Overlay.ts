@@ -1,35 +1,18 @@
 import { ICONS, type IconName } from './GameIcons';
 import starUrl from '../assets/ui/arcade-star.png';
 import coinUrl from '../assets/ui/arcade-coin.png';
-import stadiumsIcon from '../assets/icons/menu-stadiums.webp';
-import ballsIcon from '../assets/icons/menu-balls.webp';
-import leagueIcon from '../assets/icons/menu-league.webp';
-import storeIcon from '../assets/icons/menu-store.webp';
 import { lang, tr, type Lang } from '../core/i18n';
 import type { Division, SeasonResult, StandingRow } from '../progression/League';
 import type { Boost } from '../abilities/Cards';
 import { cardOf } from '../abilities/Cards';
 import { UPGRADE_MAX, type UpgradeId } from '../progression/Upgrades';
 import { ABILITY_ICON } from './abilityIcons';
-import { logoSvg } from './Logo';
+import { CareerHub, type HubInfo } from './hub/CareerHub';
 import { sphereSnapshot } from '../rendering/SphereBall';
 import type { TextureId } from '../ball/Skins';
 import type { Gift } from '../progression/Gifts';
 import { LEAGUE_ENABLED } from '../progression/League';
 import type { NextLine } from '../progression/Progression';
-
-/** A menu shortcut's picture: the illustration itself, in the square the old icon took. */
-function pictureArt(src: string): HTMLElement {
-  const art = document.createElement('span');
-  art.className = 'menu-shortcut-art menu-shortcut-icon';
-  const img = document.createElement('img');
-  img.className = 'menu-shortcut-picture';
-  img.src = src;
-  img.alt = '';
-  img.draggable = false;
-  art.append(img);
-  return art;
-}
 
 export interface SkinTile {
   id: string;
@@ -77,6 +60,10 @@ export interface OverlayHandlers {
   stars(): { n: number; max: number };
   /** Everything the main menu shows besides its fixed buttons. */
   menuInfo(): MenuInfo;
+  /** What the career hub shows: the player, the road, the next chance, the tiles. */
+  hubInfo(): HubInfo;
+  /** PLAY: straight into the next chance. */
+  play(): void;
   /** What the store sells and what the player has. */
   store(): StoreInfo;
   /** Whether the store has opened yet: it waits until World 1 is done. */
@@ -188,7 +175,6 @@ const starSprite = (): HTMLImageElement => {
 };
 
 
-
 /** The Free Kicks tile's picture: a goal, a wall of three and a ball curling round it. Pure decoration. */
 let uiClick: (() => void) | null = null;
 /** Registers the sound played on menu/UI button taps. */
@@ -272,13 +258,9 @@ export class Overlay {
   private readonly worldScreen: HTMLElement;
   private readonly worldBody: HTMLElement;
   private readonly worldHeading: HTMLElement;
-  private readonly shopCard: { button: HTMLButtonElement; art: HTMLElement; name: HTMLElement };
-  private readonly rushButton: HTMLButtonElement;
-  private readonly rushNote: HTMLElement;
-  private readonly careerNote: HTMLElement;
+  private readonly hub: CareerHub;
   /** Where BACK on the balls screen leads. */
   private skinsFrom: 'menu' | 'store' = 'menu';
-  private readonly matchdayNote: HTMLElement;
   private readonly runOverHeading: HTMLElement;
   private readonly runOverScreen: HTMLElement;
   private readonly runOverBody: HTMLElement;
@@ -292,16 +274,9 @@ export class Overlay {
   private readonly levelProgress: HTMLElement;
   private readonly skinGrid: HTMLElement;
   private readonly skinProgress: HTMLElement;
-  private readonly starCount: HTMLElement;
-  private readonly starText: HTMLElement;
-  private readonly coinText: HTMLElement;
-  private readonly clubLabel: HTMLElement;
-  private readonly clubFill: HTMLElement;
-  private readonly ballsDot: HTMLElement;
   private readonly sound: HTMLInputElement;
   private readonly music: HTMLInputElement;
   private readonly pauseButton: HTMLButtonElement;
-  private readonly playButton: HTMLButtonElement;
   private readonly result: HTMLElement;
   private readonly nextButton: HTMLButtonElement;
   /** The NEXT MATCH ring's fill, 0 to 1, or -1 when there is no ring. */
@@ -322,81 +297,19 @@ export class Overlay {
     private readonly handlers: OverlayHandlers,
   ) {
     this.menu = el('div', 'screen menu menu-bg');
-
-    const top = el('div', 'menu-top');
-    const gear = button('menu-gear', '', () => this.showSettings());
-    gear.setAttribute('aria-label', tr('SETTINGS'));
-    gear.innerHTML = ICONS.gear;
-    const coinPill = el('p', 'star-count coin-count');
-    const coinIcon = el('span', 'star-count-icon');
-    const coinImg = document.createElement('img');
-    coinImg.src = coinUrl;
-    coinImg.alt = '';
-    coinImg.draggable = false;
-    coinIcon.append(coinImg);
-    this.coinText = el('span', 'star-count-text');
-    coinPill.append(coinIcon, this.coinText);
-    this.starCount = el('p', 'star-count');
-    const starIcon = el('span', 'star-count-icon');
-    starIcon.append(starSprite());
-    this.starText = el('span', 'star-count-text');
-    this.starCount.append(starIcon, this.starText);
-    const topRight = el('div', 'menu-top-right');
-    topRight.append(coinPill, this.starCount);
-    // CLUB LEVEL: a thin bar under the coin and star pills.
-    const clubBar = el('div', 'club-bar');
-    this.clubLabel = el('span', 'club-label');
-    const clubTrack = el('div', 'club-track');
-    this.clubFill = el('span', 'club-fill');
-    clubTrack.append(this.clubFill);
-    clubBar.append(this.clubLabel, clubTrack);
-    const meters = el('div', 'menu-meters');
-    meters.append(topRight, clubBar);
-    top.append(gear, meters);
-
-    const mark = el('h1', 'menu-logo');
-    mark.setAttribute('aria-label', 'Crazy Kora');
-    mark.dir = 'ltr';
-    // The wordmark is drawn as a vector, so it is sharp on every screen.
-    mark.innerHTML = logoSvg('menu-logo-art');
-
-    // Four cards: the career, the two modes that never run out, and the shop.
-    const cards = el('div', 'menu-shortcuts menu-cards');
-    const card = (cls: string, picture: string, label: string, onClick: () => void) => {
-      const b = button(`menu-shortcut ${cls}`, '', onClick);
-      const art = pictureArt(picture);
-      const name = el('span', 'menu-shortcut-label', label);
-      const note = el('span', 'menu-card-note', '');
-      b.append(art, name, note);
-      cards.append(b);
-      return { button: b, art, name, note };
-    };
-    // PLAY: the career map.
-    const career = card('menu-card-play', stadiumsIcon, 'PLAY', handlers.levels);
-    this.playButton = career.button;
-    this.careerNote = career.note;
-    const rush = card('menu-card-rush', ABILITY_ICON.fire, 'GOAL RUSH', () => handlers.rush());
-    this.rushButton = rush.button;
-    this.rushNote = rush.note;
-    this.matchdayNote = card('menu-card-matchday', leagueIcon, 'MATCHDAY', () => handlers.matchday()).note;
-    // STORE keeps the balls inside. Until it opens, after World 1, the card is the balls alone.
-    const shop = card('menu-card-store', storeIcon, 'STORE', () => (this.handlers.shopOpen() ? this.showStore() : this.showSkins('menu')));
-    this.shopCard = shop;
-    this.ballsDot = el('span', 'menu-new-dot');
-    this.ballsDot.hidden = true;
-    shop.button.append(this.ballsDot);
-    // STREET LEAGUE stays out of the menu until its switch is on.
-    if (LEAGUE_ENABLED) card('menu-card-league', leagueIcon, 'LEAGUE', () => this.showLeague());
-
-    // A duel against a friend, where the server is reachable.
-    const secondary = el('div', 'menu-secondary');
-    if (handlers.canDuel()) secondary.append(button('menu-duel', 'DUEL A FRIEND', handlers.duel));
-
-    const menuPanel = el('div', 'menu-panel');
-    menuPanel.append(mark, cards, secondary);
-    const frame = el('div', 'menu-frame');
-    frame.append(top, menuPanel);
-    this.menu.append(frame);
+    // THE DREAM's career hub: the player's card, the road, the main button and the four tiles.
+    this.hub = new CareerHub({
+      play: () => handlers.play(),
+      travel: () => handlers.levels(),
+      map: () => handlers.levels(),
+      rush: () => handlers.rush(),
+      matchday: () => handlers.matchday(),
+      missions: () => {},
+      locker: () => this.showStore(),
+      settings: () => this.showSettings(),
+      duel: () => handlers.duel(),
+    });
+    this.menu.append(this.hub.el);
     this.settingsFrom = this.menu;
 
     this.pause = el('div', 'screen pause');
@@ -527,7 +440,7 @@ export class Overlay {
     for (const s of this.screens) s.hidden = s !== screen;
     this.root.classList.toggle('is-open', screen !== null);
     if (screen) this.result.hidden = true;
-    if (screen === this.menu) this.playButton.focus({ preventScroll: true });
+    if (screen === this.menu) this.hub.focusPlay();
     else screen?.querySelector('button')?.focus({ preventScroll: true });
   }
 
@@ -622,30 +535,11 @@ export class Overlay {
   /** Redraws everything the menu shows from the current save. Cheap; called whenever any of it may have changed. */
   refreshMenu(): MenuInfo {
     const info = this.handlers.menuInfo();
-    this.starText.textContent = tr('{n} / {max}', { n: info.stars.n, max: info.stars.max });
-    this.starCount.setAttribute('aria-label', tr('STARS {n} / {max}', { n: info.stars.n, max: info.stars.max }));
-    this.coinText.textContent = String(info.coins);
-    this.coinText.parentElement?.setAttribute('aria-label', tr('{n} COINS', { n: info.coins }));
-    this.careerNote.textContent = `${info.continueNumber} · ${tr(info.continueName)}`;
-    this.playButton.setAttribute('aria-label', `${tr('PLAY')}, ${tr('MATCH {n}', { n: info.continueNumber })} · ${tr(info.continueName)}`);
-    this.ballsDot.hidden = !info.newBall;
-    const club = info.club;
-    this.clubLabel.textContent = tr('CLUB LV {n}', { n: club.level });
-    this.clubFill.style.width = `${Math.min(100, Math.round((club.xp / club.need) * 100))}%`;
-    this.clubLabel.parentElement?.setAttribute('aria-label', `${tr('CLUB LV {n}', { n: club.level })}, ${club.xp} / ${club.need}`);
+    this.hub.render(this.handlers.hubInfo());
     if (LEAGUE_ENABLED) {
       this.renderLeague(info.league);
       this.renderResult(info.league.pending);
     }
-    this.rushButton.disabled = !info.rush.unlocked;
-    this.rushNote.textContent = info.rush.unlocked ? tr('BEST {n}', { n: info.rush.best }) : tr('AFTER {level}', { level: info.rush.after });
-    const shopOpen = this.handlers.shopOpen();
-    const shopName = shopOpen ? 'STORE' : 'BALLS';
-    this.shopCard.name.textContent = tr(shopName);
-    this.shopCard.button.setAttribute('aria-label', tr(shopName));
-    this.shopCard.art.querySelector('img')!.src = shopOpen ? storeIcon : ballsIcon;
-    const { streak, played } = info.matchday;
-    this.matchdayNote.textContent = played || streak > 0 ? tr('DAY STREAK {n}', { n: streak }) : tr('TODAY');
     return info;
   }
 
@@ -758,10 +652,6 @@ export class Overlay {
   }
 
   /** STREET LEAGUE: the table, from the menu's info as it stands now. */
-  private showLeague(): void {
-    this.refreshMenu();
-    this.show(this.leagueScreen);
-  }
 
   /** STREET LEAGUE: the division, the days left, the table with promotion and relegation, and the prizes. */
   private renderLeague(league: LeagueInfo): void {

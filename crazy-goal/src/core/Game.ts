@@ -7,7 +7,8 @@ import { RUSH, newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rus
 import { generateChance } from '../levels/generate';
 import { awayGoals, dayKey, hash, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
 import { advanceMissions, bonusCoins, ensureMissions, missionCoins, type MissionEvent, type MissionGate } from '../progression/Missions';
-import { stageOfIndex, type Stage } from '../../data/career';
+import { stageDef, stageOfIndex, teamKit, type Stage } from '../../data/career';
+import { careerNext, dreamRoad, playerTitle } from '../progression/Career';
 import { CLUBS } from '../../data/clubs';
 import { claimGift, giftForMenu, giftToday, giftTomorrow } from '../progression/Gifts';
 import { LEAGUE_ENABLED } from '../progression/League';
@@ -81,6 +82,7 @@ import { MATE } from '../mechanics/Mate';
 import { traceShot, type Trace } from '../levels/sweep';
 import { portal, isPortal, isY8 } from '../portal/Portal';
 import { forgetStands } from '../rendering/StadiumArt';
+import type { HubInfo } from '../ui/hub/CareerHub';
 import { Overlay, type GiftInfo, setUiClick, type LeagueInfo, type MenuInfo, type StoreInfo, type WorldInfo } from '../ui/Overlay';
 import { EventBus, type GameEvents } from './EventBus';
 import { GameLoop } from './GameLoop';
@@ -448,6 +450,8 @@ export class Game {
       stars: () => ({ n: this.totalStars(), max: this.maxStars() }),
       menuInfo: () => this.menuInfo(),
       claimSeasonPrize: () => this.claimSeasonPrize(),
+      play: () => this.play(),
+      hubInfo: () => this.hubInfo(),
       gift: () => this.giftInfo(true),
       claimGift: () => this.claimDailyGift(),
       rush: () => this.startRush(),
@@ -1768,6 +1772,41 @@ export class Game {
     this.save.data.league = c.league;
     this.save.data.coins += c.coins;
     this.save.save();
+  }
+
+  /** What the career hub shows now: the player, the road, the next chance or ticket, and the tiles. */
+  private hubInfo(): HubInfo {
+    const data = this.save.data;
+    const furthest = this.furthestUnlocked();
+    const stage = stageOfIndex(furthest);
+    const save = { levels: data.levels, veteran: data.veteran, tickets: data.tickets };
+    const next = careerNext(save, this.levels, furthest);
+    const today = this.today();
+    const missions = data.missions && data.missions.day === today ? data.missions : null;
+    const lockerNews =
+      this.unseenBalls().length > 0 ||
+      UPGRADES.some((u) => {
+        const price = nextPrice(u.id, data.upgrades[u.id]);
+        return price !== null && price <= data.coins && stage >= gearNeedsStage(data.upgrades[u.id] + 1);
+      });
+    return {
+      coins: data.coins,
+      level: { n: data.club.level, xp: data.club.xp, need: xpToNext(data.club.level) },
+      stage,
+      stageName: stageDef(stage).name,
+      title: playerTitle(save, this.levels, furthest),
+      kit: teamKit(stage),
+      road: dreamRoad(save, this.levels, furthest).map((r) => ({ stage: r.stage, name: stageDef(r.stage).name, state: r.state })),
+      next:
+        next.kind === 'play'
+          ? { kind: 'play', number: levelNumber(next.index), name: this.levels[next.index]?.name ?? '' }
+          : { kind: 'travel', ticket: next.ticket, price: next.price, short: Math.max(0, next.price - data.coins) },
+      rush: { unlocked: rushUnlocked(data, this.levels), after: levelNumber(this.levels.findIndex((l) => l.id === RUSH.unlockId)), best: data.rushBest },
+      matchday: { streak: liveStreak(data.daily, today), played: data.daily.lastDay === today },
+      missions: { done: missions ? missions.list.filter((m) => m.done).length : 0, total: 3 },
+      lockerNews,
+      duel: !isPortal,
+    };
   }
 
   /** What the missions can see of the career: what is learnt and unlocked, and what is left to play and to win. */
