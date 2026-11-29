@@ -1,4 +1,5 @@
 import type { BonusId } from '../scoring/Bonus';
+import { stageOfIndex, stageStart } from '../../data/career';
 import type { Gift } from './Gifts';
 /**
  * The rules of progress, with no browser, canvas or save file in sight: which levels are open,
@@ -19,6 +20,8 @@ export interface ProgressSave {
   levels: Record<string, ProgressRecord | undefined>;
   /** A player of the old campaign starts with the second world open. */
   veteran?: boolean;
+  /** The travel tickets bought: the stage each one takes the player into (stage 1 needs none). */
+  tickets?: readonly number[];
 }
 
 /** The part of a level definition the rules read. */
@@ -54,6 +57,9 @@ const VETERAN_OPEN = 12;
 export function isLevelUnlocked(save: ProgressSave, levels: readonly ProgressLevel[], index: number): boolean {
   if (index === 0) return true;
   if (save.veteran && index <= VETERAN_OPEN) return true;
+  // The first chance of a stage from the second on also needs that stage's ticket.
+  const stage = stageOfIndex(index);
+  if (stage > 1 && index === stageStart(stage) && !(save.tickets ?? []).includes(stage)) return false;
   const before = save.levels[levels[index - 1].id];
   return (before?.goals ?? 0) > 0 || before?.skipped === true;
 }
@@ -151,7 +157,13 @@ export function starHint(goal: GoalFacts): string {
 export const BOOST_INTRO_LEVEL = 12;
 
 /** The store and the boosts bar stay hidden until World 1 is done: the first ten minutes are only football. */
-export const shopOpen = (save: ProgressSave, levels: readonly ProgressLevel[]): boolean => isLevelUnlocked(save, levels, BOOST_INTRO_LEVEL);
+export const shopOpen = (save: ProgressSave, levels: readonly ProgressLevel[]): boolean => {
+  // Open once the stage before the second is cleared: the boss scored or skipped. A ticket is not needed to shop.
+  if (save.veteran) return true;
+  const boss = levels[BOOST_INTRO_LEVEL - 1];
+  const rec = boss ? save.levels[boss.id] : undefined;
+  return (rec?.goals ?? 0) > 0 || rec?.skipped === true;
+};
 /** The free MAGNET handed over with the boost introduction. */
 export const BOOST_INTRO_FREE_MAGNETS = 1;
 /** The level where the scoring tip about banks is shown, before its first shot (0-based: 1-5, OFF THE BOARDS). */

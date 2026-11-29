@@ -96,7 +96,7 @@ describe('the move to the two worlds (version 3)', () => {
 
   it('keeps what a player owns and opens the second world to a veteran', () => {
     const s = parseSave(JSON.stringify(old));
-    expect([s.version, s.coins, s.skin, s.upgrades]).toEqual([3, 500, 'tex-flame', { power: 2, curl: 1, aim: 3 }]);
+    expect([s.version, s.coins, s.skin, s.upgrades]).toEqual([4, 500, 'tex-flame', { power: 2, curl: 1, aim: 3 }]);
     expect(s.levels).toEqual({});
     expect(Object.keys(s.legacy)).toHaveLength(40);
     // 70 old stars: every ball they had unlocked stays theirs.
@@ -106,7 +106,7 @@ describe('the move to the two worlds (version 3)', () => {
 
   it('a new player is no veteran and has learned nothing yet', () => {
     const s = parseSave(null);
-    expect([s.version, s.veteran, s.taught, s.daily, s.gifts, s.rushBest]).toEqual([3, false, { bend: false, air: false, pass: false }, { lastDay: '', streak: 0 }, { lastDay: '', claimed: 0 }, 0]);
+    expect([s.version, s.veteran, s.taught, s.daily, s.gifts, s.rushBest]).toEqual([4, false, { bend: false, air: false, pass: false }, { lastDay: '', streak: 0 }, { lastDay: '', claimed: 0 }, 0]);
   });
 
   it('round-trips a version 3 save', () => {
@@ -130,5 +130,56 @@ describe('a player who has been here before', () => {
   it('is not someone who only tried', () => {
     expect(hasScored(parseSave(null))).toBe(false);
     expect(scored({ version: 3, levels: { 'w1-01': { goals: 0, attempts: 3 } } })).toBe(false);
+  });
+});
+
+describe('the daily missions in the save', () => {
+  const day = { day: '2026-12-01', stage: 1, bonus: false, list: [
+    { id: 'goals', target: 5, progress: 2, done: false },
+    { id: 'rocket', target: 1, progress: 1, done: true },
+    { id: 'matchday', target: 1, progress: 0, done: false },
+  ] };
+
+  it('are kept, and read back as they were', () => {
+    const first = parseSave(JSON.stringify({ version: 4, missions: day }));
+    expect(first.missions).toEqual(day);
+    expect(parseSave(JSON.stringify(first))).toEqual(first);
+  });
+
+  it('read as none when the saved set is malformed', () => {
+    expect(parseSave(JSON.stringify({ version: 4, missions: { ...day, list: 'x' } })).missions).toBeNull();
+    expect(parseSave(JSON.stringify({ version: 4 })).missions).toBeNull();
+  });
+});
+
+describe('the tickets and the story in the save', () => {
+  const lv = (id: string, goals: number, attempts = goals) => ({ [id]: { best: 0, attempts, goals, stars: 0, coin: false, paidStars: 0, bonus: false, mask: 0, skipped: false } });
+  const v3 = (over: object) => JSON.stringify({ version: 3, coins: 500, upgrades: { power: 2, curl: 1, aim: 0 }, worlds: [], levels: {}, ...over });
+
+  it('gives the bus ticket to a player who beat World 1', () => {
+    expect(parseSave(v3({ worlds: [1] })).tickets).toEqual([2]);
+  });
+
+  it('gives the bus ticket to a player who has played a World 2 chance', () => {
+    expect(parseSave(v3({ levels: lv('w2-03', 0, 2) })).tickets).toEqual([2]);
+  });
+
+  it('gives the bus ticket to a veteran of the old campaign', () => {
+    expect(parseSave(JSON.stringify({ version: 2, levels: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`m-${i}`, { goals: 1, stars: 1, best: 2000 }])) })).tickets).toEqual([2]);
+  });
+
+  it('gives no ticket to a player who has only played World 1', () => {
+    expect(parseSave(v3({ levels: lv('w1-05', 1) })).tickets).toEqual([]);
+  });
+
+  it('keeps coins, gear, balls and records when it moves to version 4', () => {
+    const s = parseSave(v3({ worlds: [1], levels: lv('w1-05', 1) }));
+    expect([s.coins, s.upgrades, s.levels['w1-05'].goals, s.version]).toEqual([500, { power: 2, curl: 1, aim: 0 }, 1, 4]);
+  });
+
+  it('round-trips tickets and story cards', () => {
+    const first = parseSave(JSON.stringify({ version: 4, tickets: [2, 3], story: [2] }));
+    expect([first.tickets, first.story]).toEqual([[2, 3], [2]]);
+    expect(parseSave(JSON.stringify(first))).toEqual(first);
   });
 });

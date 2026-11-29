@@ -25,8 +25,9 @@ describe('isLevelUnlocked: one after the other', () => {
     expect(isLevelUnlocked(save({ l0: { goals: 0, skipped: true } }), list, 1)).toBe(true);
   });
 
-  it('no world is gated by stars', () => {
-    expect(isLevelUnlocked(save({ l11: { goals: 1 } }), list, 12)).toBe(true);
+  it('no world is gated by stars, only by its ticket', () => {
+    expect(isLevelUnlocked(save({ l11: { goals: 1 } }), list, 12)).toBe(false);
+    expect(isLevelUnlocked({ ...save({ l11: { goals: 1 } }), tickets: [2] }, list, 12)).toBe(true);
   });
 
   it('a veteran starts with the second world open, but no further', () => {

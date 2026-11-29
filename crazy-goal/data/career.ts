@@ -113,3 +113,12 @@ export const CHAMPION_TITLE = 'WORLD CHAMPION';
 
 /** Your team's kit on a chance of this stage; KORA FC yellow outside the career (GOAL RUSH, MATCHDAY, duels). */
 export const teamKit = (stage: Stage | undefined): Kit => (stage === undefined ? CLUBS.kora.kit : stageDef(stage).kit);
+
+/** The index of the first chance of a stage, counted from the first chance of the career (0). */
+export const stageStart = (stage: Stage): number => STAGES.slice(0, stage - 1).reduce((n, s) => n + s.chances, 0);
+
+/** The stage a chance belongs to, from its index in the campaign. */
+export function stageOfIndex(index: number): Stage {
+  for (let s = 5 as Stage; s > 1; s = (s - 1) as Stage) if (index >= stageStart(s)) return s;
+  return 1;
+}

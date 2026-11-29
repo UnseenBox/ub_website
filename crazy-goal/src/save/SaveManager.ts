@@ -1,6 +1,7 @@
 import type { Boost } from '../abilities/Cards';
 import { SKINS } from '../ball/Skins';
 import { noUpgrades, UPGRADE_MAX, type UpgradeLevels } from '../progression/Upgrades';
+import { parseMissions, type MissionsState } from '../progression/Missions';
 import { CLUB_START, xpToNext, type Club } from '../progression/Club';
 import { WORLD_COUNT } from '../progression/Worlds';
 import { freshLeague, parseLeague, type League } from '../progression/League';
@@ -10,7 +11,7 @@ const KEY = 'crazy-goal-save';
  * Version 2 added the economy and onboarding fields; version 3 moved to the two worlds of chances. A save is never
  * wiped for being a different version: older ones are migrated, newer ones keep every field this build understands.
  */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 /** Goals in the old campaign that make a player a veteran. */
 const VETERAN_GOALS = 10;
@@ -74,6 +75,12 @@ export interface SaveData {
   daily: { lastDay: string; streak: number };
   /** The gift calendar: the last day a gift was taken and how many have been. */
   gifts: { lastDay: string; claimed: number };
+  /** DAILY MISSIONS: today's three and whether their bonus is paid. Null until the first one is started. */
+  missions: MissionsState | null;
+  /** The travel tickets bought: the stage each one takes the player into (stage 1 needs none). */
+  tickets: number[];
+  /** The stages whose story card has been shown. */
+  story: number[];
 }
 
 const freshLevel = (): LevelRecord => ({ best: 0, attempts: 0, goals: 0, stars: 0, coin: false, paidStars: 0, bonus: false, mask: 0, skipped: false });
@@ -101,12 +108,18 @@ const fresh = (): SaveData => ({
   taught: { bend: false, air: false, pass: false },
   daily: { lastDay: '', streak: 0 },
   gifts: { lastDay: '', claimed: 0 },
+  missions: null,
+  tickets: [],
+  story: [],
 });
 
 const volume = (v: unknown, fallback: number): number => (typeof v === 'number' && v >= 0 && v <= 1 ? v : fallback);
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+/** The stages (2 to 5) in a list of numbers, once each. */
+const stages = (v: unknown): number[] => (Array.isArray(v) ? [...new Set(v.map((x) => num(x)))].filter((x) => Number.isInteger(x) && x >= 2 && x <= 5) : []);
+
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
 const BOOSTS: readonly Boost[] = ['fire', 'magnet', 'rubber'];
@@ -209,6 +222,14 @@ export function parseSave(raw: string | null): SaveData {
     out.taught = { bend: t.bend === true, air: t.air === true, pass: t.pass === true };
     if (isRecord(data.daily)) out.daily = { lastDay: day(data.daily.lastDay), streak: Math.floor(num(data.daily.streak)) };
     if (isRecord(data.gifts)) out.gifts = { lastDay: day(data.gifts.lastDay), claimed: Math.floor(num(data.gifts.claimed)) };
+    out.missions = parseMissions(data.missions);
+    out.tickets = stages(data.tickets);
+    out.story = stages(data.story);
+  }
+  if (data.version < 4) {
+    // Before THE DREAM: a player who has beaten World 1, played any World 2 chance, or is a veteran already has the bus ticket.
+    const played = Object.entries(out.levels).some(([id, r]) => id.startsWith('w2-') && (r.attempts > 0 || r.goals > 0));
+    out.tickets = out.worlds.includes(1) || played || out.veteran ? [2] : [];
   }
   return out;
 }
