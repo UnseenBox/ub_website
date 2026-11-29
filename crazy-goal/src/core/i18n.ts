@@ -17,6 +17,8 @@ const AR: Readonly<Record<string, string>> = {
   "LET'S PLAY": 'هيا نلعب',
   'NEW': 'جديد',
   'NEW STADIUM': 'ملعب جديد',
+  'MISSION DONE +{n}': 'مهمة منجزة +{n}',
+  'ALL MISSIONS DONE +{n}': 'كل المهام منجزة +{n}',
   'THE NEIGHBOURHOOD': 'الحومة',
   'THE DIRT PITCH': 'ملعب التراب',
   'THE CITY STADIUM': 'ملعب المدينة الكبير',
