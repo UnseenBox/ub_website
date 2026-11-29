@@ -173,7 +173,9 @@ export function wireFeedback(g: Game): void {
       time.hitStop(0.09);
       return;
     }
-    sounds.mechanic(e.kind, e.strength);
+    if (e.look === 'drum' && e.kind === 'bumper') sounds.drum(e.strength);
+    else if (e.look === 'mimi' && e.kind === 'tackle') sounds.looseCat(e.strength);
+    else sounds.mechanic(e.kind, e.strength);
     const b = ball.body;
     const s = Math.max(0.4, e.strength);
     switch (e.kind) {

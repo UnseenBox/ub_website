@@ -210,6 +210,20 @@ export class SoundLibrary {
     this.boom(0.4, 0.005);
   }
 
+  /** An ultras' drum: the bumper's voice a step lower. */
+  drum(strength: number): void {
+    const a = this.audio;
+    a.play('thud', { gain: 0.7 + 0.3 * strength, rate: 1.5 });
+    a.play('wood', { gain: 0.4, rate: 0.75, at: 0.02 });
+    this.boom(0.45, 0.005);
+  }
+
+  /** Mimi loose on the pitch, in someone's way. */
+  looseCat(strength: number): void {
+    this.audio.play('thud_soft', { gain: 0.5 + 0.4 * strength, rate: 1.1 });
+    this.meow();
+  }
+
   private meow(at = 0): void {
     this.audio.play('meow', { gain: 1, at });
   }

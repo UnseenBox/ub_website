@@ -1,3 +1,4 @@
+import type { MechLook } from '../levels/LevelDefinition';
 import type { RigidBody } from '../physics/RigidBody';
 
 /** What a mechanic can announce. Scoring, sound and particles all hang off these. */
@@ -14,6 +15,8 @@ export interface MechEvent {
   ref?: number;
   /** A save made by a man in goal, not by Mimi. */
   human?: boolean;
+  /** The look of the mechanic that was hit. */
+  look?: MechLook;
 }
 
 export type MechSink = (e: MechEvent) => void;
@@ -30,6 +33,8 @@ export interface StepInfo {
  * bodies and its state; it never draws and never plays a sound. Override only what you need.
  */
 export abstract class Mechanic {
+  /** What it is dressed up as, if anything (see levels/looks). */
+  look?: MechLook;
   /** Bodies this mechanic put in the world; contacts with them are routed to `contact`. */
   readonly bodies: RigidBody[] = [];
   /**

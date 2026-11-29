@@ -1,4 +1,5 @@
 import { TAU } from '../core/math';
+import type { MechLook } from '../levels/LevelDefinition';
 import { Bell, BELL_RADIUS } from '../mechanics/Bell';
 import { Bumper, BUMPER_RADIUS } from '../mechanics/Bumper';
 import { Cat, CAT_RADIUS } from '../mechanics/Cat';
@@ -7,6 +8,7 @@ import { Glass } from '../mechanics/Glass';
 import { MATE, Mate } from '../mechanics/Mate';
 import type { Mechanic } from '../mechanics/Mechanic';
 import { Pipe, PIPE_RADIUS } from '../mechanics/Pipe';
+import { Rival } from '../mechanics/Rival';
 import { Scooter, SCOOTER_LENGTH, SCOOTER_WIDTH } from '../mechanics/Scooter';
 import { Spinner, SPINNER_THICKNESS } from '../mechanics/Spinner';
 import { Tyre, TYRE_RADIUS } from '../mechanics/Tyre';
@@ -61,6 +63,10 @@ export function paintMechanicShadows(ctx: CanvasRenderingContext2D, mechanics: r
 
 /** Things that lie flat: drawn straight after the ground, under every solid. */
 export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, time: number, scene: PitchScene): void {
+  const dressed = m.look ? lookDrawer(m.look) : null;
+  // Mud lies flat: it is the whole drawing. A cat loose on the pitch casts a cat's shadow, not a footballer's.
+  if (dressed && m instanceof Sand) return dressed(ctx, m, time);
+  if (dressed && m instanceof Rival) return drawCatShadow(ctx, m.body.x, m.body.y);
   // First, so that it lies on the ground under his shadow and under him.
   if (m instanceof Mate && scene.chance.canReceive(m.index, scene.state)) drawPassRing(ctx, m, time, scene.aimed === m.index);
   // Players move, so their shadows are laid live, here, and never in the cached layer.
@@ -128,6 +134,11 @@ export function solidsByDepth(mechanics: readonly Mechanic[], into: Solid[] = []
 
 /** Things that stand up: drawn in depth order with the ball. */
 export function drawMechanicSolid(ctx: CanvasRenderingContext2D, m: Mechanic, time: number, scene: PitchScene): void {
+  const dressed = m.look ? lookDrawer(m.look) : null;
+  if (dressed) {
+    if (!(m instanceof Sand) && !(m instanceof Bumper && m.gone)) dressed(ctx, m, time);
+    return;
+  }
   const player = footballerFor(m, scene, time);
   if (player) drawFootballer(ctx, { ...player, shadow: false });
   else if (m instanceof Tyre) {
@@ -196,6 +207,122 @@ const GROUND: Readonly<Record<Sand['kind'], readonly [string, string]>> = {
 };
 
 /** A strip of arrows marching the way they push. */
+type Drawer = (ctx: CanvasRenderingContext2D, m: Mechanic, time: number) => void;
+
+/** The chances' crazy elements in their own clothes. Null: the look is drawn as the mechanic underneath. */
+export function lookDrawer(look: MechLook): Drawer | null {
+  if (look === 'mimi') return drawLooseMimi;
+  if (look === 'mower') return drawMower;
+  if (look === 'mud') return drawMud;
+  if (look === 'drum') return drawDrum;
+  return null;
+}
+
+function drawCatShadow(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.fillStyle = C.shadow;
+  ctx.beginPath();
+  ctx.ellipse(x + 9, y + 8, CAT_RADIUS * 0.85, CAT_RADIUS * 0.8, 0, 0, TAU);
+  ctx.fill();
+}
+
+/** Mimi out of goal, trotting across the pitch. */
+function drawLooseMimi(ctx: CanvasRenderingContext2D, m: Mechanic, time: number): void {
+  if (!(m instanceof Rival)) return;
+  drawCat(ctx, { body: m.body, lean: Math.max(-1, Math.min(1, m.body.vx / 220)), pounce: 0 }, time);
+}
+
+/** The groundsman's mower: a red deck on fat black wheels, a handle behind. */
+function drawMower(ctx: CanvasRenderingContext2D, m: Mechanic, time: number): void {
+  if (!(m instanceof Scooter)) return;
+  const b = m.body;
+  const L = SCOOTER_LENGTH;
+  const W = SCOOTER_WIDTH;
+  ctx.save();
+  ctx.translate(b.x, b.y - 6 + Math.sin(time * 34) * 0.8);
+  ctx.rotate(b.angle);
+  ctx.scale(m.heading, 1);
+  ctx.fillStyle = C.navy;
+  for (const [x, y] of [[-L * 0.3, -W * 0.52], [L * 0.28, -W * 0.52], [-L * 0.3, W * 0.34], [L * 0.28, W * 0.34]] as const) {
+    roundRect(ctx, x - 11, y, 22, W * 0.2, 5);
+    ctx.fill();
+  }
+  roundRect(ctx, -L * 0.4, -W * 0.4, L * 0.82, W * 0.8, 12);
+  ctx.fillStyle = '#d62828';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = C.navy;
+  ctx.stroke();
+  roundRect(ctx, -L * 0.16, -W * 0.24, L * 0.34, W * 0.48, 8);
+  ctx.fillStyle = '#f2b705';
+  ctx.fill();
+  // The handle the groundsman let go of.
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(-L * 0.4, -W * 0.28);
+  ctx.lineTo(-L * 0.62, -W * 0.28);
+  ctx.lineTo(-L * 0.62, W * 0.28);
+  ctx.lineTo(-L * 0.4, W * 0.28);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Mud after rain: a churned brown patch with darker pools and boot marks. */
+function drawMud(ctx: CanvasRenderingContext2D, m: Mechanic): void {
+  if (!(m instanceof Sand)) return;
+  const r = m.rect;
+  const x = r.x - r.w / 2;
+  const y = r.y - r.h / 2;
+  const radius = Math.min(r.w, r.h) * 0.42;
+  roundRect(ctx, x - 6, y - 4, r.w + 12, r.h + 8, radius + 4);
+  ctx.fillStyle = rgba('#6b4a2b', 0.45);
+  ctx.fill();
+  roundRect(ctx, x, y, r.w, r.h, radius);
+  ctx.fillStyle = rgba('#7a5230', 0.85);
+  ctx.fill();
+  ctx.fillStyle = rgba('#4e3320', 0.8);
+  for (let i = 0; i < 9; i++) {
+    const px = x + r.w * (0.12 + ((i * 0.37) % 0.76));
+    const py = y + r.h * (0.18 + ((i * 0.53) % 0.64));
+    ctx.beginPath();
+    ctx.ellipse(px, py, 9 + (i % 3) * 7, 5 + (i % 3) * 3, (i % 5) * 0.4, 0, TAU);
+    ctx.fill();
+  }
+}
+
+/** An ultras' drum that fell on the grass: red shell, cream skin, rope zigzag. It jumps when struck. */
+function drawDrum(ctx: CanvasRenderingContext2D, m: Mechanic, time: number): void {
+  if (!(m instanceof Bumper)) return;
+  const r = BUMPER_RADIUS * (1 + m.hit * 0.16 + Math.sin(time * 3 + m.x) * 0.012);
+  ctx.save();
+  ctx.translate(m.x, m.y - 6);
+  ctx.beginPath();
+  ctx.arc(0, 4, r + 3, 0, TAU);
+  ctx.fillStyle = C.navy;
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, TAU);
+  ctx.fillStyle = '#c8102e';
+  ctx.fill();
+  ctx.strokeStyle = '#f7e1a0';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let i = 0; i <= 16; i++) {
+    const a = (i / 16) * TAU;
+    const d = i % 2 ? r * 0.96 : r * 0.7;
+    if (i === 0) ctx.moveTo(Math.cos(a) * d, Math.sin(a) * d);
+    else ctx.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+  }
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.66, 0, TAU);
+  ctx.fillStyle = m.hit > 0.4 ? '#ffffff' : '#f4e9d0';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = C.navy;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawBoost(ctx: CanvasRenderingContext2D, m: Slope, time: number): void {
   const r = m.rect;
   ctx.save();
@@ -759,7 +886,7 @@ function drawBell(ctx: CanvasRenderingContext2D, m: Bell): void {
 }
 
 /** Mimi, from above, facing down the alley at whoever is about to shoot. */
-function drawCat(ctx: CanvasRenderingContext2D, m: Cat, time: number): void {
+function drawCat(ctx: CanvasRenderingContext2D, m: Pick<Cat, 'body' | 'lean' | 'pounce'>, time: number): void {
   const b = m.body;
   const lean = m.lean;
   const reach = m.pounce;

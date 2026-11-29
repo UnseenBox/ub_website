@@ -137,6 +137,7 @@ export class Level {
   /** True from the moment the magnet first takes hold of the ball. */
   magnetOn = false;
   lastBurn: Burn | null = null;
+  private readonly dressed = new Map<Mechanic, MechSink>();
   private readonly blockOf = new Map<number, Block>();
   private readonly mechanicOf = new Map<number, Mechanic>();
   private readonly info: StepInfo = { preVX: 0, preVY: 0 };
@@ -335,6 +336,12 @@ export class Level {
     }
     this.mechanics.push(m);
     for (const b of m.bodies) this.mechanicOf.set(b.id, m);
+    const look = def.look;
+    if (look) {
+      m.look = look;
+      // Its hits say what it looks like, so they sound like it.
+      this.dressed.set(m, (e) => this.sink?.({ ...e, look }));
+    }
   }
 
   /** Puts every mechanic back to its start-of-shot state, and anything burnt back in the street. */
@@ -442,7 +449,8 @@ export class Level {
       return;
     }
     if (other.surface !== 'net' && other.surface !== 'cat' && impact > 40) this.bounced = true;
-    this.mechanicOf.get(other.id)?.contact(other, impact, body, this.sink);
+    const hit = this.mechanicOf.get(other.id);
+    hit?.contact(other, impact, body, this.dressed.get(hit) ?? this.sink);
     this.listener?.(body, other, c, impact);
   };
 
