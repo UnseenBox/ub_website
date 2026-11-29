@@ -103,11 +103,20 @@ describe('Portal on Y8', () => {
     expect(grant).toHaveBeenCalledTimes(1);
   });
 
+  it('runs no midgame break in the first three minutes of a visit', async () => {
+    const { portal, fake } = await load({ VITE_PORTAL: 'y8', VITE_ADS: 'on', VITE_Y8_APP_ID: 'app', VITE_Y8_GAME_ID: 'game' });
+    await portal.init();
+    vi.setSystemTime(Date.now() + 179_000);
+    expect(portal.midroll(fakeGame(), vi.fn())).toBe(false);
+    expect(fake.breaks).toHaveLength(0);
+  });
+
   it('carries on after a capped midgame break that runs no ad', async () => {
     const { portal, fake } = await load({ VITE_PORTAL: 'y8', VITE_ADS: 'on', VITE_Y8_APP_ID: 'app', VITE_Y8_GAME_ID: 'game' });
     await portal.init();
     const game = fakeGame();
     const done = vi.fn();
+    vi.setSystemTime(Date.now() + 180_000);
     expect(portal.midroll(game, done)).toBe(true);
     expect(fake.breaks[0].type).toBe('next');
     fake.breaks[0].adBreakDone({ breakStatus: 'frequencyCapped' });
@@ -133,6 +142,7 @@ describe('Portal on Y8', () => {
     const { portal } = await load({ VITE_PORTAL: 'y8', VITE_ADS: 'on', VITE_Y8_APP_ID: 'app', VITE_Y8_GAME_ID: 'game' });
     await portal.init();
     const done = vi.fn();
+    vi.setSystemTime(Date.now() + 180_000);
     portal.midroll(fakeGame(), done);
     vi.advanceTimersByTime(16000);
     expect(done).toHaveBeenCalledTimes(1);

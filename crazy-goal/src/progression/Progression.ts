@@ -1,4 +1,5 @@
 import type { BonusId } from '../scoring/Bonus';
+import type { Gift } from './Gifts';
 /**
  * The rules of progress, with no browser, canvas or save file in sight: which levels are open,
  * what a goal pays, how many stars there are. Game, Overlay and the shell all ask here, so the
@@ -192,3 +193,18 @@ export function skipIsFree(levels: Record<string, Partial<ProgressRecord> | unde
   return !ads || !Object.values(levels).some((r) => r?.skipped === true);
 }
 
+
+/** The one line under every end screen: the nearest thing still to be had. */
+export type NextLine = { kind: 'ball'; stars: number } | { kind: 'stadium'; chances: number; name: string } | { kind: 'gift'; gift: Gift };
+
+export function nextLine(o: { ball: number | null; stadium: { chances: number; name: string } | null; gift: Gift }): NextLine {
+  if (o.ball !== null) return { kind: 'ball', stars: o.ball };
+  return o.stadium ? { kind: 'stadium', ...o.stadium } : { kind: 'gift', gift: o.gift };
+}
+
+/** Chances still to be scored (or skipped) in the world of level `index`, or null in the last world: no stadium follows. */
+export function chancesLeft(save: ProgressSave, levels: readonly ProgressLevel[], index: number): number | null {
+  const world = chapterOf(index);
+  if (world >= CHAPTERS.length) return null;
+  return levels.slice(chapterStart(world), CHAPTERS[world - 1].until).filter((l) => !((save.levels[l.id]?.goals ?? 0) > 0 || save.levels[l.id]?.skipped)).length;
+}

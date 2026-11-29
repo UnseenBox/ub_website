@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAPTERS, FIRST_CLEAR_MIN_COINS, SKIP_MISSES, STAR_COINS, STUCK_MISSES, shopOpen, skipIsFree, chapterOf, chapterStart, coinsForGoal, isLevelUnlocked, isStuck, nextGoal, nextStarTarget, starHint, starsToNextSkin, totalStars, unseenSkins } from './Progression';
+import { CHAPTERS, FIRST_CLEAR_MIN_COINS, SKIP_MISSES, STAR_COINS, STUCK_MISSES, chancesLeft, nextLine, shopOpen, skipIsFree, chapterOf, chapterStart, coinsForGoal, isLevelUnlocked, isStuck, nextGoal, nextStarTarget, starHint, starsToNextSkin, totalStars, unseenSkins } from './Progression';
 
 const rec = (goals: number, stars = goals > 0 ? 1 : 0) => ({ goals, stars });
 
@@ -171,5 +171,34 @@ describe('the store and the boosts', () => {
 
   it('are open to a player of the old campaign', () => {
     expect(shopOpen(save({}, true), levels)).toBe(true);
+  });
+});
+
+describe("an end screen's next line", () => {
+  const gift = { coins: 40 };
+
+  it('points at the next ball first', () => {
+    expect(nextLine({ ball: 5, stadium: { chances: 2, name: 'TOWN GROUND' }, gift })).toEqual({ kind: 'ball', stars: 5 });
+  });
+
+  it('points at the next stadium once every ball is open', () => {
+    expect(nextLine({ ball: null, stadium: { chances: 2, name: 'TOWN GROUND' }, gift })).toEqual({ kind: 'stadium', chances: 2, name: 'TOWN GROUND' });
+  });
+
+  it("points at tomorrow's gift when there is nothing else to chase", () => {
+    expect(nextLine({ ball: null, stadium: null, gift })).toEqual({ kind: 'gift', gift });
+  });
+});
+
+describe('chances left to the next stadium', () => {
+  const levels = Array.from({ length: 24 }, (_, i) => ({ id: `l${i}` }));
+
+  it('counts the chances of the world still to be done', () => {
+    const done = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`l${i}`, { goals: 1, stars: 1 }]));
+    expect(chancesLeft({ levels: { ...done, l9: { goals: 0, skipped: true, stars: 0 } } }, levels, 10)).toBe(2);
+  });
+
+  it('is nothing in the last world', () => {
+    expect(chancesLeft({ levels: {} }, levels, 14)).toBeNull();
   });
 });

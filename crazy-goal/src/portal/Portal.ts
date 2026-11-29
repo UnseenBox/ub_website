@@ -1,5 +1,6 @@
 import { BOOST_COSTS } from '../abilities/Cards';
 import type { Game } from '../core/Game';
+import { midrollAllowed } from './midrollRules';
 
 /** The store portal this build targets: '' (unseenbox and other portals), 'crazygames', 'y8'. */
 export const PORTAL: string = import.meta.env.VITE_PORTAL ?? '';
@@ -33,8 +34,6 @@ const CG_SDK_WATCH_SECONDS = 30;
 const REWARD_COOLDOWN = 90;
 const REWARD_KEY = 'crazy-goal-rewarded-at';
 const LOCALE_KEY = 'crazygames-locale-applied';
-/** Seconds between midgame breaks; CrazyGames asks for at least three minutes. */
-const MIDROLL_COOLDOWN = 180;
 /** Levels (0 based) that must be finished before the first midgame break. */
 const MIDROLL_MIN_LEVEL = 2;
 
@@ -124,7 +123,9 @@ export class Portal {
   private heldMuted = false;
   private loading = false;
   private ready = false;
-  private lastMidroll = 0;
+  /** When this visit began, and when its last ad of any kind ran (0: none yet), in milliseconds. */
+  private readonly sessionStart = Date.now();
+  private lastAd = 0;
   /** Set once the audio manager asks to be told about the platform's own mute toggle. */
   private muteWatcher: ((muted: boolean) => void) | null = null;
   /** Waiting for the first gameplayStart (see onFirstGameplayStart). */
@@ -361,9 +362,9 @@ export class Portal {
     if (!this.ads || game.duel.active || game.shotRule !== 'free' || game.duelScore) return false;
     // Keep the first minutes clean, let the goal card finish, and never stack breaks.
     if (game.level.index < MIDROLL_MIN_LEVEL || !game.adBreakAllowed) return false;
-    const now = Date.now() / 1000;
-    if (this.lastMidroll > 0 && now - this.lastMidroll < MIDROLL_COOLDOWN) return false;
-    this.lastMidroll = now;
+    const now = Date.now();
+    if (!midrollAllowed(now, this.sessionStart, this.lastAd)) return false;
+    this.lastAd = now;
     this.adOpen = true;
     if (isY8) {
       this.y8Break(game, 'next', 'next-match', () => done());
@@ -407,6 +408,7 @@ export class Portal {
     } catch {
       /* the cooldown simply will not persist */
     }
+    this.lastAd = Date.now();
     this.adOpen = true;
     if (isY8) {
       this.y8Break(game, 'reward', 'rewarded', (paid) => {

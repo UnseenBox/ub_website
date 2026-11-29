@@ -3,11 +3,12 @@ import { BOOST_COSTS } from '../abilities/Cards';
 import { abilityPrice, aimScale, curlScale, nextPrice, noUpgrades, powerScale, UPGRADES, type UpgradeId } from '../progression/Upgrades';
 import { CLUB_START, ballIsOpen, gainXp, nextLockedBall, xpForScore, xpToNext, type LevelReward } from '../progression/Club';
 import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pendingResult, prizeFor, seasonClock, settleLeague, standings } from '../progression/League';
-import { newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed, rushUnlocked, type RushRun } from '../progression/Rush';
+import { RUSH, newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed, rushUnlocked, type RushRun } from '../progression/Rush';
 import { generateChance } from '../levels/generate';
 import { awayGoals, dayKey, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
 import { CLUBS } from '../../data/clubs';
 import { claimGift, giftToday, giftTomorrow } from '../progression/Gifts';
+import { LEAGUE_ENABLED } from '../progression/League';
 import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle } from '../progression/Worlds';
 import { bonusMet } from '../scoring/Bonus';
 import { AudioManager } from '../audio/AudioManager';
@@ -45,7 +46,7 @@ import { classifyMiss, type MissKind } from '../goal/GoalDetector';
 import { GoalNet } from '../goal/GoalNet';
 import { InputManager } from '../input/InputManager';
 import { Level } from '../levels/Level';
-import { MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, SKIP_MISSES, shopOpen, skipIsFree, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, isLevelUnlocked, nextGoal, totalStars, type NextGoal, type TipKey, levelNumber } from '../progression/Progression';
+import { MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, SKIP_MISSES, shopOpen, skipIsFree, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, LEVEL_COIN_VALUE, chancesLeft, chapterOf, coinsForGoal, isLevelUnlocked, nextGoal, nextLine, totalStars, type NextGoal, type NextLine, type TipKey, levelNumber } from '../progression/Progression';
 import type { LevelDefinition } from '../levels/LevelDefinition';
 import type { MechEvent, MechEventKind, MechSink } from '../mechanics/Mechanic';
 import { ParticleSystem } from '../particles/ParticleSystem';
@@ -417,7 +418,6 @@ export class Game {
     }
 
     this.overlay = new Overlay(overlayRoot, {
-      play: () => this.play(),
       resume: () => this.setPaused(false),
       restart: () => {
         this.setPaused(false);
@@ -616,6 +616,15 @@ export class Game {
     return starsToNextSkin(this.totalStars(), SKINS.filter((s) => !this.save.data.grantedSkins.includes(s.id)));
   }
 
+  /** The "next" line of an end screen: a ball, else the next stadium, else tomorrow's gift. */
+  private nextTease(withStadium = true): NextLine {
+    const at = this.furthestUnlocked();
+    const left = withStadium ? chancesLeft(this.save.data, this.levels, at) : null;
+    const world = nextWorld(worldOf(at));
+    const stadium = left && world ? { chances: left, name: PITCH[this.levels[worldRange(world, this.levels.length)[0]].tier ?? 1].name } : null;
+    return nextLine({ ball: this.starsToNextBall(), stadium, gift: giftTomorrow(this.save.data.gifts, this.today()) });
+  }
+
   /** Stars won in the houmas alone: what opens chapters. */
   classicStars(): number {
     return totalStars(this.save.data);
@@ -649,7 +658,7 @@ export class Game {
       newBall: this.unseenBalls().length > 0,
       club: { level: this.save.data.club.level, xp: this.save.data.club.xp, need: xpToNext(this.save.data.club.level) },
       league: this.leagueInfo(),
-      rush: { unlocked: rushUnlocked(this.save.data, this.levels), best: this.save.data.rushBest },
+      rush: { unlocked: rushUnlocked(this.save.data, this.levels), after: levelNumber(this.levels.findIndex((l) => l.id === RUSH.unlockId)), best: this.save.data.rushBest },
       matchday: { streak: liveStreak(this.save.data.daily, this.today()), played: this.save.data.daily.lastDay === this.today() },
     };
   }
@@ -1711,6 +1720,7 @@ export class Game {
 
   /** STREET LEAGUE: a solo goal earns LP for the week's table, up to the daily cap for its match. */
   private awardLeague(newStars: number): void {
+    if (!LEAGUE_ENABLED) return;
     this.openLeagueWeek();
     const r = addLeagueLp(this.save.data.league, new Date(), this.level.def.id, lpForGoal(newStars));
     this.save.data.league = r.league;
@@ -1799,7 +1809,7 @@ export class Game {
     const extra = !run.continued && this.rewardReady();
     if (extra) this.events.emit('AD_OFFERED', { kind: 'life' });
     this.overlay.showRunOver(
-      { goals: run.goals, best: this.save.data.rushBest, coins: run.coins },
+      { goals: run.goals, best: this.save.data.rushBest, coins: run.coins, next: this.nextTease() },
       () => this.startRush(),
       () => this.returnToMenu(),
       extra ? () => this.claimLife() : undefined,
@@ -1910,6 +1920,7 @@ export class Game {
         won,
         streak: this.save.data.daily.streak,
         tomorrow: CLUBS[matchdayFor(nextDay(run.day)).club].name,
+        next: this.nextTease(),
       },
       () => this.returnToMenu(),
       double
@@ -1959,6 +1970,8 @@ export class Game {
       trophies: data.worlds.length,
       worlds: WORLD_COUNT,
       nextStadium: next ? PITCH[this.levels[worldRange(next, count)[0]].tier ?? 1].name : null,
+      // The new stadium has its own card, so this line points at a ball or a gift.
+      next: this.nextTease(false),
     };
   }
 

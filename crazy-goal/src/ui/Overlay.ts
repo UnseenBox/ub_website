@@ -15,6 +15,8 @@ import { logoSvg } from './Logo';
 import { sphereSnapshot } from '../rendering/SphereBall';
 import type { TextureId } from '../ball/Skins';
 import type { Gift } from '../progression/Gifts';
+import { LEAGUE_ENABLED } from '../progression/League';
+import type { NextLine } from '../progression/Progression';
 
 /** A menu shortcut's picture: the illustration itself, in the square the old icon took. */
 function pictureArt(src: string): HTMLElement {
@@ -41,7 +43,6 @@ export interface SkinTile {
 }
 
 export interface OverlayHandlers {
-  play(): void;
   resume(): void;
   restart(): void;
   pause(): void;
@@ -120,8 +121,8 @@ export interface MenuInfo {
   club: { level: number; xp: number; need: number };
   /** STREET LEAGUE: the table, the prizes, and any season result whose prize is unclaimed. */
   league: LeagueInfo;
-  /** GOAL RUSH: whether it is open, and the most goals in a run. */
-  rush: { unlocked: boolean; best: number };
+  /** GOAL RUSH: whether it is open (and after which chance it opens), and the most goals in a run. */
+  rush: { unlocked: boolean; after: string; best: number };
   /** MATCHDAY: the days in a row still held, and whether today's match is done. */
   matchday: { streak: number; played: boolean };
 }
@@ -142,6 +143,7 @@ export interface FullTimeInfo {
   coins: number;
   won: boolean;
   streak: number;
+  next: NextLine;
 }
 
 export interface WorldInfo {
@@ -156,6 +158,7 @@ export interface WorldInfo {
   worlds: number;
   /** The next world's stadium (English; `tr()` translates it), or null after the last. */
   nextStadium: string | null;
+  next: NextLine;
 }
 
 export interface LevelTile {
@@ -269,9 +272,12 @@ export class Overlay {
   private readonly worldScreen: HTMLElement;
   private readonly worldBody: HTMLElement;
   private readonly worldHeading: HTMLElement;
-  private readonly storeButton: HTMLElement;
+  private readonly shopCard: { button: HTMLButtonElement; art: HTMLElement; name: HTMLElement };
   private readonly rushButton: HTMLButtonElement;
-  private readonly rushBest: HTMLElement;
+  private readonly rushNote: HTMLElement;
+  private readonly careerNote: HTMLElement;
+  /** Where BACK on the balls screen leads. */
+  private skinsFrom: 'menu' | 'store' = 'menu';
   private readonly matchdayNote: HTMLElement;
   private readonly runOverHeading: HTMLElement;
   private readonly runOverScreen: HTMLElement;
@@ -291,7 +297,6 @@ export class Overlay {
   private readonly coinText: HTMLElement;
   private readonly clubLabel: HTMLElement;
   private readonly clubFill: HTMLElement;
-  private readonly continueLine: HTMLElement;
   private readonly ballsDot: HTMLElement;
   private readonly sound: HTMLInputElement;
   private readonly music: HTMLInputElement;
@@ -355,58 +360,40 @@ export class Overlay {
     // The wordmark is drawn as a vector, so it is sharp on every screen.
     mark.innerHTML = logoSvg('menu-logo-art');
 
-    // The hero action: continue the campaign where the player left off.
-    const hero = el('div', 'menu-actions');
-    const play = button('menu-play', '', handlers.play);
-    play.setAttribute('aria-label', tr('PLAY'));
-    this.playButton = play;
-    // A real button rather than a picture of one: the play sticker, the words, an arrow.
-    const playIcon = el('span', 'menu-play-icon');
-    playIcon.innerHTML = ICONS.play;
-    play.append(playIcon, el('span', 'menu-play-label', "LET'S PLAY"), el('span', 'menu-play-arrow', '➜'));
-    this.continueLine = el('p', 'menu-continue');
-    hero.append(play, this.continueLine);
-
-    // The two shelves: the stadiums (the matches) and the balls.
-    const shortcuts = el('div', 'menu-shortcuts');
-    const stadiums = button('menu-shortcut menu-shortcut-stadiums', '', handlers.levels);
-    stadiums.setAttribute('aria-label', tr('STADIUMS'));
-    const stadiumsArt = pictureArt(stadiumsIcon);
-    stadiums.append(stadiumsArt, el('span', 'menu-shortcut-label', 'STADIUMS'));
-    const ballsButton = button('menu-shortcut menu-shortcut-balls', '', () => this.showSkins());
-    ballsButton.setAttribute('aria-label', tr('BALLS'));
-    const ballsArt = pictureArt(ballsIcon);
+    // Four cards: the career, the two modes that never run out, and the shop.
+    const cards = el('div', 'menu-shortcuts menu-cards');
+    const card = (cls: string, picture: string, label: string, onClick: () => void) => {
+      const b = button(`menu-shortcut ${cls}`, '', onClick);
+      const art = pictureArt(picture);
+      const name = el('span', 'menu-shortcut-label', label);
+      const note = el('span', 'menu-card-note', '');
+      b.append(art, name, note);
+      cards.append(b);
+      return { button: b, art, name, note };
+    };
+    // PLAY: the career map.
+    const career = card('menu-card-play', stadiumsIcon, 'PLAY', handlers.levels);
+    this.playButton = career.button;
+    this.careerNote = career.note;
+    const rush = card('menu-card-rush', ABILITY_ICON.fire, 'GOAL RUSH', () => handlers.rush());
+    this.rushButton = rush.button;
+    this.rushNote = rush.note;
+    this.matchdayNote = card('menu-card-matchday', leagueIcon, 'MATCHDAY', () => handlers.matchday()).note;
+    // STORE keeps the balls inside. Until it opens, after World 1, the card is the balls alone.
+    const shop = card('menu-card-store', storeIcon, 'STORE', () => (this.handlers.shopOpen() ? this.showStore() : this.showSkins('menu')));
+    this.shopCard = shop;
     this.ballsDot = el('span', 'menu-new-dot');
     this.ballsDot.hidden = true;
-    ballsButton.append(ballsArt, el('span', 'menu-shortcut-label', 'BALLS'), this.ballsDot);
-    const storeButton = button('menu-shortcut menu-shortcut-store', '', () => this.showStore());
-    this.storeButton = storeButton;
-    storeButton.setAttribute('aria-label', tr('STORE'));
-    const storeArt = pictureArt(storeIcon);
-    storeButton.append(storeArt, el('span', 'menu-shortcut-label', 'STORE'));
-    // STREET LEAGUE: the fourth card, with the trophy sticker. On a phone the four go in a 2 x 2 grid.
-    const leagueButton = button('menu-shortcut menu-shortcut-league', '', () => this.showLeague());
-    leagueButton.setAttribute('aria-label', tr('LEAGUE'));
-    const leagueArt = pictureArt(leagueIcon);
-    leagueButton.append(leagueArt, el('span', 'menu-shortcut-label', 'LEAGUE'));
-    shortcuts.append(stadiums, ballsButton, storeButton, leagueButton);
+    shop.button.append(this.ballsDot);
+    // STREET LEAGUE stays out of the menu until its switch is on.
+    if (LEAGUE_ENABLED) card('menu-card-league', leagueIcon, 'LEAGUE', () => this.showLeague());
 
     // A duel against a friend, where the server is reachable.
     const secondary = el('div', 'menu-secondary');
     if (handlers.canDuel()) secondary.append(button('menu-duel', 'DUEL A FRIEND', handlers.duel));
-    // GOAL RUSH: the big secondary button, once chance 1-6 is done; the best run shows under the name.
-    this.rushButton = button('menu-frenzy', '', () => handlers.rush());
-    this.rushBest = el('span', 'menu-frenzy-best', '');
-    this.rushButton.append(el('span', 'menu-frenzy-label', 'GOAL RUSH'), this.rushBest);
-    this.rushButton.hidden = true;
-    // MATCHDAY: today's match, with the streak under the name.
-    const matchdayButton = button('menu-frenzy menu-matchday', '', () => handlers.matchday());
-    this.matchdayNote = el('span', 'menu-frenzy-best', '');
-    matchdayButton.append(el('span', 'menu-frenzy-label', 'MATCHDAY'), this.matchdayNote);
-    secondary.append(this.rushButton, matchdayButton);
 
     const menuPanel = el('div', 'menu-panel');
-    menuPanel.append(mark, hero, shortcuts, secondary);
+    menuPanel.append(mark, cards, secondary);
     const frame = el('div', 'menu-frame');
     frame.append(top, menuPanel);
     this.menu.append(frame);
@@ -461,14 +448,14 @@ export class Overlay {
     const balls = el('div', 'sheet sheet-wide');
     this.skinProgress = el('p', 'skin-progress');
     this.skinGrid = el('div', 'grid');
-    balls.append(el('h2', 'panel-title', 'BALLS'), this.skinProgress, this.skinGrid, backButton('btn btn-ghost', () => this.showMenu()));
+    balls.append(el('h2', 'panel-title', 'BALLS'), this.skinProgress, this.skinGrid, backButton('btn btn-ghost', () => (this.skinsFrom === 'store' ? this.showStore() : this.showMenu())));
     this.skins.append(balls);
 
     this.storeScreen = el('div', 'screen levels store');
     const storeSheet = el('div', 'sheet sheet-wide store-sheet');
     this.storeCoins = el('p', 'store-wallet');
     this.storeBody = el('div', 'store-body');
-    storeSheet.append(el('h2', 'panel-title', 'STORE'), this.storeCoins, this.storeBody, backButton('btn btn-ghost', () => this.showMenu()));
+    storeSheet.append(el('h2', 'panel-title', 'STORE'), this.storeCoins, this.storeBody, button('btn btn-sun store-balls', 'BALLS', () => this.showSkins('store')), backButton('btn btn-ghost', () => this.showMenu()));
     this.storeScreen.append(storeSheet);
     // STREET LEAGUE: the table, with BACK always under it.
     this.leagueScreen = el('div', 'screen levels league');
@@ -558,10 +545,9 @@ export class Overlay {
   }
 
   showMenu(): void {
-    this.storeButton.hidden = !this.handlers.shopOpen();
     const info = this.refreshMenu();
     // A season that has just ended comes first, until its prize is claimed.
-    this.show(info.league.pending ? this.resultScreen : this.menu);
+    this.show(LEAGUE_ENABLED && info.league.pending ? this.resultScreen : this.menu);
     // The first visit to the menu on a day brings that day's gift.
     const gift = this.handlers.gift();
     if (gift)
@@ -638,17 +624,24 @@ export class Overlay {
     this.starCount.setAttribute('aria-label', tr('STARS {n} / {max}', { n: info.stars.n, max: info.stars.max }));
     this.coinText.textContent = String(info.coins);
     this.coinText.parentElement?.setAttribute('aria-label', tr('{n} COINS', { n: info.coins }));
-    this.continueLine.textContent = `${tr('MATCH {n}', { n: info.continueNumber })} · ${tr(info.continueName)}`;
-    this.playButton.setAttribute('aria-label', `${tr('PLAY')}, ${this.continueLine.textContent}`);
+    this.careerNote.textContent = `${info.continueNumber} · ${tr(info.continueName)}`;
+    this.playButton.setAttribute('aria-label', `${tr('PLAY')}, ${tr('MATCH {n}', { n: info.continueNumber })} · ${tr(info.continueName)}`);
     this.ballsDot.hidden = !info.newBall;
     const club = info.club;
     this.clubLabel.textContent = tr('CLUB LV {n}', { n: club.level });
     this.clubFill.style.width = `${Math.min(100, Math.round((club.xp / club.need) * 100))}%`;
     this.clubLabel.parentElement?.setAttribute('aria-label', `${tr('CLUB LV {n}', { n: club.level })}, ${club.xp} / ${club.need}`);
-    this.renderLeague(info.league);
-    this.renderResult(info.league.pending);
-    this.rushButton.hidden = !info.rush.unlocked;
-    this.rushBest.textContent = tr('BEST {n}', { n: info.rush.best });
+    if (LEAGUE_ENABLED) {
+      this.renderLeague(info.league);
+      this.renderResult(info.league.pending);
+    }
+    this.rushButton.disabled = !info.rush.unlocked;
+    this.rushNote.textContent = info.rush.unlocked ? tr('BEST {n}', { n: info.rush.best }) : tr('AFTER {level}', { level: info.rush.after });
+    const shopOpen = this.handlers.shopOpen();
+    const shopName = shopOpen ? 'STORE' : 'BALLS';
+    this.shopCard.name.textContent = tr(shopName);
+    this.shopCard.button.setAttribute('aria-label', tr(shopName));
+    this.shopCard.art.querySelector('img')!.src = shopOpen ? storeIcon : ballsIcon;
     const { streak, played } = info.matchday;
     this.matchdayNote.textContent = played || streak > 0 ? tr('DAY STREAK {n}', { n: streak }) : tr('TODAY');
     return info;
@@ -823,7 +816,7 @@ export class Overlay {
   }
 
   /** RUN OVER: the goals of a GOAL RUSH run, with AGAIN (a new run), MENU, and `onExtra` for one more life. */
-  showRunOver(stats: { goals: number; best: number; coins: number }, onAgain: () => void, onMenu: () => void, onExtra?: () => void): void {
+  showRunOver(stats: { goals: number; best: number; coins: number; next: NextLine }, onAgain: () => void, onMenu: () => void, onExtra?: () => void): void {
     this.runOverHeading.textContent = tr('RUN OVER');
     const leave = (then: () => void) => (): void => {
       this.show(null);
@@ -841,6 +834,7 @@ export class Overlay {
       el('p', 'world-name', tr('GOALS {n}', { n: stats.goals })),
       el('p', 'world-stars', tr('BEST {n}', { n: stats.best })),
       el('p', 'world-reward', tr('COINS EARNED +{n}', { n: stats.coins })),
+      this.nextRow(stats.next),
       ...extra,
       button('btn btn-primary run-again', 'AGAIN', leave(onAgain)),
       button('btn btn-ghost run-menu', 'MENU', leave(onMenu)),
@@ -860,6 +854,7 @@ export class Overlay {
       el('p', 'world-reward', tr('+{n} COINS', { n: info.reward })),
       ...(info.nextStadium === null ? [el('p', 'world-next-label', 'ALL WORLDS WON')] : []),
       el('p', 'world-trophies', tr('WORLD TROPHIES {n} / {max}', { n: info.trophies, max: info.worlds })),
+      this.nextRow(info.next),
       this.worldContinue(onContinue),
     );
     this.show(this.worldScreen);
@@ -897,6 +892,7 @@ export class Overlay {
       el('p', 'world-reward', info.coins > 0 ? tr('+{n} COINS', { n: info.coins }) : tr('ALREADY PLAYED TODAY')),
       el('p', 'world-stars', tr('DAY STREAK {n}', { n: info.streak })),
       el('p', 'world-trophies', tr('TOMORROW: {club}', { club: tr(info.tomorrow) })),
+      this.nextRow(info.next),
       ...double,
       button('btn btn-primary run-menu', 'MENU', () => {
         this.show(null);
@@ -919,6 +915,13 @@ export class Overlay {
       }),
     );
     this.show(this.runOverScreen);
+  }
+
+  /** The one line under an end screen that says what is still to be had. */
+  private nextRow(next: NextLine): HTMLElement {
+    const text =
+      next.kind === 'ball' ? tr('{n} STARS TO THE NEXT BALL', { n: next.stars }) : next.kind === 'stadium' ? tr('{n} CHANCES TO {name}', { n: next.chances, name: tr(next.name) }) : tr('GIFT TOMORROW: {gift}', { gift: this.giftName(next.gift) });
+    return el('p', 'world-next-line', text);
   }
 
   private giftName(gift: Gift): string {
@@ -952,7 +955,8 @@ export class Overlay {
     return art;
   }
 
-  private showSkins(): void {
+  private showSkins(from?: 'menu' | 'store'): void {
+    if (from) this.skinsFrom = from;
     this.handlers.skinsSeen();
     const skins = this.handlers.skins();
     const { n } = this.handlers.stars();

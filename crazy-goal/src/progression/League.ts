@@ -1,3 +1,6 @@
+/** STREET LEAGUE is off the menu for now; its rules stay here behind this switch. */
+export const LEAGUE_ENABLED: boolean = false;
+
 /**
  * STREET LEAGUE: a weekly table of eight clubs, the player's KORA FC and seven rivals. A season is one week,
  * Monday to Sunday, local time. The player earns League Points (LP) in the solo campaign. The rivals' LP is worked
