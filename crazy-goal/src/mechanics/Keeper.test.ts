@@ -117,3 +117,16 @@ describe('Keeper', () => {
     expect(k.dive).toBe(0);
   });
 });
+
+describe('who made the save', () => {
+  it('a man says so, Mimi does not', () => {
+    const heard: unknown[] = [];
+    const goal = new Goal({ x: 800, lineY: 170, width: 220, depth: 64 });
+    const man = new Keeper({ ...HUMAN_KEEPER, standOff: 58, speed: 160 }, new PhysicsWorld(), goal);
+    const cat = new Cat({ speed: 160 }, new PhysicsWorld(), goal);
+    const ball = createBody({ shape: circle(18), surface: 'ball', x: 800, y: 228 });
+    man.contact(ball, 300, ball, (e) => heard.push(e.human ?? false));
+    cat.contact(ball, 300, ball, (e) => heard.push(e.human ?? false));
+    expect(heard).toEqual([true, false]);
+  });
+});

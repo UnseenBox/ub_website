@@ -204,6 +204,12 @@ export class SoundLibrary {
   }
 
   /** Mimi's voice (funny Meow.mp3 clip). */
+  /** A man in goal stops it: the thump and the crowd's boom, without the cat. */
+  keeperSave(strength: number): void {
+    this.audio.play('thud_soft', { gain: 0.55 + 0.35 * strength, rate: 0.9 });
+    this.boom(0.4, 0.005);
+  }
+
   private meow(at = 0): void {
     this.audio.play('meow', { gain: 1, at });
   }

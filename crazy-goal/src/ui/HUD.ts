@@ -16,7 +16,7 @@ function gooolPicture(): HTMLImageElement {
   }
   return gooolArt;
 }
-import { nextStarTarget, starHint } from '../progression/Progression';
+import { nextGoal, starHint } from '../progression/Progression';
 import { BONUS_OBJECTIVES, type BonusId } from '../scoring/Bonus';
 import { bonusFor } from '../levels/bonus';
 import { edgePointer } from './Pointers';
@@ -412,17 +412,20 @@ export class Hud {
     const { arena } = g.level.def;
     const [two, three] = g.level.def.stars;
     const earned = g.record.stars;
+    // A chance with a task shows its three goals, each lit once won; other levels light the stars counted so far.
+    const task = g.level.def.task;
     const segs: ReadonlyArray<{ n: number; label: string }> = [
       { n: 1, label: tr('GOAL') },
       { n: 2, label: formatScore(two) },
-      { n: 3, label: formatScore(three) },
+      { n: 3, label: task ? tr(BONUS_OBJECTIVES[task].label) : formatScore(three) },
     ];
+    const won = (n: number): boolean => (task ? (g.record.mask & (1 << (n - 1))) !== 0 : earned >= n);
     const STAR = 17;
     const FS = 13;
     const bonusId = bonusFor(g.level.def.id);
     const bonusDone = g.record.bonus;
     // The first star not yet won is the one to play for: its chip is lit.
-    const next = Math.min(3, earned + 1);
+    const next = segs.find((seg) => !won(seg.n))?.n ?? 3;
     const drawStars = (n: number, x: number, cy: number, on: boolean): void => {
       ctx.globalAlpha = on ? 1 : 0.4;
       for (let k = 0; k < n; k++) ctx.drawImage(arcadeStar, x + k * (STAR - 3), cy - STAR / 2, STAR, STAR);
@@ -431,7 +434,9 @@ export class Hud {
     ctx.save();
     if (!cam.portrait) {
       // A card of three rows in the left column.
-      const w = 200;
+      ctx.font = `900 ${FS}px ${FONT}`;
+      // Wide enough for the longest label beside its stars.
+      const w = Math.max(200, ...segs.map((seg) => ctx.measureText(seg.label).width + 3 * (STAR - 3) + 44));
       const rowH = 32;
       const h = rowH * 3 + 14;
       ctx.translate(left, colTop);
@@ -439,7 +444,7 @@ export class Hud {
       hudPill(ctx, 0, 0, w, h, 14);
       segs.forEach((seg, i) => {
         const cy = 7 + rowH * i + rowH / 2;
-        const on = earned >= seg.n;
+        const on = won(seg.n);
         if (seg.n === next && !on) {
           roundRect(ctx, 6, cy - rowH / 2 + 2, w - 12, rowH - 4, 9);
           ctx.fillStyle = rgba(C.sun, 0.16);
@@ -468,7 +473,7 @@ export class Hud {
       const order = rtl ? [...segs].reverse() : segs;
       let x = -w / 2 + PAD;
       order.forEach((seg, i) => {
-        const on = earned >= seg.n;
+        const on = won(seg.n);
         const segW = widths[segs.indexOf(seg)];
         if (seg.n === next && !on) {
           roundRect(ctx, x - GAP / 2 + 3, -h / 2 + 5, segW + GAP - 6, h - 10, (h - 10) / 2);
@@ -698,7 +703,7 @@ export class Hud {
     const hasCombo = card.bounces > 0;
     // After a solo goal the card says what the next star needs (or that there is nothing left to win).
     const solo = g.shotRule === 'free' && g.level.index >= 0;
-    const next = solo ? nextStarTarget(g.level.def, g.record.stars) : null;
+    const next = solo ? nextGoal(g.level.def, g.record) : null;
     const coins = solo ? g.goalCoins : 0;
     // STREET LEAGUE: the LP this goal earned, shown beside the coins.
     const lpGain = solo ? g.goalLp : 0;
@@ -876,15 +881,15 @@ export class Hud {
       }
       if (solo) {
         if (next) {
-          // `★★ AT 1,400`, then the nudge toward it.
-          const label = tr('AT {n}', { n: formatScore(next.target) });
+          // `★★ AT 1,400`, then the nudge toward it; a task star names its task instead.
+          const label = next.task ? tr(BONUS_OBJECTIVES[next.task].label) : tr('AT {n}', { n: formatScore(next.target ?? 0) });
           ctx.font = `900 14px ${FONT}`;
           const lw = ctx.measureText(label).width;
           const sw = next.star * 14 + 4;
           const x0 = cx - (sw + lw) / 2;
           for (let k = 0; k < next.star; k++) ctx.drawImage(arcadeStar, x0 + k * 14, ny - 10, 18, 18);
           text(ctx, label, x0 + sw + 6, ny + 1, { size: 14, color: C.navy, baseline: 'middle', weight: 900, alpha: tail });
-          text(ctx, starHint(card), cx, ny + 24, { size: 11, color: C.terra, align: 'center', weight: 700, spacing: 1.5, alpha: tail });
+          if (!next.task) text(ctx, starHint(card), cx, ny + 24, { size: 11, color: C.terra, align: 'center', weight: 700, spacing: 1.5, alpha: tail });
         } else {
           text(ctx, 'PERFECT MATCH', cx, ny + 8, { size: 16, color: C.terra, align: 'center', weight: 900, spacing: 2, alpha: tail });
         }

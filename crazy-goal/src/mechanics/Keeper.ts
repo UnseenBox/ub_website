@@ -132,7 +132,9 @@ export class Keeper extends Mechanic {
     this.pounce = 1;
     if (this.saved) return;
     this.saved = true;
-    sink?.({ kind: 'save', x: ball.x, y: ball.y, strength: Math.min(1, impact / 1200) });
+    // A man says so, so the save is not given Mimi's voice and colours.
+    const human = this.body.surface === 'keeper';
+    sink?.({ kind: 'save', x: ball.x, y: ball.y, strength: Math.min(1, impact / 1200), ...(human ? { human } : {}) });
   }
 
   override tick(dt: number): void {

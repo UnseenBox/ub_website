@@ -77,3 +77,14 @@ describe('parseSave', () => {
     expect(s.levels['houma-02'].stars).toBe(3);
   });
 });
+
+describe('the star mask', () => {
+  const save = (level: object) => JSON.stringify({ version: 2, levels: { a: level } });
+  it('is 0 for a level saved without one', () => {
+    expect(parseSave(save({ goals: 1, stars: 1 })).levels.a.mask).toBe(0);
+  });
+  it('is kept, and never more than the three stars', () => {
+    expect(parseSave(save({ goals: 1, mask: 5 })).levels.a.mask).toBe(5);
+    expect(parseSave(save({ goals: 1, mask: 99 })).levels.a.mask).toBe(7);
+  });
+});

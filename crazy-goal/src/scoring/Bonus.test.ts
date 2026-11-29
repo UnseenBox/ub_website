@@ -1,24 +1,44 @@
 import { describe, expect, it } from 'vitest';
 import { BONUS_COINS, BONUS_IDS, BONUS_OBJECTIVES, bonusMet } from './Bonus';
-import type { ShotResult } from './ShotAnalyzer';
+import { pass, shot } from './shot.fixture';
 
-/** A plain scoring shot: a straight ground shot with no bounces and no street tricks. Override what the test needs. */
-const shot = (p: Partial<ShotResult> = {}): ShotResult => ({
-  goal: true,
-  bounces: 0,
-  touched: {},
-  did: new Set(),
-  keeper: false,
-  distance: 500,
-  time: 1,
-  power: 0.7,
-  entrySpeed: 300,
-  entryOffset: 0.5,
-  boomerang: false,
-  minGoalDist: 0,
-  maxHeight: 0,
-  turned: 0,
-  ...p,
+describe('chance tasks', () => {
+  const met = (id: Parameters<typeof bonusMet>[0], r: Parameters<typeof shot>[0]) => bonusMet(id, shot(r));
+
+  it('a long ball and a through ball', () => {
+    expect(met('long-ball', { passes: [pass(0, 1, { air: true, distance: 500 })] })).toBe(true);
+    expect(met('long-ball', { passes: [pass(0, 1, { distance: 900 })] })).toBe(false);
+    expect(met('through-ball', { passes: [pass(0, 1, { runner: true })] })).toBe(true);
+    expect(met('through-ball', { passes: [pass(0, 1)] })).toBe(false);
+  });
+
+  it('a one-two and using every teammate', () => {
+    expect(met('one-two', { passes: [pass(0, 1), pass(1, 0)] })).toBe(true);
+    expect(met('one-two', { passes: [pass(0, 1), pass(1, 2)] })).toBe(false);
+    expect(met('every-mate', { matesTotal: 2, passes: [pass(0, 2), pass(2, 1)] })).toBe(true);
+    expect(met('every-mate', { matesTotal: 2, passes: [pass(0, 1), pass(1, 0)] })).toBe(false);
+    expect(met('every-mate', { matesTotal: 0 })).toBe(false);
+  });
+
+  it('solo, clean and off a defender', () => {
+    expect(met('solo', { firstKick: true })).toBe(true);
+    expect(met('solo', { firstKick: false })).toBe(false);
+    expect(met('clean', { rivalTouches: 0 })).toBe(true);
+    expect(met('clean', { rivalTouches: 1 })).toBe(false);
+    expect(met('off-rival', { touched: { rival: 1 } })).toBe(true);
+    expect(met('off-rival', {})).toBe(false);
+  });
+
+  it('over the keeper, off a board to a mate, through fire, off a drum', () => {
+    expect(met('lob-keeper', { overKeeper: true })).toBe(true);
+    expect(met('lob-keeper', {})).toBe(false);
+    expect(met('bank-pass', { passes: [pass(0, 1, { bounces: 1 })] })).toBe(true);
+    expect(met('bank-pass', { passes: [pass(0, 1)] })).toBe(false);
+    expect(met('fire', { did: new Set(['burn']) })).toBe(true);
+    expect(met('fire', {})).toBe(false);
+    expect(met('drum', { did: new Set(['bumper']) })).toBe(true);
+    expect(met('drum', {})).toBe(false);
+  });
 });
 
 describe('bonus objectives', () => {

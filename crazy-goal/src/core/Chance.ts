@@ -3,8 +3,10 @@ import { reachTarget } from '../ball/reach';
 import type { TrajectoryPreview } from '../ball/TrajectoryPreview';
 import type { Level } from '../levels/Level';
 import type { LevelDefinition, Point } from '../levels/LevelDefinition';
+import { Cat } from '../mechanics/Cat';
 import { MATE, type Mate } from '../mechanics/Mate';
 import type { MechEvent } from '../mechanics/Mechanic';
+import type { ChanceFacts } from '../scoring/ShotAnalyzer';
 import type { GameState } from './GameState';
 
 /**
@@ -54,6 +56,8 @@ export class ChanceState {
   readonly passes: PassFact[] = [];
   /** The last kick struck has been taken by a teammate. */
   private taken = false;
+  /** Touches on defenders since the chance began. */
+  rivalTouches = 0;
 
   constructor(readonly touches: number) {
     this.touchesLeft = touches;
@@ -84,6 +88,11 @@ export class ChanceState {
     return state === 'flight' && this.open(index);
   }
 
+  /** The ball touched a defender. */
+  touchRival(): void {
+    this.rivalTouches++;
+  }
+
   kicked(): void {
     this.touchesLeft--;
     this.taken = false;
@@ -100,7 +109,19 @@ export class ChanceState {
     this.kicker = 0;
     this.passes.length = 0;
     this.taken = false;
+    this.rivalTouches = 0;
   }
+}
+
+/** What the goal's score needs to know about the whole chance. The passes are copied: a restart empties the live list. */
+export function chanceFacts(level: Level, chance: ChanceState): ChanceFacts {
+  return {
+    passes: [...chance.passes],
+    matesTotal: Math.max(0, level.mates.length - 1),
+    firstKick: chance.passes.length === 0,
+    rivalTouches: chance.rivalTouches,
+    mimi: level.keeper === null || level.keeper instanceof Cat,
+  };
 }
 
 /** The mates the aim line is tried against: one list, since the question is asked on every frame. */

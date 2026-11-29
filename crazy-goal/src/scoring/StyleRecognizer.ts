@@ -1,3 +1,4 @@
+import { hasOneTwo, isLongBall } from './passRules';
 import type { ShotResult } from './ShotAnalyzer';
 
 export interface StyleLine {
@@ -65,14 +66,25 @@ export function recognizeStyles(r: ShotResult): StyleLine[] {
   if (r.did.has('bell')) (add('DING DONG', 300), props++);
   if (r.did.has('scooter')) (add('SCOOTER ASSIST', 900), props++);
   if (r.did.has('sand')) add('BEACH FOOTBALL', 250);
-  if (r.did.has('save')) add('OFF THE CAT', 900);
-  else if (r.keeper) add('PAST MIMI', 400);
+  if (r.did.has('save')) add(r.mimi ? 'OFF THE CAT' : 'OFF THE KEEPER', 900);
+  else if (r.keeper) add(r.mimi ? 'PAST MIMI' : 'PAST THE KEEPER', 400);
   if (props >= 3) add('CHAIN REACTION', 2000);
   if (r.did.has('bumper') && r.did.has('boing')) add('BOING BOING', 800);
 
   // The free-kick moves: a lob over the defenders, a shot that curled round them.
   if (r.maxHeight > 30) add('OVER THE WALL', 600);
   if (r.turned > 0.6) add('BANANA SHOT', 800);
+
+  // The passing move that led to it, and the people on the pitch.
+  const passes = r.passes;
+  if (passes.length > 0) add(`PASS ×${passes.length}`, 150 * passes.length);
+  if (passes.some(isLongBall)) add('LONG BALL', 400);
+  if (passes.some((p) => p.runner)) add('THROUGH BALL', 500);
+  if (hasOneTwo(passes)) add('ONE-TWO', 600);
+  if (passes.length >= 3) add('TIKI-TAKA', 800);
+  if (passes.some((p) => p.bounces > 0)) add('BANK PASS', 300);
+  if (r.touched.rival) add('OFF THE DEFENDER', 600);
+  if (r.overKeeper) add('LOB THE KEEPER', 700);
 
   // How it was struck.
   if (r.touched.post) add('IN OFF THE POST', 800);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STUCK_MISSES, isStuck, starsToNextSkin, unseenSkins, CHAPTERS, FIRST_CLEAR_MIN_COINS, CHAPTER_GATES, STAR_COINS, chapterGate, chapterOf, chapterStart, chapterTitle, classicStars, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextStarTarget, starHint, totalStars } from './Progression';
+import { STUCK_MISSES, isStuck, starsToNextSkin, unseenSkins, CHAPTERS, FIRST_CLEAR_MIN_COINS, CHAPTER_GATES, STAR_COINS, chapterGate, chapterOf, chapterStart, chapterTitle, classicStars, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextGoal, nextStarTarget, starHint, totalStars } from './Progression';
 
 const levels = Array.from({ length: 47 }, (_, i) => ({ id: `level-${String(i + 1).padStart(2, '0')}` }));
 const rec = (goals: number, stars = goals > 0 ? 1 : 0) => ({ goals, stars });
@@ -212,5 +212,20 @@ describe('matchInfo', () => {
     expect(matchInfo(levels, 3)).toEqual({ match: 1, lesson: 4 });
     expect(matchInfo(levels, 4)).toEqual({ match: 2, lesson: null });
     expect(matchInfo(levels, 5)).toEqual({ match: 3, lesson: null });
+  });
+});
+
+describe('the next star to win', () => {
+  const task = { stars: [1000, 1000] as const, task: 'solo' as const };
+  it('is the score target, then the task, then nothing', () => {
+    expect(nextGoal(task, { stars: 1, mask: 1 })).toEqual({ star: 2, target: 1000 });
+    expect(nextGoal(task, { stars: 2, mask: 3 })).toEqual({ star: 3, task: 'solo' });
+    expect(nextGoal(task, { stars: 3, mask: 7 })).toBeNull();
+  });
+  it('still asks for the score when only the task is done', () => {
+    expect(nextGoal(task, { stars: 2, mask: 5 })).toEqual({ star: 2, target: 1000 });
+  });
+  it('keeps the score thresholds on a level without a task', () => {
+    expect(nextGoal({ stars: [1000, 2000] }, { stars: 2, mask: 0 })).toEqual({ star: 3, target: 2000 });
   });
 });

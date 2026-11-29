@@ -1,3 +1,4 @@
+import type { BonusId } from '../scoring/Bonus';
 import type { ClubId } from '../../data/clubs';
 import type { RivalAct } from '../mechanics/Rival';
 
@@ -172,6 +173,8 @@ export interface LevelDefinition {
   coin?: Point;
   /** Crazy Score needed for the second and third star. Any goal earns the first. */
   stars: readonly [number, number];
+  /** A chance's crazy task. With one, each star is its own goal: a goal, a Crazy Score of `stars[0]`, and this. */
+  task?: BonusId;
   /** The last match of a world: its BOSS MATCH (set on the campaign by data/levels/matches.ts, see progression/Worlds). */
   boss?: boolean;
   /** Which pitch size the level is built on. Left out for the old campaign streets. */

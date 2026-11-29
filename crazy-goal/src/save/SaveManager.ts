@@ -24,6 +24,8 @@ export interface LevelRecord {
   paidStars: number;
   /** The match's bonus objective was met once, and its coins were paid then. */
   bonus: boolean;
+  /** The stars of a chance with a task, as bits (see ScoreSystem.starMask). 0 on other levels. */
+  mask: number;
 }
 
 export interface SaveData {
@@ -59,7 +61,7 @@ export interface SaveData {
   frenzyBest: number;
 }
 
-const freshLevel = (): LevelRecord => ({ best: 0, attempts: 0, goals: 0, stars: 0, coin: false, paidStars: 0, bonus: false });
+const freshLevel = (): LevelRecord => ({ best: 0, attempts: 0, goals: 0, stars: 0, coin: false, paidStars: 0, bonus: false, mask: 0 });
 
 const fresh = (): SaveData => ({
   version: SAVE_VERSION,
@@ -117,6 +119,7 @@ export function parseSave(raw: string | null): SaveData {
         stars,
         coin: rec.coin === true,
         bonus: rec.bonus === true,
+        mask: Math.min(7, num(rec.mask)),
         // A v1 star was always paid for in goal coins: migrate as `stars` so nobody is paid twice.
         paidStars: legacy || rec.paidStars === undefined ? stars : Math.min(3, num(rec.paidStars)),
       };

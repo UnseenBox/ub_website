@@ -43,7 +43,7 @@ import { classifyMiss, type MissKind } from '../goal/GoalDetector';
 import { GoalNet } from '../goal/GoalNet';
 import { InputManager } from '../input/InputManager';
 import { Level } from '../levels/Level';
-import { LESSON_REWARD, MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextStarTarget, totalStars, type TipKey } from '../progression/Progression';
+import { LESSON_REWARD, MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextGoal, totalStars, type NextGoal, type TipKey } from '../progression/Progression';
 import type { LevelDefinition } from '../levels/LevelDefinition';
 import type { MechEvent, MechEventKind, MechSink } from '../mechanics/Mechanic';
 import { ParticleSystem } from '../particles/ParticleSystem';
@@ -51,7 +51,7 @@ import { Popups } from '../particles/Popups';
 import { FIXED_DT, type ContactListener } from '../physics/PhysicsWorld';
 import type { RigidBody } from '../physics/RigidBody';
 import { aimOffset } from '../rendering/AimArt';
-import { ChanceState, RECEIVE_HOLD, isLive, kickSpot, mateOnLine, nextKick, openMates, receivePass, touchesFor, type Strike } from './Chance';
+import { ChanceState, RECEIVE_HOLD, chanceFacts, isLive, kickSpot, mateOnLine, nextKick, openMates, receivePass, touchesFor, type Strike } from './Chance';
 import { saveSession, loadSession, firstScreen, type SessionScreen } from './session';
 import { analytics, wireAnalytics } from '../analytics/Analytics';
 import { PITCH } from '../../data/levels/pitch';
@@ -59,7 +59,7 @@ import { Camera, type Follow } from '../rendering/Camera';
 import { focusFor } from '../rendering/focus';
 import { Renderer } from '../rendering/Renderer';
 import { SaveManager, freshLevelRecord, type LevelRecord } from '../save/SaveManager';
-import { scoreShot } from '../scoring/ScoreSystem';
+import { scoreShot, starCount, starMask } from '../scoring/ScoreSystem';
 import { STREET_LABELS } from '../scoring/StyleRecognizer';
 import { ShotAnalyzer } from '../scoring/ShotAnalyzer';
 import { Hud } from '../ui/HUD';
@@ -136,6 +136,9 @@ export class ShotPath {
  * What the street did during a shot that a replay should show again, in the order they are
  * numbered when stored. Sand and soft clinks are left out: they are only noise.
  */
+/** The level list shows only a score to beat; a task is shown in the level itself. */
+const scoreTarget = (goal: NextGoal | null): { star: 2 | 3; target: number } | undefined => (goal?.target === undefined ? undefined : { star: goal.star, target: goal.target });
+
 export const REPLAY_KINDS: readonly MechEventKind[] = ['boing', 'bumper', 'spin', 'wind', 'pipe', 'smash', 'bell', 'save', 'scooter', 'burn', 'magnet'];
 const MAX_EVENT_NUMBERS = 160;
 
@@ -1323,7 +1326,7 @@ export class Game {
         const rec = this.save.level(def.id);
         const gate = isGateBlocked(this.save.data, this.levels, i) ? gateStatus(this.save.data, this.levels, chapterOf(i)) : undefined;
         const m = matchInfo(this.levels, i);
-        return { name: def.name, group: m.lesson ? 'TUTORIAL' : (def.world ?? 'OPENING SEASON'), label: m.lesson ? `1.${m.lesson}` : String(m.match).padStart(2, '0'), hint: def.hint, stars: rec.stars, best: rec.best, unlocked: this.isUnlocked(i), next: nextStarTarget(def, rec.stars) ?? undefined, gate, coin: !rec.coin, bonus: rec.bonus, boss: def.boss === true };
+        return { name: def.name, group: m.lesson ? 'TUTORIAL' : (def.world ?? 'OPENING SEASON'), label: m.lesson ? `1.${m.lesson}` : String(m.match).padStart(2, '0'), hint: def.hint, stars: rec.stars, best: rec.best, unlocked: this.isUnlocked(i), next: scoreTarget(nextGoal(def, rec)), gate, coin: !rec.coin, bonus: rec.bonus, boss: def.boss === true };
       }),
       this.level.index,
       focus,
@@ -1577,7 +1580,7 @@ export class Game {
     // A teammate may have taken the ball in that step: then there is no goal or miss left to look for.
     if (this.state !== 'flight') return;
 
-    this.analyzer.track(ball.body, FIXED_DT, goal);
+    this.analyzer.track(ball.body, FIXED_DT, goal, this.level.keeper?.body ?? null);
     this.flightFor += FIXED_DT;
     // A coin punched out of the air: the wallet grows, the CRAZY SCORE stays pure.
     if (!this.coinTaken) {
@@ -1641,6 +1644,7 @@ export class Game {
 
   private readonly onContact: ContactListener = (_body, other, c, impact) => {
     const bounce = this.state === 'flight' ? this.analyzer.registerContact(other.surface, other.id, impact) : 0;
+    if (this.state === 'flight' && other.surface === 'rival') this.chance.touchRival();
     this.events.emit('BALL_COLLIDED', { x: c.px, y: c.py, nx: c.nx, ny: c.ny, impact, surface: other.surface, bodyId: other.id, bounce });
     if (other.surface === 'post' && bounce > 0) this.events.emit('BALL_HIT_POST', { x: c.px, y: c.py, impact });
   };
@@ -1845,8 +1849,8 @@ export class Game {
   private scoreGoal(): void {
     const b = this.ball.body;
     const goal = this.level.goal;
-    const facts = this.analyzer.finish(true, b, goal, this.level.hasKeeper);
-    const card = scoreShot(facts, this.record.best, this.level.def.stars);
+    const facts = this.analyzer.finish(true, b, goal, this.level.hasKeeper, chanceFacts(this.level, this.chance));
+    let card = scoreShot(facts, this.record.best, this.level.def.stars);
     const firstClear = this.record.goals === 0;
     // After the tutorial lessons every level is a match, and matches pay more (see MATCH_REWARD).
     const matchNow = matchInfo(this.levels, this.level.index).lesson === null;
@@ -1854,6 +1858,10 @@ export class Game {
     // A FRENZY shot keeps the campaign's records, stars, coins and rewards out of it.
     const frenzy = this.frenzy !== null;
     const campaign = this.shotRule === 'free' && !frenzy;
+    // A chance with a task keeps each star on its own: this goal adds the ones it won to those the level has.
+    const task = this.level.def.task;
+    const mask = task ? starMask(card.total, this.level.def.stars[0], bonusMet(task, facts)) : 0;
+    if (task) card = { ...card, stars: starCount(frenzy ? mask : this.record.mask | mask) };
     this.goalFirstClear = campaign && firstClear;
     this.goalDoubled = false;
     this.missStreak = 0;
@@ -1880,6 +1888,7 @@ export class Game {
     }
     if (campaign) this.offerGoalTips(card.lines.map((l) => l.label));
     if (campaign && card.newBest) this.record.best = card.total;
+    if (campaign) this.record.mask |= mask;
     if (campaign && card.stars > this.record.stars) this.record.stars = card.stars;
     // CLUB LEVEL: every solo goal earns XP, replays too. Levels pay coins, and some give a ball or an ability.
     if (campaign) this.awardClub(card.total, matchNow);
@@ -1937,7 +1946,7 @@ export class Game {
     b.vz = 0;
     b.bend = 0;
     this.path.push(b.x, b.y);
-    this.missKind = forced ?? classifyMiss(this.analyzer.finish(false, b, this.level.goal, this.level.hasKeeper));
+    this.missKind = forced ?? classifyMiss(this.analyzer.finish(false, b, this.level.goal, this.level.hasKeeper, chanceFacts(this.level, this.chance)));
     if (this.shotRule === 'free' && !this.frenzy) {
       this.missStreak++;
       // Six misses in a row on one match: a gentle hint, from what the sweep says scores on it.

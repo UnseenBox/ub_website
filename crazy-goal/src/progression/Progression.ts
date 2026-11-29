@@ -1,3 +1,4 @@
+import type { BonusId } from '../scoring/Bonus';
 /**
  * The rules of progress, with no browser, canvas or save file in sight: which levels are open,
  * what a goal pays, how many stars there are. Game, Overlay and the shell all ask here, so the
@@ -159,6 +160,21 @@ export interface NextStar {
 export function nextStarTarget(level: StarTargets, earned: number): NextStar | null {
   if (earned >= 3) return null;
   return earned >= 2 ? { star: 3, target: level.stars[1] } : { star: 2, target: level.stars[0] };
+}
+
+/** The next star of any level: a score to beat, or the level's task. */
+export interface NextGoal {
+  star: 2 | 3;
+  target?: number;
+  task?: BonusId;
+}
+
+/** `nextStarTarget` for a level with a task too: there each star is its own goal, kept in the record's mask. */
+export function nextGoal(level: StarTargets & { task?: BonusId }, record: { stars: number; mask: number }): NextGoal | null {
+  if (!level.task) return nextStarTarget(level, record.stars);
+  if (!(record.mask & 2)) return { star: 2, target: level.stars[0] };
+  if (!(record.mask & 4)) return { star: 3, task: level.task };
+  return null;
 }
 
 /** What a goal did, for choosing the nudge toward a better one. */

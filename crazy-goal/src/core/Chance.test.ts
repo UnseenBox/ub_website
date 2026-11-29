@@ -9,7 +9,8 @@ import { Level } from '../levels/Level';
 import { MATE } from '../mechanics/Mate';
 import type { MechEvent } from '../mechanics/Mechanic';
 import { airSpeed } from '../physics/Flight';
-import { ChanceState, RECEIVE_HOLD, isLive, kickSpot, mateOnLine, nextKick, openMates, receivePass, touchesFor, type PassFact } from './Chance';
+import { ChanceState, RECEIVE_HOLD, chanceFacts, isLive, kickSpot, mateOnLine, nextKick, openMates, receivePass, touchesFor, type PassFact } from './Chance';
+import { Cat } from '../mechanics/Cat';
 import type { GameState } from './GameState';
 
 const mate = (x: number, y: number): MechanicDef => ({ type: 'mate', ...m(x, y) });
@@ -388,5 +389,38 @@ describe('the hold', () => {
   it('the ball is live only in flight and in the net: not while a teammate holds it', () => {
     const states: GameState[] = ['menu', 'ready', 'aiming', 'flight', 'received', 'goal', 'missed', 'replay'];
     expect(states.filter(isLive)).toEqual(['flight', 'goal']);
+  });
+});
+
+describe('the facts a chance hands to scoring', () => {
+  it('counts defender touches over the whole chance, and forgets them on a restart', () => {
+    const chance = new ChanceState(3);
+    chance.touchRival();
+    chance.kicked();
+    chance.received(pass(0, 1));
+    chance.touchRival();
+    expect(chance.rivalTouches).toBe(2);
+    chance.reset();
+    expect(chance.rivalTouches).toBe(0);
+  });
+
+  it('reports the passes, the mates besides the starter, the first kick and the keeper', () => {
+    const level = new Level(def({ mechanics: [mate(4, 8), mate(-4, 8), { type: 'keeper', speed: 160 }] }));
+    const chance = new ChanceState(3);
+    expect(chanceFacts(level, chance)).toEqual({ passes: [], matesTotal: 2, firstKick: true, rivalTouches: 0, mimi: false });
+    chance.kicked();
+    chance.received(pass(0, 1));
+    const facts = chanceFacts(level, chance);
+    expect([facts.passes.length, facts.firstKick]).toEqual([1, false]);
+    chance.reset();
+    // The facts are a copy: a restart does not rewrite a goal already scored.
+    expect(facts.passes).toHaveLength(1);
+  });
+
+  it('knows Mimi from a man in goal', () => {
+    const level = new Level(def({ mechanics: [{ type: 'cat', speed: 160 }] }));
+    expect(level.keeper).toBeInstanceOf(Cat);
+    expect(chanceFacts(level, new ChanceState(1)).mimi).toBe(true);
+    expect(chanceFacts(new Level(def({ mechanics: [] })), new ChanceState(1)).mimi).toBe(true);
   });
 });

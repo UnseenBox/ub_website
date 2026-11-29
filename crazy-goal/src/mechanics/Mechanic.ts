@@ -12,6 +12,8 @@ export interface MechEvent {
   strength: number;
   /** Which player or rival it concerns, when a mechanic has several. */
   ref?: number;
+  /** A save made by a man in goal, not by Mimi. */
+  human?: boolean;
 }
 
 export type MechSink = (e: MechEvent) => void;
