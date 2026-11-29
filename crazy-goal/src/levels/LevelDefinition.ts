@@ -82,7 +82,14 @@ export interface BoundaryDef {
 /** Things in the alley that do more than stand there. Each `type` has one class in
  * src/mechanics and one drawing routine in src/rendering/MechanicArt.ts.
  */
-export type MechanicDef =
+export type MechanicDef = MechanicShape & {
+  /** What it is dressed up as in a chance: the same behaviour in new clothes (see levels/looks). */
+  look?: MechLook;
+};
+
+export type MechLook = 'mimi' | 'invader' | 'mower' | 'camera' | 'drum' | 'sprinkler' | 'rebounder' | 'mud' | 'tunnel';
+
+type MechanicShape =
   /** A stack of tyres: throws the ball back faster than it came. */
   | { type: 'tyre'; x: number; y: number }
   /** An open manhole. The ball drops in and comes out of the other one, same pace, same direction. */
