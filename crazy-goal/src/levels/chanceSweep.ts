@@ -155,6 +155,8 @@ export interface SweepOptions {
   delays?: readonly number[];
   /** An ability on the first kick, for the chances that teach one. */
   boost?: Boost;
+  /** The most kicks tried before giving up, for a search that must end soon whatever the chance. */
+  budget?: number;
 }
 
 const KICKS: readonly Kick[] = [
@@ -200,11 +202,12 @@ function around(from: Point, to: Point, window: number, step: number): number[] 
  * search finds nothing at all, it is run once more over the whole circle (for banks off the far boards).
  */
 export function sweepChance(def: LevelDefinition, o: SweepOptions = {}): ChanceRoute[] {
-  const aimed = search(def, o, false);
-  return aimed.length > 0 ? aimed : search(def, o, true);
+  const left = { kicks: o.budget ?? Infinity };
+  const aimed = search(def, o, false, left);
+  return aimed.length > 0 || left.kicks <= 0 ? aimed : search(def, o, true, left);
 }
 
-function search(def: LevelDefinition, o: SweepOptions, wholeCircle: boolean): ChanceRoute[] {
+function search(def: LevelDefinition, o: SweepOptions, wholeCircle: boolean, left: { kicks: number }): ChanceRoute[] {
   const step = o.stepDeg ?? 3;
   const powers = o.powers ?? [0.35, 0.5, 0.65, 0.8, 1];
   const airPowers = o.airPowers ?? [0.1, 0.2, 0.3, 0.45, 0.65];
@@ -232,7 +235,8 @@ function search(def: LevelDefinition, o: SweepOptions, wholeCircle: boolean): Ch
       for (const kick of KICKS) {
         for (const power of kick.air ? airPowers : powers) {
           for (const angle of angles) {
-            if (routes.length >= maxRoutes) return;
+            if (routes.length >= maxRoutes || left.kicks <= 0) return;
+            left.kicks--;
             const struck: Kick = o.boost && prefix.length === 0 ? { ...kick, boost: o.boost } : kick;
             const leg: Leg = delay > 0 ? { angle, power, kick: struck, delay } : { angle, power, kick: struck };
             const played = replayChance(def, [...prefix, leg]);

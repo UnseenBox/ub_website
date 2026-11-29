@@ -29,6 +29,9 @@ export const CLUBS: Readonly<Record<ClubId, { name: string; kit: Kit }>> = {
   'desert-eagles': { name: 'DESERT EAGLES', kit: { shirt: '#A67C3A', trim: '#6F4518', shorts: '#6F4518', number: '#231103' } },
 };
 
+/** Every club but yours. */
+export const OPPONENTS: readonly ClubId[] = (Object.keys(CLUBS) as ClubId[]).filter((id) => id !== 'kora');
+
 /** Your goalkeeper. */
 export const HOME_KEEPER: Kit = { shirt: '#D9DDE2', trim: '#2F3642', shorts: '#2F3642', number: '#14213D' };
 /** Theirs: the one in the goal you attack. */

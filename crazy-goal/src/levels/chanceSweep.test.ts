@@ -38,6 +38,11 @@ describe('sweepChance', { timeout: 60000 }, () => {
     for (const r of sweepChance({ ...def, touches: 1 }, COARSE)) expect(r.legs).toHaveLength(1);
   });
 
+  it('stops once it has tried as many kicks as its budget', () => {
+    expect(sweepChance(def, { ...COARSE, budget: 0 })).toEqual([]);
+    expect(sweepChance(def, { ...COARSE, budget: 40 }).length).toBeLessThan(sweepChance(def, COARSE).length);
+  });
+
   it('returns no more routes than asked for', () => {
     expect(sweepChance(def, { ...COARSE, maxRoutes: 3 }).length).toBeLessThanOrEqual(3);
   });
