@@ -17,6 +17,8 @@ const AR: Readonly<Record<string, string>> = {
   "LET'S PLAY": 'هيا نلعب',
   'NEW': 'جديد',
   'NEW STADIUM': 'ملعب جديد',
+  'GOAL RUSH': 'سباق الأهداف',
+  '+1 LIFE': 'محاولة إضافية',
   'ONE ON ONE': 'وجهًا لوجه',
   'SWITCH PLAY': 'غيّر الجهة',
   'CROWDED BOX': 'منطقة مزدحمة',
@@ -691,13 +693,10 @@ const AR: Readonly<Record<string, string>> = {
   'CLUB LV {n}': 'نادي المستوى {n}',
   'LEVEL UP! LV {n}': 'ارتقاء! المستوى {n}',
   '+{n} XP': '+{n} خبرة',
-  // FRENZY.
-  'FRENZY': 'جنون',
+  // GOAL RUSH.
   'RUN OVER': 'انتهت الجولة',
   'MENU': 'القائمة',
-  'STREAK {n}': 'سلسلة {n}',
   'SCORE {n}': 'النقاط {n}',
-  'BEST STREAK {n}': 'أفضل سلسلة {n}',
   'GOALS {n}': 'أهداف {n}',
   'COINS EARNED +{n}': 'عملات مكتسبة +{n}',
   // WORLDS and BOSS MATCHES.

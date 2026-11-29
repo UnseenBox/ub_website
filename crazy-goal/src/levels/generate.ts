@@ -1,4 +1,4 @@
-import { CLUBS, type ClubId } from '../../data/clubs';
+import { OPPONENTS } from '../../data/clubs';
 import { chance, mate, rival, wallOf, zone } from '../../data/levels/chance';
 import { m, PITCH } from '../../data/levels/pitch';
 import type { RivalAct } from '../mechanics/Rival';
@@ -50,8 +50,6 @@ const SETUP: Readonly<Record<Difficulty, Setup>> = {
   2: { tier: 2, rivals: [3, 4], mates: [1, 2], keeper: 180, acts: ['stand', 'stand', 'patrol', 'press', 'jump'] },
   3: { tier: 2, rivals: [4, 6], mates: [2, 3], keeper: 210, acts: ['stand', 'patrol', 'press', 'jump', 'slide'] },
 };
-
-const OPPONENTS = (Object.keys(CLUBS) as ClubId[]).filter((id) => id !== 'kora');
 
 /** Tries at standing the players apart before giving up on a seed. */
 const ATTEMPTS = 300;

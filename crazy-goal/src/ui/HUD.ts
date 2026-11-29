@@ -162,13 +162,13 @@ export class Hud {
       if (g.tip.key === 'hint') this.drawHintPill(ctx, g, u, g.tip.text);
       else this.drawTip(ctx, g, u, g.tip.text);
     }
-    // FRENZY: the run's lives, streak and score take the place of the star targets, through the whole run.
-    if (g.frenzy && !g.frenzy.over) {
+    // GOAL RUSH: the run's lives and goals take the place of the star targets, through the whole run.
+    if (g.rush && !g.rush.over) {
       const keys = !cam.portrait && !g.input.pointer.touch && !COARSE.matches;
-      this.drawFrenzyRow(ctx, g, u, left, top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0));
+      this.drawRushRow(ctx, g, u, left, top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0));
     }
     // What each star needs, in the corner of the screen where nothing else is, and only while aiming.
-    if ((g.state === 'ready' || g.state === 'aiming') && !g.paused && g.shotRule === 'free' && g.level.index >= 0 && !g.duel.active && !g.frenzy) {
+    if ((g.state === 'ready' || g.state === 'aiming') && !g.paused && g.shotRule === 'free' && g.level.index >= 0 && !g.duel.active && !g.rush) {
       const keys = !cam.portrait && !g.input.pointer.touch && !COARSE.matches;
       const colTop = top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0);
       // A lesson teaches without them: the stars are for later.
@@ -466,9 +466,9 @@ export class Hud {
     ctx.textBaseline = 'alphabetic';
   }
 
-  /** FRENZY: the run's lives (balls), streak and score, in one pill where the star targets sit. */
-  private drawFrenzyRow(ctx: CanvasRenderingContext2D, g: Game, u: number, left: number, colTop: number): void {
-    const run = g.frenzy;
+  /** GOAL RUSH: the run's lives (balls) and goals, in one pill where the star targets sit. */
+  private drawRushRow(ctx: CanvasRenderingContext2D, g: Game, u: number, left: number, colTop: number): void {
+    const run = g.rush;
     if (!run) return;
     const cam = g.camera;
     const { arena } = g.level.def;
@@ -476,19 +476,19 @@ export class Hud {
     if (!cam.portrait) {
       ctx.translate(left, colTop);
       ctx.scale(u, u);
-      this.frenzyPill(ctx, 0, 0, run, false);
+      this.rushPill(ctx, 0, 0, run, false);
     } else {
       ctx.translate(arena.x + arena.w / 2, Math.max(cam.visible.y + 74 * u, arena.y - 215));
       ctx.scale(u, u);
-      this.frenzyPill(ctx, 0, 0, run, true);
+      this.rushPill(ctx, 0, 0, run, true);
     }
     ctx.restore();
     ctx.globalAlpha = 1;
     ctx.textBaseline = 'alphabetic';
   }
 
-  private frenzyPill(ctx: CanvasRenderingContext2D, x: number, y: number, run: NonNullable<Game['frenzy']>, centred: boolean): void {
-    const label = `${tr('STREAK {n}', { n: run.streak })}   ${tr('SCORE {n}', { n: run.score })}`;
+  private rushPill(ctx: CanvasRenderingContext2D, x: number, y: number, run: NonNullable<Game['rush']>, centred: boolean): void {
+    const label = tr('GOALS {n}', { n: run.goals });
     const size = 13;
     const h = 34;
     ctx.font = `900 ${size}px ${FONT}`;

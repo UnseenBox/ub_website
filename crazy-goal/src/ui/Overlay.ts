@@ -47,8 +47,8 @@ export interface OverlayHandlers {
   home(): void;
   /** Portals without duels (their server lives elsewhere) hide the tile. */
   canDuel(): boolean;
-  /** FRENZY: start an endless run. */
-  frenzy(): void;
+  /** GOAL RUSH: start a run. */
+  rush(): void;
   /** A rewarded ad for coins, from the pause menu. */
   reward(): void;
   levels(): void;
@@ -114,8 +114,8 @@ export interface MenuInfo {
   club: { level: number; xp: number; need: number };
   /** STREET LEAGUE: the table, the prizes, and any season result whose prize is unclaimed. */
   league: LeagueInfo;
-  /** FRENZY: whether it is open, and the best streak. */
-  frenzy: { unlocked: boolean; best: number };
+  /** GOAL RUSH: whether it is open, and the most goals in a run. */
+  rush: { unlocked: boolean; best: number };
 }
 
 /** WORLD COMPLETE, as the panel shows it: the world, its stars, its reward, and the stadium that comes next. */
@@ -245,8 +245,8 @@ export class Overlay {
   private readonly worldBody: HTMLElement;
   private readonly worldHeading: HTMLElement;
   private readonly storeButton: HTMLElement;
-  private readonly frenzyButton: HTMLButtonElement;
-  private readonly frenzyBest: HTMLElement;
+  private readonly rushButton: HTMLButtonElement;
+  private readonly rushBest: HTMLElement;
   private readonly runOverScreen: HTMLElement;
   private readonly runOverBody: HTMLElement;
   private readonly leagueScreen: HTMLElement;
@@ -367,12 +367,12 @@ export class Overlay {
     // A duel against a friend, where the server is reachable.
     const secondary = el('div', 'menu-secondary');
     if (handlers.canDuel()) secondary.append(button('menu-duel', 'DUEL A FRIEND', handlers.duel));
-    // FRENZY: the big secondary button, once match 4 has been cleared; its best streak shows under the name.
-    this.frenzyButton = button('menu-frenzy', '', () => handlers.frenzy());
-    this.frenzyBest = el('span', 'menu-frenzy-best', '');
-    this.frenzyButton.append(el('span', 'menu-frenzy-label', 'FRENZY'), this.frenzyBest);
-    this.frenzyButton.hidden = true;
-    secondary.append(this.frenzyButton);
+    // GOAL RUSH: the big secondary button, once chance 1-6 is done; the best run shows under the name.
+    this.rushButton = button('menu-frenzy', '', () => handlers.rush());
+    this.rushBest = el('span', 'menu-frenzy-best', '');
+    this.rushButton.append(el('span', 'menu-frenzy-label', 'GOAL RUSH'), this.rushBest);
+    this.rushButton.hidden = true;
+    secondary.append(this.rushButton);
 
     const menuPanel = el('div', 'menu-panel');
     menuPanel.append(mark, hero, shortcuts, secondary);
@@ -458,7 +458,7 @@ export class Overlay {
     this.worldHeading = el('h2', 'panel-title', 'WORLD COMPLETE');
     worldSheet.append(this.worldHeading, this.worldBody);
     this.worldScreen.append(worldSheet);
-    // RUN OVER: a FRENZY run has ended: its streak, score, the best streak, and the coins it paid.
+    // RUN OVER: a GOAL RUSH run has ended: its goals, the best run, and the coins it paid.
     this.runOverScreen = el('div', 'screen levels world');
     const runOverSheet = el('div', 'sheet sheet-wide world-sheet');
     this.runOverBody = el('div', 'world-body');
@@ -608,8 +608,8 @@ export class Overlay {
     this.clubLabel.parentElement?.setAttribute('aria-label', `${tr('CLUB LV {n}', { n: club.level })}, ${club.xp} / ${club.need}`);
     this.renderLeague(info.league);
     this.renderResult(info.league.pending);
-    this.frenzyButton.hidden = !info.frenzy.unlocked;
-    this.frenzyBest.textContent = tr('BEST {n}', { n: info.frenzy.best });
+    this.rushButton.hidden = !info.rush.unlocked;
+    this.rushBest.textContent = tr('BEST {n}', { n: info.rush.best });
     return info;
   }
 
@@ -781,22 +781,27 @@ export class Overlay {
     );
   }
 
-  /** RUN OVER: the stats of a FRENZY run, with AGAIN (a new run) and MENU. */
-  showRunOver(stats: { streak: number; score: number; best: number; coins: number; goals: number }, onAgain: () => void, onMenu: () => void): void {
+  /** RUN OVER: the goals of a GOAL RUSH run, with AGAIN (a new run), MENU, and `onExtra` for one more life. */
+  showRunOver(stats: { goals: number; best: number; coins: number }, onAgain: () => void, onMenu: () => void, onExtra?: () => void): void {
+    const leave = (then: () => void) => (): void => {
+      this.show(null);
+      then();
+    };
+    const extra: HTMLElement[] = [];
+    if (onExtra) {
+      // The card stays until the ad has paid: a failed ad leaves the player where they were.
+      const life = button('btn btn-sun run-life', '', onExtra);
+      life.textContent = `${tr('+1 LIFE')} \u25b6`;
+      life.setAttribute('aria-label', `${tr('+1 LIFE')}. ${tr('WATCH AN AD')}`);
+      extra.push(life);
+    }
     this.runOverBody.replaceChildren(
-      el('p', 'world-stars', tr('STREAK {n}', { n: stats.streak })),
-      el('p', 'world-name', tr('SCORE {n}', { n: stats.score })),
-      el('p', 'world-stars', tr('BEST STREAK {n}', { n: stats.best })),
-      el('p', 'world-stars', tr('GOALS {n}', { n: stats.goals })),
+      el('p', 'world-name', tr('GOALS {n}', { n: stats.goals })),
+      el('p', 'world-stars', tr('BEST {n}', { n: stats.best })),
       el('p', 'world-reward', tr('COINS EARNED +{n}', { n: stats.coins })),
-      button('btn btn-primary run-again', 'AGAIN', () => {
-        this.show(null);
-        onAgain();
-      }),
-      button('btn btn-ghost run-menu', 'MENU', () => {
-        this.show(null);
-        onMenu();
-      }),
+      ...extra,
+      button('btn btn-primary run-again', 'AGAIN', leave(onAgain)),
+      button('btn btn-ghost run-menu', 'MENU', leave(onMenu)),
     );
     this.show(this.runOverScreen);
   }
@@ -1001,10 +1006,10 @@ export class Overlay {
     if (p >= 0) this.nextButton.style.setProperty('--ring', p.toFixed(3));
   }
 
-  setResult(visible: boolean, hasNext: boolean, double = false, frenzy = false): void {
+  setResult(visible: boolean, hasNext: boolean, double = false, oneTry = false): void {
     this.result.hidden = !visible;
-    // In a run a shot is one-off: the card offers the next match only, no AGAIN.
-    this.result.classList.toggle('is-frenzy', frenzy);
+    // In a run a shot is one-off: the card offers the next chance only, no AGAIN.
+    this.result.classList.toggle('is-frenzy', oneTry);
     this.doubleButton.hidden = !(visible && double);
     this.nextButton.textContent = tr(hasNext ? 'NEXT MATCH' : 'STADIUMS');
   }

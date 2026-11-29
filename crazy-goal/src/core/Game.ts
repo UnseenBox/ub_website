@@ -3,7 +3,8 @@ import { BOOST_COSTS } from '../abilities/Cards';
 import { abilityPrice, aimScale, curlScale, nextPrice, noUpgrades, powerScale, UPGRADES, type UpgradeId } from '../progression/Upgrades';
 import { CLUB_START, ballIsOpen, gainXp, nextLockedBall, xpForScore, xpToNext, type LevelReward } from '../progression/Club';
 import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pendingResult, prizeFor, seasonClock, settleLeague, standings } from '../progression/League';
-import { FRENZY_COIN_PER_GOAL, frenzyPool, frenzyUnlocked, livesAfterGoal, newFrenzyRun, type FrenzyRun } from '../progression/Frenzy';
+import { newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed, rushUnlocked, type RushRun } from '../progression/Rush';
+import { generateChance } from '../levels/generate';
 import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle } from '../progression/Worlds';
 import { bonusMet } from '../scoring/Bonus';
 import { AudioManager } from '../audio/AudioManager';
@@ -300,8 +301,10 @@ export class Game {
   advanceT = -1;
   /** WORLDS: the world a boss match has just completed, whose panel is due after the celebration. */
   pendingWorld: WorldInfo | null = null;
-  /** FRENZY: the run in progress, or null on the campaign. */
-  frenzy: FrenzyRun | null = null;
+  /** GOAL RUSH: the run in progress, or null on the campaign. */
+  rush: RushRun | null = null;
+  /** The RUN OVER card has been put up for this run. */
+  private rushCardUp = false;
   /** The last solo goal was the level's first clear, and its coins have been doubled by an ad. */
   private goalFirstClear = false;
   private goalDoubled = false;
@@ -407,7 +410,9 @@ export class Game {
       resume: () => this.setPaused(false),
       restart: () => {
         this.setPaused(false);
-        this.resetShot();
+        // In a run each chance is one try: RESTART begins the run again, never the same chance for free.
+        if (this.rush) this.startRush();
+        else this.resetShot();
       },
       pause: () => this.setPaused(true),
       home: () => this.returnToMenu(),
@@ -430,7 +435,7 @@ export class Game {
       stars: () => ({ n: this.totalStars(), max: this.maxStars() }),
       menuInfo: () => this.menuInfo(),
       claimSeasonPrize: () => this.claimSeasonPrize(),
-      frenzy: () => this.startFrenzy(),
+      rush: () => this.startRush(),
       store: () => this.storeInfo(),
       shopOpen: () => shopOpen(this.save.data, this.levels),
       buyUpgrade: (id) => this.buyUpgrade(id),
@@ -632,7 +637,7 @@ export class Game {
       newBall: this.unseenBalls().length > 0,
       club: { level: this.save.data.club.level, xp: this.save.data.club.xp, need: xpToNext(this.save.data.club.level) },
       league: this.leagueInfo(),
-      frenzy: { unlocked: frenzyUnlocked((id) => this.save.data.levels[id]?.goals ?? 0), best: this.save.data.rushBest },
+      rush: { unlocked: rushUnlocked(this.save.data, this.levels), best: this.save.data.rushBest },
     };
   }
 
@@ -660,7 +665,7 @@ export class Game {
     data.worlds = [];
     this.pendingWorld = null;
     data.rushBest = 0;
-    this.frenzy = null;
+    this.rush = null;
     this.skin = skinOf('tex-hex');
     this.save.save();
     // Back to the title card, not into a match: a live match under the menu leaves the in-match controls
@@ -759,6 +764,8 @@ export class Game {
       this.disarm();
       this.save.save();
     }
+    // A chance of the career ends any run that was going.
+    this.rush = null;
     this.shotRule = 'free';
     this.onShotEnd = null;
     this.clearDuelState();
@@ -772,6 +779,7 @@ export class Game {
    * saved, and it allows exactly one shot.
    */
   loadCustom(def: LevelDefinition): void {
+    this.rush = null;
     this.shotRule = 'single';
     this.clearDuelState();
     this.duelLook = null;
@@ -779,7 +787,7 @@ export class Game {
     this.install(new Level(def, -1), freshLevelRecord());
   }
 
-  /** Development: any definition as a solo match outside the campaign (no save, no next). */
+  /** Any definition as a solo match outside the campaign (no save, no next): GOAL RUSH, and development. */
   loadTrial(def: LevelDefinition): void {
     this.shotRule = 'free';
     this.onShotEnd = null;
@@ -1136,7 +1144,7 @@ export class Game {
   /** Back to the title card, on the furthest solo houma reached. */
   returnToMenu(): void {
     portal.gameplayStop();
-    this.frenzy = null;
+    this.rush = null;
     // Silence first, so loading the menu's backdrop stadium does not start its crowd for a moment.
     this.soundInMatch = false;
     this.audio.setMusicOn(false);
@@ -1228,7 +1236,7 @@ export class Game {
 
   /** SKIP, after many misses on a chance never scored: it asks an ad once the first free one is spent. */
   private skipOffer(): { ad: boolean } | null {
-    if (this.shotRule !== 'free' || this.frenzy || this.duel.active || !this.controlsAllowed()) return null;
+    if (this.shotRule !== 'free' || this.rush || this.duel.active || !this.controlsAllowed()) return null;
     // Between attempts only, so the misses counted are whole ones.
     if (this.state !== 'ready' || !this.chance.fresh) return null;
     const index = this.level.index;
@@ -1358,8 +1366,8 @@ export class Game {
   /** Between houmas: the portal may take a midgame break first, then the next street loads. */
   nextLevel(): void {
     this.audio.stop('goal');
-    if (this.frenzy) {
-      this.frenzyNextShot();
+    if (this.rush) {
+      this.rushNextChance();
       return;
     }
     if (this.level.index + 1 >= this.levels.length) {
@@ -1535,7 +1543,7 @@ export class Game {
     this.goalCine = false;
     this.strike = { x: b.x, y: b.y, air: kick.air };
     // An attempt is a whole chance: only its first kick counts one.
-    if (this.chance.fresh && !this.frenzy) this.record.attempts++;
+    if (this.chance.fresh && !this.rush) this.record.attempts++;
     this.chance.kicked();
     this.save.save();
     this.setState('flight');
@@ -1715,75 +1723,76 @@ export class Game {
     this.save.save();
   }
 
-  /** FRENZY: an endless run of random cleared matches, one shot each, with three lives. */
-  startFrenzy(): void {
-    if (!frenzyUnlocked((id) => this.save.data.levels[id]?.goals ?? 0)) return;
+  /** GOAL RUSH: chances that never run out, one try each, three lives. */
+  startRush(): void {
+    if (!rushUnlocked(this.save.data, this.levels)) return;
     this.audio.unlock();
     this.sounds.ui();
     this.overlay.hide();
     this.paused = false;
-    this.frenzy = newFrenzyRun();
+    this.rush = newRushRun(Math.floor(Math.random() * 1e9));
+    this.rushCardUp = false;
     portal.gameplayStart();
     this.remember('game');
-    this.frenzyNextShot();
+    this.rushNextChance();
   }
 
-  /** The next match of the run, picked at random from the matches already cleared, ready for its one shot. */
-  private frenzyNextShot(): void {
-    const run = this.frenzy;
+  /** The run's next chance, ready for its one try. */
+  private rushNextChance(): void {
+    const run = this.rush;
     if (!run || run.over) return;
-    const cleared = this.levels
-      .map((_, i) => i)
-      .filter((i) => (this.save.data.levels[this.levels[i].id]?.goals ?? 0) > 0);
-    const pool = frenzyPool(cleared, (i) => chapterOf(i), run.goals);
-    if (pool.length === 0) return;
-    const index = pool[Math.floor(Math.random() * pool.length)];
     this.overlay.hide();
-    this.loadLevel(index);
+    this.loadTrial(generateChance(rushSeed(run), rushDifficulty(run.goals)));
   }
 
-  /** A goal in a run: the streak, the score, two coins, a bonus life every five goals, and the best streak kept. */
-  private frenzyScored(total: number): void {
-    const run = this.frenzy;
+  /** A goal in a run: its coins at once, and the most goals in a run kept. */
+  private rushScored(): void {
+    const run = this.rush;
     if (!run) return;
-    run.goals++;
-    run.streak++;
-    run.bestStreak = Math.max(run.bestStreak, run.streak);
-    run.score += total;
-    run.lives = livesAfterGoal(run.lives, run.goals);
-    run.coins += FRENZY_COIN_PER_GOAL;
-    this.goalCoins = FRENZY_COIN_PER_GOAL;
-    this.save.data.coins += FRENZY_COIN_PER_GOAL;
-    if (run.streak > this.save.data.rushBest) this.save.data.rushBest = run.streak;
+    const next = rushGoal(run);
+    this.rush = next;
+    this.goalCoins = next.coins - run.coins;
+    this.save.data.coins += this.goalCoins;
+    this.save.data.rushBest = Math.max(this.save.data.rushBest, next.goals);
   }
 
-  /** A miss in a run: a life goes, and the streak breaks. */
-  private frenzyMissed(): void {
-    const run = this.frenzy;
+  /** The missed try is over: the next chance while a life is left, otherwise the run ends. */
+  private rushAdvance(): void {
+    const run = this.rush;
     if (!run) return;
-    run.lives--;
-    run.streak = 0;
+    if (run.over) this.rushOver();
+    else this.rushNextChance();
   }
 
-  /** The missed shot is over: the next match starts while a life is left, otherwise the run ends. */
-  private frenzyAdvance(): void {
-    const run = this.frenzy;
-    if (!run || run.over) return;
-    if (run.lives <= 0) this.frenzyOver();
-    else this.frenzyNextShot();
-  }
-
-  /** RUN OVER: the streak, the score, the best streak kept, and the coins the run paid. */
-  private frenzyOver(): void {
-    const run = this.frenzy;
-    if (!run || run.over) return;
-    run.over = true;
+  /** RUN OVER: the goals, the best run, the coins, and once a run another life for an ad. */
+  private rushOver(): void {
+    const run = this.rush;
+    if (!run || this.rushCardUp) return;
+    this.rushCardUp = true;
     portal.gameplayStop();
     this.save.save();
+    const extra = !run.continued && this.rewardReady();
+    if (extra) this.events.emit('AD_OFFERED', { kind: 'life' });
     this.overlay.showRunOver(
-      { streak: run.bestStreak, score: run.score, best: this.save.data.rushBest, coins: run.coins, goals: run.goals },
-      () => this.startFrenzy(),
+      { goals: run.goals, best: this.save.data.rushBest, coins: run.coins },
+      () => this.startRush(),
       () => this.returnToMenu(),
+      extra ? () => this.claimLife() : undefined,
+    );
+  }
+
+  private claimLife(): void {
+    const run = this.rush;
+    if (!run) return;
+    portal.rewarded(
+      this,
+      () => {
+        this.rush = rushContinue(run);
+        this.rushCardUp = false;
+        portal.gameplayStart();
+        this.rushNextChance();
+      },
+      (granted) => this.events.emit('AD_DONE', { kind: 'life', granted }),
     );
   }
 
@@ -1836,19 +1845,19 @@ export class Game {
     let card = scoreShot(facts, this.record.best, this.level.def.stars);
     const firstClear = this.record.goals === 0;
     const starsBefore = this.record.stars;
-    // A FRENZY shot keeps the campaign's records, stars, coins and rewards out of it.
-    const frenzy = this.frenzy !== null;
-    const campaign = this.shotRule === 'free' && !frenzy;
+    // A GOAL RUSH goal keeps the campaign's records, stars, coins and rewards out of it.
+    const rush = this.rush !== null;
+    const campaign = this.shotRule === 'free' && !rush;
     // A chance with a task keeps each star on its own: this goal adds the ones it won to those the level has.
     const task = this.level.def.task;
     const mask = task ? starMask(card.total, this.level.def.stars[0], bonusMet(task, facts)) : 0;
-    if (task) card = { ...card, stars: starCount(frenzy ? mask : this.record.mask | mask) };
+    if (task) card = { ...card, stars: starCount(rush ? mask : this.record.mask | mask) };
     this.goalFirstClear = campaign && firstClear;
     this.goalDoubled = false;
     this.missStreak = 0;
     this.stuckAnnounced = false;
     if (campaign) this.learn(this.guideDef());
-    if (!frenzy) this.record.goals++;
+    if (!rush) this.record.goals++;
     this.lastScore = card.total;
     this.goalCoins = 0;
     this.goalXp = 0;
@@ -1875,7 +1884,7 @@ export class Game {
     if (campaign) this.awardClub(card.total);
     if (campaign) this.completeWorldIfBoss();
     if (campaign) this.awardLeague(Math.max(0, card.stars - starsBefore));
-    if (frenzy) this.frenzyScored(card.total);
+    if (rush) this.rushScored();
     this.save.save();
     this.ballGap = campaign ? this.starsToNextBall() : null;
     if (campaign) this.events.emit('LEVEL_GOAL', { level: this.level.index + 1, stars: card.stars, score: card.total, attempts: this.record.attempts, firstClear, bounces: card.bounces });
@@ -1917,11 +1926,11 @@ export class Game {
     b.bend = 0;
     this.path.push(b.x, b.y);
     this.missKind = forced ?? classifyMiss(this.analyzer.finish(false, b, this.level.goal, this.level.hasKeeper, chanceFacts(this.level, this.chance)));
-    if (this.shotRule === 'free' && !this.frenzy) {
+    if (this.shotRule === 'free' && !this.rush) {
       this.missStreak++;
     }
     this.setState('missed');
-    if (this.frenzy) this.frenzyMissed();
+    if (this.rush) this.rush = rushMiss(this.rush);
     this.events.emit('SHOT_FAILED', { kind: this.missKind, x: b.x, y: b.y });
     if (this.shotRule === 'single') this.onShotEnd?.({ goal: false, score: 0, path: this.path, events: this.shotEvents, movers: this.shotMovers });
   }
@@ -1929,9 +1938,9 @@ export class Game {
   /** A retry is gameplay again: the goal that stopped the portal must hand it back. */
   private retryShot(): void {
     if (this.state === 'menu') return;
-    if (this.frenzy) {
-      // In a run a press after a miss moves on to the next match, never back to the same one.
-      if (this.state === 'missed') this.frenzyAdvance();
+    if (this.rush) {
+      // In a run a press after a miss moves on to the next chance, never back to the same one.
+      if (this.state === 'missed') this.rushAdvance();
       return;
     }
     this.resetShot();
@@ -2088,7 +2097,7 @@ export class Game {
     if (!want) this.advanceT = -1;
     else if (this.goalFirstClear && this.advanceT < 0) this.advanceT = 0;
     const double = want && this.doubleOffer();
-    this.overlay.setResult(want, this.frenzy !== null || (this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, this.frenzy !== null);
+    this.overlay.setResult(want, this.rush !== null || (this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, this.rush !== null);
     if (double) this.events.emit('AD_OFFERED', { kind: 'double' });
     if (want && !force) {
       if (!this.paused) this.offerBallToast();
@@ -2118,9 +2127,9 @@ export class Game {
 
     if (this.state === 'received' && this.stateT >= RECEIVE_HOLD) this.offerNextKick();
 
-    if (this.frenzy) {
-      // In a run the missed shot is over: a short beat later the next match starts, or the run ends.
-      if (this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) this.frenzyAdvance();
+    if (this.rush) {
+      // In a run the missed try is over: a short beat later the next chance starts, or the run ends.
+      if (this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) this.rushAdvance();
     } else if (this.shotRule === 'free' && this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) this.resetShot();
     this.abilities.refresh(BOOST_COSTS);
   }
