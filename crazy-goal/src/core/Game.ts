@@ -1,6 +1,6 @@
 import type { Boost } from '../abilities/Cards';
 import { BOOST_COSTS } from '../abilities/Cards';
-import { abilityPrice, aimScale, curlScale, nextPrice, noUpgrades, powerScale, UPGRADES, type UpgradeId } from '../progression/Upgrades';
+import { abilityPrice, aimScale, curlScale, gearNeedsStage, nextPrice, noUpgrades, powerScale, UPGRADES, type UpgradeId } from '../progression/Upgrades';
 import { CLUB_START, ballIsOpen, gainXp, nextLockedBall, xpForScore, xpToNext, type LevelReward } from '../progression/Club';
 import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pendingResult, prizeFor, seasonClock, settleLeague, standings } from '../progression/League';
 import { RUSH, newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed, rushUnlocked, type RushRun } from '../progression/Rush';
@@ -1054,8 +1054,10 @@ export class Game {
 
   /** Buys the next level of a shot upgrade. False when it is maxed or the coins are short. */
   private buyUpgrade(id: UpgradeId): boolean {
-    const price = nextPrice(id, this.save.data.upgrades[id]);
-    if (price === null || this.save.data.coins < price) return false;
+    const level = this.save.data.upgrades[id];
+    const price = nextPrice(id, level);
+    // Level k is sold only once the career has reached stage k.
+    if (price === null || chapterOf(this.furthestUnlocked()) < gearNeedsStage(level + 1) || this.save.data.coins < price) return false;
     this.save.data.coins -= price;
     this.save.data.upgrades[id] += 1;
     this.save.save();
