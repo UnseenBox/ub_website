@@ -3,13 +3,14 @@ import { audio } from '../audio/AudioManager';
 import { starTotals } from '../systems/Campaign';
 import { profile } from '../systems/Profile';
 import { endlessOpen } from '../systems/Retention';
-import { MONO, STENCIL, button } from '../ui/widgets';
+import { BODY, C, STENCIL, centreRow, chip, portraitTexture, pushButton, text } from '../ui/kit';
+import { backdrop } from '../rendering/Margins';
 import { VIEW } from './config';
 
 type Line = { who?: string; text: string };
 
 export interface EndingData {
-  /** The act just finished: 3 (the Heart) leads into Act 4; 4 (the Bloom) is the last word. */
+  /** The act just finished: 3 (the Heart) leads into Act 4, 4 (the Gorger) into Act 5, and 5 is the last word. */
   act?: number;
 }
 
@@ -18,7 +19,7 @@ const ACT3_LINES: Line[] = [
   { text: 'The Heart stopped at 04:12. By sunrise the fog had drawn back off Harlow Valley for the first time in six weeks.' },
   { who: 'HALE', text: 'Every bunker on the Fogline is reporting clear skies. We held, Warden. Then we pushed. Then we won.' },
   { who: 'VARGA', text: 'I will testify. Everything we did at Meridian goes on the record, and every name it took goes on the memorial.' },
-  { who: 'DOT', text: 'I am keeping the railgun. For research.' },
+  { who: 'DOT', text: 'I am keeping the M82. For research.' },
   { who: 'KESTREL', text: 'First flight in weeks with nothing to shoot at. It is boring. I love it.' },
   { text: 'Three days later, a farmer north of the quarry reported a grey haze over his well.' },
   { who: 'VARGA', text: 'The Heart was a culture, Warden. Cultures leave spores. It will come back, and the line has to be ready.' },
@@ -32,6 +33,16 @@ const ACT4_LINES: Line[] = [
   { who: 'VESNA', text: 'I will miss the mortar. Do not tell anyone I said that.' },
   { who: 'ROOK', text: 'First thing I am doing is sleeping for a week.' },
   { who: 'DOT', text: 'The farm bunker stays, though. I am keeping it oiled. Just in case.' },
+  { who: 'HALE', text: 'Warden, the summit village in the high pass has stopped answering. Pack your rifle.' },
+];
+
+/** After the twin giants: the pass is held, and the campaign is over. */
+const ACT5_LINES: Line[] = [
+  { text: 'It snowed on the pass for three days. When it stopped, there was no fog anywhere between the mountains and the sea.' },
+  { who: 'VARGA', text: 'No spores in the snow. No seeds in the rock. This time I checked twice.' },
+  { who: 'VESNA', text: 'I will miss the mortar. Do not tell anyone I said that.' },
+  { who: 'ROOK', text: 'First thing I am doing is sleeping for a week.' },
+  { who: 'DOT', text: 'The farm bunker stays, though. I am keeping it oiled. Just in case.' },
   { who: 'HALE', text: 'Warden: thank you. Every one of them got home because you held.' },
 ];
 
@@ -41,27 +52,40 @@ export class EndingScene extends Phaser.Scene {
   }
 
   create(data: EndingData = {}): void {
-    const finalAct = (data.act ?? 3) >= 4;
-    const LINES = finalAct ? ACT4_LINES : ACT3_LINES;
+    const act = data.act ?? 3;
+    const finalAct = act >= 5;
+    const LINES = finalAct ? ACT5_LINES : act === 4 ? ACT4_LINES : ACT3_LINES;
     this.input.setDefaultCursor('default');
-    this.add.rectangle(0, 0, VIEW.width, VIEW.height, 0x0a0b09).setOrigin(0);
+    backdrop(this, 0x0a0b09);
     // A pale dawn rising behind the text.
-    const dawn = this.add.rectangle(0, VIEW.height, VIEW.width, VIEW.height, 0xd8c090, 0.0).setOrigin(0, 1);
+    const dawn = backdrop(this, 0xd8c090, 0);
     this.tweens.add({ targets: dawn, fillAlpha: 0.12, duration: 9000 });
-    this.add.text(VIEW.centerX, 70, finalAct ? 'CLEAR SKIES' : 'THE FOG LIFTS', { fontFamily: STENCIL, fontSize: '56px', color: '#e8e0c0', stroke: '#000', strokeThickness: 6 }).setOrigin(0.5);
+    text(this, VIEW.centerX, 62, finalAct ? 'THE LINE HOLDS' : act === 4 ? 'CLEAR SKIES' : 'THE FOG LIFTS', { size: 56, font: STENCIL, color: C.title }).setOrigin(0.5);
     const p = profile.get();
     const stars = starTotals(p);
-    this.add.text(VIEW.centerX, 118, finalAct ? `CAMPAIGN COMPLETE  ·  ★ ${stars.earned}/${stars.total}` : `ACT 3 COMPLETE  ·  ★ ${stars.earned}/${stars.total}`, { fontFamily: MONO, fontSize: '15px', color: '#e8c060' }).setOrigin(0.5);
+    centreRow([
+      chip(this, { icon: 'check', iconColor: C.ok, text: finalAct ? 'CAMPAIGN' : `ACT ${act}`, tone: 'green', size: 18 }),
+      chip(this, { icon: 'star', text: `${stars.earned}/${stars.total}`, tone: 'gold', size: 18 }),
+    ], VIEW.centerX, 120);
 
-    let y = 170;
-    const texts: Phaser.GameObjects.Text[] = [];
+    // The story, line by line: narration centred, radio lines beside the speaker's portrait.
+    let y = 154;
+    const texts: (Phaser.GameObjects.Text | Phaser.GameObjects.Image)[] = [];
     LINES.forEach((l, i) => {
-      const t = this.add.text(VIEW.centerX, y, l.who ? `${l.who}: ${l.text}` : l.text, {
-        fontFamily: MONO, fontSize: '16px', color: l.who ? '#d0ccb4' : '#a8b8a0', align: 'center', wordWrap: { width: 900 }, lineSpacing: 4,
-      }).setOrigin(0.5, 0).setAlpha(0);
-      y += t.height + 16;
-      texts.push(t);
-      this.tweens.add({ targets: t, alpha: 1, duration: 900, delay: 600 + i * 1700 });
+      const shown: (Phaser.GameObjects.Text | Phaser.GameObjects.Image)[] = [];
+      if (l.who) {
+        const who = text(this, 268, y, l.who, { size: 13, color: C.brass, bold: true, spacing: 2 });
+        const said = text(this, 268, y + 17, l.text, { size: 17, font: BODY, wrap: 790 });
+        shown.push(this.add.image(230, y + 23, portraitTexture(this, l.who, 44)).setScale(0.5), who, said);
+        y += Math.max(54, said.height + 28);
+      } else {
+        const said = text(this, VIEW.centerX, y, l.text, { size: 17, font: BODY, color: C.soft, wrap: 900, align: 'center' }).setOrigin(0.5, 0);
+        shown.push(said);
+        y += said.height + 14;
+      }
+      for (const o of shown) o.setAlpha(0);
+      texts.push(...shown);
+      this.tweens.add({ targets: shown, alpha: 1, duration: 900, delay: 600 + i * 1700 });
     });
     const end = 600 + LINES.length * 1700;
     let shown = false;
@@ -69,12 +93,12 @@ export class EndingScene extends Phaser.Scene {
       if (shown) return;
       shown = true;
       audio.play('wave_clear', { volume: 0.6, rate: 0.8 });
-      const hook = !finalAct
-        ? 'ACT 4 — THE FOG RETURNS waits on the map, once you have the stars for it.'
-        : endlessOpen(p) ? 'LAST STAND and Veteran missions are waiting: see how long the line holds.' : '';
-      if (hook) this.add.text(VIEW.centerX, VIEW.height - 130, hook, { fontFamily: MONO, fontSize: '15px', color: '#e8c060' }).setOrigin(0.5);
-      button(this, VIEW.centerX - 170, VIEW.height - 70, 300, 50, 'TO THE HQ', () => this.scene.start('HQ', { tab: 'endless' }), 10, 0x5fae3c);
-      button(this, VIEW.centerX + 170, VIEW.height - 70, 300, 50, 'VALLEY MAP  [ENTER]', () => this.scene.start('Map'), 10, 0xc8a040);
+      const next = !finalAct
+        ? chip(this, { icon: 'lock', text: `ACT ${act + 1}`, tone: 'gold', size: 18 })
+        : endlessOpen(p) ? chip(this, { icon: 'wave', text: 'LAST STAND · VETERAN', tone: 'gold', size: 18 }) : null;
+      if (next) centreRow([next], VIEW.centerX, VIEW.height - 118);
+      pushButton(this, VIEW.centerX - 150, VIEW.height - 56, { w: 260, h: 56, size: 26, icon: 'radio', label: 'HQ', onClick: () => this.scene.start('HQ', { tab: 'endless' }) });
+      pushButton(this, VIEW.centerX + 150, VIEW.height - 56, { w: 260, h: 56, size: 26, icon: 'map', label: 'MAP', key: 'ENTER', tone: 'go', onClick: () => this.scene.start('Map') });
       this.input.keyboard!.once('keydown-ENTER', () => this.scene.start('Map'));
     };
     this.time.delayedCall(end, finish);

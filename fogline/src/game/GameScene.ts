@@ -1,9 +1,12 @@
 import Phaser from 'phaser';
+import { BLEED, MAX_SCREEN, SCREEN, designPoint } from './screen';
 import { audio, LoopHandle } from '../audio/AudioManager';
 import { BUNKER_UPGRADE, DEFENSES, MODS, REPAIR_AMOUNT, SUPPORT, WALL_DURATION } from '../data/upgrades';
-import { CLASSIC_WEAPONS, MOUNTED_WEAPONS, WEAPONS, WEAPON_ORDER, WeaponDef, weaponById } from '../data/weapons';
+import { MOUNTED_WEAPONS, WEAPONS, WEAPON_ORDER, WeaponDef, weaponById } from '../data/weapons';
 import { ENEMIES } from '../data/enemies';
-import { MissionDef, TRAINING, newEnemiesInMissionWave, plural } from '../data/missions';
+import { stripChips, threatTags } from '../ui/messages';
+import { ITEM_ICON } from '../ui/iconPaths';
+import { MissionDef, newEnemiesInMissionWave } from '../data/missions';
 import { newEnemiesInWave } from '../data/waves';
 import { FIELD, VIEW } from './config';
 import { DEPTH } from './depths';
@@ -20,7 +23,7 @@ import { EconomyManager } from '../systems/EconomyManager';
 import { EnemyManager } from '../systems/EnemyManager';
 import { Fx } from '../systems/Fx';
 import {
-  applyResult, bonusText, focusUnlocked, veteranMission, missionArsenal, MissionResult, nextMission, playerBunkerHealth, playerWeapon,
+  applyResult, focusUnlocked, veteranMission, missionArsenal, MissionResult, nextMission, playerBunkerHealth, playerWeapon,
 } from '../systems/Campaign';
 import type { RecruitId } from '../data/squad';
 import { DropReward, FieldObjects } from '../systems/FieldObjects';
@@ -37,13 +40,19 @@ import type { ResultsData } from './ResultsScene';
 import { SupportSystem } from '../systems/SupportSystem';
 import { WaveManager } from '../systems/WaveManager';
 import { WeaponManager } from '../systems/WeaponManager';
-import { HUD } from '../ui/HUD';
-import { Tutorial } from '../ui/Tutorial';
+import { HUD, type HintPart } from '../ui/HUD';
 import { toggleFullscreen } from '../ui/widgets';
-import { fireAllowed, wavesAllowed } from './tutorialSteps';
 import { isTestMode } from './testMode';
-import { AIM_ASSIST_RADIUS as AIM_ASSIST_REACH, aimAssistOffset, isAimTouch, resetTouchPointerIds, stepTouchAim, touchButtonAt, TouchButton } from './touchControls';
+import { dragAim, followThumb, isAimTouch, isFireTouch, resetTouchPointerIds, touchButtonAt, TouchButton } from './touchControls';
 import { TouchUI } from '../ui/TouchUI';
+import { GimmickFx } from '../systems/GimmickFx';
+import { ToolBelt } from '../systems/ToolBelt';
+import { ToolButtons } from '../ui/ToolButtons';
+import { applyQuestResult, ownedRelics, ownedTools } from '../systems/Quests';
+import { RELICS, RELIC_EFFECTS, TOOLS, TOOL_EFFECTS, toolById, type RelicId, type ToolId } from '../data/tools';
+import type { ZombieAction } from '../entities/Zombie';
+import { CRAZY, isDesktop, isHandheld } from '../portal/flags';
+import { mouseLock } from '../portal/mouseLock';
 import { Zombie, depthForZ } from '../entities/Zombie';
 import type { ModId, SupportId } from '../data/upgrades';
 
@@ -57,8 +66,6 @@ export interface GameStartData {
   /** Mission to play; defaults to the next unwon one. */
   missionId?: string;
   openShop?: boolean;
-  /** Run the replayable briefing on the training run (the classic eight waves). */
-  tutorial?: boolean;
   /** Extra starting cash as a share of the mission's (a rewarded-ad retry). */
   bonusCash?: number;
   /** Play the Veteran version of a won campaign mission. */
@@ -71,8 +78,6 @@ type HintId = 'aim' | 'reload' | 'armory' | 'switch' | 'mod' | 'support' | 'focu
 /** The battle: fixed first-person bunker view, waves, shooting, economy. */
 export class GameScene extends Phaser.Scene {
   mission!: MissionDef;
-  /** Training run: classic arsenal bought in the armory, nothing saved. */
-  training = false;
   /** Gear ids this mission offers in the armory and on the HUD (undefined = everything). */
   gear: ReadonlySet<string> | undefined;
   /** Weapon ids on HUD keys 1–4. */
@@ -100,7 +105,16 @@ export class GameScene extends Phaser.Scene {
   private focusEnabled = false;
   private focusTint: Phaser.GameObjects.Rectangle | null = null;
   /** Acid globs in flight from Spitters. */
-  private globs: { img: Phaser.GameObjects.Image; t: number; dur: number; x0: number; y0: number; x1: number; y1: number; dmg: number }[] = [];
+  private globs: {
+    img: Phaser.GameObjects.Image; t: number; dur: number; x0: number; y0: number; x1: number; y1: number; dmg: number;
+    /** A bomb or acid can be shot down on its way. */
+    kind?: 'bomb' | 'acid';
+  }[] = [];
+  private gimmicks!: GimmickFx;
+  /** Special tools carried, their buttons, and the keepsakes held (all from side quests). */
+  private belt!: ToolBelt;
+  private toolButtons!: ToolButtons;
+  private relics = new Set<RelicId>();
   /** Seconds to each Sapper's next warning beep. */
   private beeps = new Map<Zombie, number>();
   /** This run's kills per enemy and per weapon, support calls and best streak (contracts, Field Notes, mastery). */
@@ -130,13 +144,11 @@ export class GameScene extends Phaser.Scene {
   private activeMods = new Set<ModId>();
   private trigger = false;
   private touchUi!: TouchUI;
-  /** Crosshair while playing by touch (relative drag aim). */
+  /** Crosshair while playing by touch: only the aiming thumb moves it. */
   private touchCursor: { x: number; y: number } = { x: VIEW.centerX, y: 300 };
-  private touchLast: { x: number; y: number } = { x: 0, y: 0 };
-  /** Smoothed aim-assist nudge applied on top of the finger's crosshair. */
-  private assistOffset = { x: 0, y: 0 };
-  private readonly assistPoints: { x: number; y: number }[] = [];
-  private readonly assistScratch = { x: 0, y: 0 };
+  /** The held aim pad: the middle of its ring, and the thumb (its knob), as last seen. */
+  private stickBase: { x: number; y: number } = { x: 0, y: 0 };
+  private stickKnob: { x: number; y: number } = { x: 0, y: 0 };
   aimPointerId: number | null = null;
   firePointerId: number | null = null;
   private aimCursorX: number = VIEW.centerX;
@@ -144,10 +156,16 @@ export class GameScene extends Phaser.Scene {
   private ambientLeft = 3;
   private wind: LoopHandle | null = null;
   private music: LoopHandle | null = null;
-  private tutorial: Tutorial | null = null;
   private over = false;
   private ended = false;
   private hoverZone: string | null = null;
+  /** Magnification now, eased toward the target while the alternate button is held. */
+  private zoomNow = 1;
+  private aimZoomed = false;
+  /** The point the scope's camera is centred on, and the mouse last frame, in design pixels. */
+  private scopeCentre: { x: number; y: number } = { x: VIEW.centerX, y: VIEW.height / 2 };
+  private lastMouse: { x: number; y: number } = { x: VIEW.centerX, y: VIEW.height / 2 };
+  private hudObjects: Phaser.GameObjects.GameObject[] = [];
   /** Exposed for automated tests (window.__fogline). */
   debugLog: string[] = [];
 
@@ -168,9 +186,8 @@ export class GameScene extends Phaser.Scene {
 
     const test = isTestMode();
     const save = profile.get();
-    this.training = !!data?.tutorial || data?.missionId === 'training';
-    this.mission = this.training ? TRAINING : resolveMission(data?.missionId, save, Date.now()) ?? nextMission(save);
-    if (data?.veteran && !this.training && !this.mission.mode) this.mission = veteranMission(this.mission);
+    this.mission = resolveMission(data?.missionId, save, Date.now()) ?? nextMission(save);
+    if (data?.veteran && !this.mission.mode) this.mission = veteranMission(this.mission);
     this.economy = new EconomyManager(Math.round(this.mission.startCash * (1 + (data?.bonusCash ?? 0))));
     this.revived = false;
     this.bunker = new BunkerManager();
@@ -189,7 +206,7 @@ export class GameScene extends Phaser.Scene {
     this.streak = 0;
     this.focusMeter = 0;
     this.focusLeft = 0;
-    this.focusEnabled = !this.training && (test || focusUnlocked(save));
+    this.focusEnabled = test || focusUnlocked(save);
     this.globs = [];
     this.beeps.clear();
     this.runEnemyKills = {};
@@ -198,37 +215,29 @@ export class GameScene extends Phaser.Scene {
     this.bestStreak = 0;
     let lent: Set<string> = new Set();
     let squad: { id: RecruitId; level: number }[] = [];
-    if (this.training) {
-      // The classic run: four guns bought in the armory as they unlock by wave.
-      this.weapons = new WeaponManager();
-      this.weaponSlots = CLASSIC_WEAPONS.map((w) => w.id);
+    // The loadout plus what this mission lends, with Workshop upgrades, each gun painted in the skin it wears.
+    const defs = Object.fromEntries(WEAPONS.map((w) => {
+      const d = playerWeapon(save, w.id);
+      const skin = activeSkin(save, w.id);
+      return [w.id, skin ? { ...d, viewTexture: skinTexture(this, d.viewTexture, skin), iconTexture: skinTexture(this, d.iconTexture, skin) } : d];
+    }));
+    if (test) {
+      const mounted = this.mission.issue.weapons.filter((w) => MOUNTED_WEAPONS.includes(w));
+      const ids = [...new Set([...this.mission.issue.weapons, ...WEAPON_ORDER])].filter((id) => !mounted.includes(id)).slice(0, 4 - mounted.length);
+      this.weaponSlots = [...mounted, ...WEAPON_ORDER.filter((id) => ids.includes(id))];
       this.gear = undefined;
+      squad = this.mission.modifiers?.chopper ? [] : [{ id: 'mara', level: 3 }, { id: 'brick', level: 3 }];
     } else {
-      // Campaign: the loadout plus what this mission lends, with Workshop upgrades.
-      // Workshop upgrades, painted in the skin each weapon wears.
-      const defs = Object.fromEntries(WEAPONS.map((w) => {
-        const d = playerWeapon(save, w.id);
-        const skin = activeSkin(save, w.id);
-        return [w.id, skin ? { ...d, viewTexture: skinTexture(this, d.viewTexture, skin), iconTexture: skinTexture(this, d.iconTexture, skin) } : d];
-      }));
-      if (test) {
-        const mounted = this.mission.issue.weapons.filter((w) => MOUNTED_WEAPONS.includes(w));
-        const ids = [...new Set([...this.mission.issue.weapons, ...WEAPON_ORDER])].filter((id) => !mounted.includes(id)).slice(0, 4 - mounted.length);
-        this.weaponSlots = [...mounted, ...WEAPON_ORDER.filter((id) => ids.includes(id))];
-        this.gear = undefined;
-        squad = this.mission.modifiers?.chopper ? [] : [{ id: 'mara', level: 3 }, { id: 'brick', level: 3 }];
-      } else {
-        const arsenal = missionArsenal(save, this.mission);
-        this.weaponSlots = arsenal.weapons;
-        this.gear = arsenal.gear;
-        lent = arsenal.lent;
-        squad = arsenal.squad;
-      }
-      this.weapons = new WeaponManager({ owned: this.weaponSlots, unlockAfterWave: {}, defs });
-      if (this.weaponSlots[0] !== this.weapons.current.def.id) this.weapons.forceSelect(this.weaponSlots[0]);
-      this.bunker.setMax(playerBunkerHealth(save));
-      if (this.mission.modifiers?.bunkerMul) this.bunker.startAt(this.mission.modifiers.bunkerMul);
+      const arsenal = missionArsenal(save, this.mission);
+      this.weaponSlots = arsenal.weapons;
+      this.gear = arsenal.gear;
+      lent = arsenal.lent;
+      squad = arsenal.squad;
     }
+    this.weapons = new WeaponManager({ owned: this.weaponSlots, unlockAfterWave: {}, defs });
+    if (this.weaponSlots[0] !== this.weapons.current.def.id) this.weapons.forceSelect(this.weaponSlots[0]);
+    this.bunker.setMax(playerBunkerHealth(save));
+    if (this.mission.modifiers?.bunkerMul) this.bunker.startAt(this.mission.modifiers.bunkerMul);
     // Lent gear arrives with one charge, so it can be tried at once.
     for (const g of lent) {
       const [kind, id] = g.split(':');
@@ -258,7 +267,7 @@ export class GameScene extends Phaser.Scene {
     // Things bullets can hit besides the dead: fog nests, supply crates, fuel drums.
     this.shootables = new Shootables();
     this.combat.shootables = this.shootables;
-    this.fieldObjects = new FieldObjects(this, this.shootables, this.training ? [] : this.field.location.drums, this.mission.modifiers?.drops);
+    this.fieldObjects = new FieldObjects(this, this.shootables, this.field.location.drums, this.mission.modifiers?.drops);
     this.fieldObjects.onDrum = (x, z) => this.blowDrum(x, z);
     this.fieldObjects.onClaim = (reward, x, y) => this.claimDrop(reward, x, y);
     this.fieldObjects.onLost = () => this.fx.floatText(VIEW.centerX, 210, 'SUPPLY CRATE LOST', '#ff9a70', 18);
@@ -274,18 +283,48 @@ export class GameScene extends Phaser.Scene {
     this.squad = new SquadSystem(this, squad, this.enemies, this.combat, this.fx, this.bunker);
     const mods = this.mission.modifiers;
     this.night = mods?.night || mods?.storm ? new NightSystem(this, this.field.barrelFire, !!mods?.storm && !mods?.night) : null;
+    // Spells and screams are gentler in the first missions.
+    this.gimmicks = new GimmickFx(this, this.fx, this.enemies, Phaser.Math.Clamp(0.55 + this.mission.threat / 80, 0.65, 1));
+    this.combat.onTrick = (z, what) => this.gimmicks.onTrick(z, what);
+    this.relics = new Set(test ? RELICS.map((r) => r.id) : ownedRelics(save));
+    this.belt = new ToolBelt(test ? TOOLS.map((t) => t.id) : ownedTools(save));
+    this.combat.headshotBoost = this.relics.has('sight') ? RELIC_EFFECTS.headshot : 1;
+    if (this.relics.has('plating')) this.bunker.setMax(this.bunker.max + RELIC_EFFECTS.bunker);
+    if (this.relics.has('satchel') && !test) {
+      for (const gear of this.gear ?? []) if (gear.startsWith('mod:')) this.abilities.addCharge('mod', gear.slice(4));
+    }
     this.catalog = buildCatalog({ economy: this.economy, weapons: this.weapons, abilities: this.abilities, bunker: this.bunker, upgrades: this.upgrades, gear: this.gear });
+    const hudBefore = new Set<Phaser.GameObjects.GameObject>(this.children.list);
     this.hud = new HUD(this, {
       weapons: this.weapons, abilities: this.abilities, economy: this.economy, bunker: this.bunker, waves: this.waves, support: this.support,
       offers: (id) => this.offers(id),
       weaponSlots: this.weaponSlots,
+      touch: () => this.touchUi?.isEnabled ?? this.prefersTouch(),
+      rightInset: () => (this.belt?.slots.length ? 64 : 0),
     }, {
       weapon: (slot) => this.selectWeapon(slot),
       mod: (i) => this.activateMod(MODS[i].id),
       support: (i) => this.useSupport(i),
       defense: (i) => this.useDefense(i),
-      focus: () => this.activateFocus(),
+      focus: () => {
+        this.cardClickAt = this.input.activePointer.downTime;
+        this.activateFocus();
+      },
+      flare: () => {
+        this.cardClickAt = this.input.activePointer.downTime;
+        this.fireFlare();
+      },
+      armory: () => {
+        this.cardClickAt = this.input.activePointer.downTime;
+        this.openShop();
+      },
+      nextWave: () => {
+        this.cardClickAt = this.input.activePointer.downTime;
+        this.startNextWave();
+      },
     });
+    // The HUD's objects, so they can step aside while aiming.
+    this.hudObjects = this.children.list.filter((o) => !hudBefore.has(o));
     this.squad.onLine = (who, text) => this.hud.radio([{ who, text }]);
 
     this.touchUi = new TouchUI(this);
@@ -300,33 +339,28 @@ export class GameScene extends Phaser.Scene {
     this.music = audio.loop('drone_loop', 0.55, 'music', 3);
     this.chopper = this.mission.modifiers?.chopper ? this.buildChopper() : null;
     this.playSeconds = 0;
-    if (!test && !this.training) profile.update((d) => noteStart(d, this.mission.id));
+    if (!test) profile.update((d) => noteStart(d, this.mission.id));
     this.events.once('shutdown', () => this.teardown());
 
     const m = this.mission;
-    const begin = this.touchUi.isEnabled ? 'Tap DEPLOY to begin  ·  SHOP for the armory' : '[ENTER] begin  ·  [SPACE] armory';
-    if (this.training) {
-      this.hud.banner('TRAINING', `The classic eight waves. Nothing here is saved.\n${begin}`, 999, true);
-    } else {
-      const title = m.mode === 'surge' ? `FOG SURGE — ${m.name.toUpperCase()}` : m.mode === 'endless' ? 'LAST STAND' : `MISSION ${m.number} — ${m.name.toUpperCase()}${m.veteran ? '  ·  VETERAN' : ''}`;
-      const goal = m.mode === 'surge' ? `Hold the line  ·  ${(m.modifiers?.tags ?? []).join(' + ')}`
-        : m.mode === 'endless' ? 'Hold as long as you can'
-        : `${this.objectiveLine()}  ·  ★ ${bonusText(m.bonus)}`;
-      this.hud.banner(
-        title,
-        `${test ? 'TEST LOADOUT  ·  ' : ''}${m.place}  ·  ${goal}\n${begin}`,
-        999,
-        true,
-      );
-      this.hud.radio(m.brief);
-      this.time.delayedCall(1200, () => this.startHints());
-    }
+    // The objective strip says what to do, so a campaign mission starts without a banner.
+    if (m.mode === 'side') this.hud.banner('SIDE QUEST', { icon: 'star', text: m.name.toUpperCase(), tone: 'gold' }, 2.4);
+    else if (m.mode === 'surge') this.hud.banner('FOG SURGE', { icon: 'bolt', text: (m.modifiers?.tags ?? []).join(' + '), tone: 'gold' }, 2.4);
+    else if (m.mode === 'endless') this.hud.banner('LAST STAND', null, 2.4);
+    else if (m.veteran) this.hud.banner('VETERAN', { icon: 'medal', text: m.name.toUpperCase(), tone: 'gold' }, 2.4);
+    this.refreshStrip();
+    this.hud.radio(m.brief);
+    this.time.delayedCall(1200, () => this.startHints());
     this.time.delayedCall(2600, () => {
       if (this.waves.phase === 'idle') this.startNextWave();
     });
-    (window as unknown as { __fogline: GameScene }).__fogline = this;
-    if (data?.tutorial) this.startTutorial();
+    this.toolButtons = new ToolButtons(this, this.belt, () => this.touchUi.isEnabled, (id) => {
+      this.cardClickAt = this.input.activePointer.downTime;
+      this.useTool(id);
+    });
+    if (!CRAZY || import.meta.env.DEV) (window as unknown as { __fogline: GameScene }).__fogline = this;
     if (data?.openShop) this.time.delayedCall(0, () => this.openShop());
+    portal.context({ mission: this.mission.id, name: this.mission.name });
     portal.gameplayStart();
   }
 
@@ -353,11 +387,12 @@ export class GameScene extends Phaser.Scene {
     };
     this.enemies.onStrike = (z) => {
       if (z.def.attackDamage <= 0) return;
+      const blow = z.def.attackDamage * z.strikeMul;
       if (z.goal) {
-        this.hitTarget(z.goal as FieldTarget, z.def.attackDamage);
+        this.hitTarget(z.goal as FieldTarget, blow);
         return;
       }
-      this.hitBunker(z.def.attackDamage, z);
+      this.hitBunker(blow, z);
       // A giant's slam rattles the whole bunker.
       if (z.def.attackDamage >= 40 && !this.bunker.shielded) this.cameras.main.shake(260, 0.008);
     };
@@ -367,21 +402,15 @@ export class GameScene extends Phaser.Scene {
     this.waves.events.on('countdown', ({ wave }) => {
       const def = this.waves.current!;
       const mode = this.mission.mode;
-      const freshIds = this.training ? newEnemiesInWave(wave - 1)
-        : mode === 'endless' ? (wave > 1 ? newEnemiesInWave(wave - 1, this.mission.waves) : [])
-        : mode === 'surge' ? []
+      const freshIds = mode === 'endless' ? (wave > 1 ? newEnemiesInWave(wave - 1, this.mission.waves) : [])
+        : mode === 'surge' || mode === 'side' ? []
         : newEnemiesInMissionWave(this.mission.id, wave);
-      const fresh = freshIds.map((id) => `NEW: ${ENEMIES[id].name.toUpperCase()}`);
-      this.hud.banner(
-        `WAVE ${mode === 'endless' ? wave : `${wave}/${this.waves.totalWaves}`} — ${def.name.toUpperCase()}`,
-        fresh.length ? `Hostiles inbound\n${fresh.join('  ·  ')}` : 'Hostiles inbound',
-        3.8,
-      );
-      // Dr. Varga explains each new enemy the first time it appears.
-      if (!this.training && !mode) {
-        const intel = freshIds.map((id) => ENEMIES[id].intel).filter((t): t is string => !!t);
-        if (intel.length) this.hud.radio(intel.map((text) => ({ who: 'VARGA', text })));
-      }
+      // The pips in the strip count the waves; the title only marks the moment.
+      this.hud.banner(`WAVE ${wave}`, { icon: 'wave', text: def.name.toUpperCase() }, 2.4);
+      // A new enemy gets a threat card. Its full description is in Field Notes (HQ).
+      // Only two cards fit: the ordinary shambler gives up its place to the stranger ones.
+      const cards = [...freshIds].sort((a, b) => Number(a === 'shambler') - Number(b === 'shambler'));
+      if (cards.length) this.hud.threatCards(cards.map((id) => ({ def: ENEMIES[id], tags: threatTags(ENEMIES[id]) })));
       audio.play('wave_start', { volume: 0.75 });
     });
     this.waves.events.on('start', () => this.hud.clearBanner());
@@ -389,17 +418,18 @@ export class GameScene extends Phaser.Scene {
       if (reward > 0) this.economy.earn(reward, 'wave');
       this.weapons.topUpStarter();
       this.night?.restock();
+      this.belt.restock();
       audio.play('wave_clear', { volume: 0.7 });
       for (const def of this.weapons.unlockForCleared(wave)) {
         this.fx.floatText(VIEW.centerX, VIEW.hudTop - 120, `${def.shortName} UNLOCKED — BUY IN THE ARMORY${this.touchUi.isEnabled ? '' : ' [SPACE]'}`, '#e8c060', 18);
       }
       if (wave < this.waves.totalWaves) {
-        this.hud.banner(`SECTOR CLEAR — WAVE ${wave}`, `Completion bonus +$${reward}\n${this.touchUi.isEnabled ? `SHOP for the armory  ·  tap DEPLOY for wave ${wave + 1}` : `[SPACE] armory  ·  [ENTER] deploy wave ${wave + 1}`}`, 999, true);
-        this.hint('armory', this.touchUi.isEnabled ? 'Between waves: SHOP buys ammo, mods and support. DEPLOY starts the next wave.' : 'Between waves: SPACE opens the armory (ammo, mods, support). ENTER deploys the next wave.');
+        const touch = this.touchUi.isEnabled;
+        this.hud.waveCard(wave, reward, { label: 'ARMORY', key: touch ? null : 'SPACE' }, { label: `WAVE ${wave + 1}`, key: touch ? null : 'ENTER' });
       } else if (this.objective.pending) {
-        this.hud.banner('FIELD CLEAR', 'The last vehicles are rolling out. Cover them.', 999, true);
+        this.hud.banner('FIELD CLEAR', { icon: 'truck', text: 'COVER THEM', tone: 'gold' }, 999, true);
       } else {
-        this.hud.banner('MISSION COMPLETE', `Final bonus +$${reward}`, 999, true);
+        this.hud.banner('MISSION COMPLETE', { icon: 'cash', text: `+${reward}`, tone: 'gold' }, 999, true);
       }
     });
     this.waves.events.on('victory', () => {
@@ -434,9 +464,10 @@ export class GameScene extends Phaser.Scene {
   /** The bunker fell: in a CrazyGames build with ads, offer reinforcements once; otherwise the mission is lost. */
   private onBunkerDown(): void {
     if (this.over) return;
-    if (!this.training && !this.revived && portal.rewardReady) {
+    if (!this.revived && portal.rewardReady) {
       this.revived = true;
       this.trigger = false;
+      mouseLock.release();
       audio.setLoopsPaused(true);
       portal.gameplayStop();
       this.scene.pause();
@@ -454,21 +485,12 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.bunker.revive(REVIVE_SHARE);
-    this.hud.banner('REINFORCEMENTS', 'Kestrel dropped a fresh squad and sandbags. Hold the line!', 2.6);
+    this.hud.banner('REINFORCEMENTS', { icon: 'shield', text: 'SQUAD + SANDBAGS', tone: 'green' }, 2.6);
     audio.play('wave_clear', { volume: 0.7 });
   }
   private hintCheckLeft = 0;
-
-  private objectiveLine(): string {
-    const o = this.mission.objective;
-    switch (o.kind) {
-      case 'hold': return 'Hold the line';
-      case 'protect': return `Protect the ${o.name.toLowerCase()}`;
-      case 'evacuate': return `Get ${o.mustSave} of ${o.vehicles} ${plural(o.name).toLowerCase()} through`;
-      case 'nests': return `Destroy ${o.count} fog nests`;
-      case 'boss': return `Kill ${ENEMIES[o.enemy].name.toUpperCase()}`;
-    }
-  }
+  /** When the last press landed on a card between waves. */
+  private cardClickAt = -1;
 
   // ------------------------------------------------------------ field targets
 
@@ -543,7 +565,7 @@ export class GameScene extends Phaser.Scene {
     this.bossPhase = 0;
     this.bossSummonLeft = z.def.boss!.summon.interval;
     const pods = z.def.boss!.pods ?? 0;
-    this.hud.banner(z.def.name.toUpperCase(), pods ? 'Burst the spore pods first. Then the head.' : 'Only the head bleeds.', 3.5);
+    this.hud.banner(z.def.name.toUpperCase(), { icon: 'head', text: pods ? 'PODS FIRST' : 'HEAD ONLY', tone: 'gold' }, 3.5);
     if (pods) this.spawnPods(z, pods);
     audio.play('groan_plated_0', { volume: 1, rate: 0.55 });
     this.cameras.main.shake(900, 0.004);
@@ -574,13 +596,13 @@ export class GameScene extends Phaser.Scene {
     if (def.pods && !this.podsRegrown && frac <= 0.5) {
       this.podsRegrown = true;
       this.spawnPods(b, def.pods);
-      this.hud.banner('THE BLOOM REGROWS ITS PODS', 'Burst them again.', 2.5);
+      this.hud.banner('PODS REGROWN', { icon: 'head', text: 'BURST THEM', tone: 'gold' }, 2.5);
     }
     while (this.bossPhase < def.phases.length && frac <= def.phases[this.bossPhase]) {
       this.bossPhase++;
       b.rage = def.rageSpeed ** this.bossPhase;
-      this.hud.banner(`${b.def.name.toUpperCase()} IS ENRAGED`, 'It is moving faster.', 2.5);
-      this.bossSummon(def.summon.count + 2, 'runner');
+      this.hud.banner('ENRAGED', { icon: 'fast', text: 'FASTER', tone: 'red' }, 2.5);
+      this.bossSummon(Math.ceil((def.summon.count + 2) * 0.4), 'hollow_hound');
     }
     this.bossSummonLeft -= dt;
     if (this.bossSummonLeft <= 0 && (b.state === 'walk' || b.state === 'hold')) {
@@ -627,7 +649,7 @@ export class GameScene extends Phaser.Scene {
     pod.img.destroy();
     pod.bar.destroy();
     this.shootables.remove(pod.thing);
-    if (!this.pods.some((p) => p.alive)) this.hud.banner('THE BLOOM IS EXPOSED', 'Pods down. Hit the head!', 2.2);
+    if (!this.pods.some((p) => p.alive)) this.hud.banner('EXPOSED', { icon: 'head', text: 'HIT THE HEAD', tone: 'gold' }, 2.2);
   }
 
   private drawPodBars(): void {
@@ -679,43 +701,52 @@ export class GameScene extends Phaser.Scene {
 
   private startHints(): void {
     const touch = this.touchUi.isEnabled;
-    this.hint('aim', touch ? 'Drag the left side to aim · hold FIRE to shoot · headshots kill fastest' : 'Mouse to aim · click to fire · headshots kill fastest');
-    if (this.night) this.hint('flare', touch ? 'Night: your light follows the sights' : 'Night: your light follows the sights · Q fires a flare over the field');
-    if (this.weaponSlots.length > 1) this.hint('switch', touch ? 'Tap a weapon at the bottom left to switch' : `Keys 1–${this.weaponSlots.length} switch weapons`);
+    this.hint('aim', touch
+      ? [{ icon: 'touch', label: 'LEFT: AIM' }, { icon: 'touch', label: 'RIGHT: FIRE' }]
+      : [{ icon: 'mouse', label: 'AIM' }, { icon: 'mouse', label: 'FIRE' }]);
+    if (this.night) this.hint('flare', touch ? [{ icon: 'flare', label: 'TAP THE FLARE' }] : [{ key: 'Q', icon: 'flare', label: 'FLARE' }]);
+    if (this.weaponSlots.length > 1) {
+      this.hint('switch', touch
+        ? [{ icon: 'touch', label: 'TAP A GUN' }]
+        : [{ key: '1' }, { key: String(this.weaponSlots.length), label: 'SWITCH' }]);
+    }
   }
 
   /** Shows a control hint once ever (remembered in the profile). */
-  private hint(id: HintId, text: string): void {
-    if (this.training || this.hintsShown.has(id)) return;
+  private hint(id: HintId, parts: HintPart[]): void {
+    if (this.hintsShown.has(id)) return;
     this.hintsShown.add(id);
-    this.hud.hint(text);
+    this.hud.hint(parts);
     if (!isTestMode()) profile.update((d) => { if (!d.hints.includes(id)) d.hints.push(id); });
   }
 
   /** Hints that wait for a moment in battle: low ammo, a mod or support in hand. */
   private checkHints(): void {
-    if (this.training) return;
+    const touch = this.touchUi.isEnabled;
+    const key = (k: string): string | undefined => (touch ? undefined : k);
     const cur = this.weapons.current;
     if (cur.mag <= Math.ceil(cur.def.magazine * 0.3)) {
-      this.hint('reload', this.touchUi.isEnabled ? 'Tap RELOAD before you run dry' : 'R or right-click reloads before you run dry');
+      this.hint('reload', [{ key: key('R'), icon: 'replay', label: 'RELOAD' }]);
     }
     for (const [id, m] of this.abilities.mods) {
-      if (m.charges > 0) this.hint('mod', `${MODS.find((x) => x.id === id)!.name}: press ${MODS.find((x) => x.id === id)!.key} to load it`);
+      if (m.charges <= 0) continue;
+      const def = MODS.find((x) => x.id === id)!;
+      this.hint('mod', [{ key: key(def.key), icon: ITEM_ICON[id], label: def.short }]);
     }
-    for (const [id, s] of this.abilities.support) {
-      if (s.charges > 0) {
-        const def = SUPPORT.find((x) => x.id === id)!;
-        this.hint('support', `${def.name} ready: press ${def.key} to call it in`);
-      }
+    for (const [id, st] of this.abilities.support) {
+      if (st.charges <= 0) continue;
+      const def = SUPPORT.find((x) => x.id === id)!;
+      this.hint('support', [{ key: key(def.key), icon: ITEM_ICON[id], label: 'READY' }]);
     }
   }
 
   // ------------------------------------------------------------ Act 2 enemies
 
-  /** Spitter and Howler actions: the wind-up tell, the spit, the howl. */
-  private onEnemyAction(z: Zombie, action: 'charge' | 'spit' | 'howl'): void {
+  /** A monster's move: the wind-up tell, then the spit, the howl or its own special. */
+  private onEnemyAction(z: Zombie, action: ZombieAction): void {
     const pan = (z.sx - VIEW.centerX) / VIEW.centerX;
     const vol = Phaser.Math.Clamp(18 / z.z, 0.25, 1);
+    this.gimmicks.onAction(z, action);
     if (action === 'charge') {
       // The howl itself is the warning: it rises for the whole wind-up.
       if (z.channelKind === 'howl') audio.play('howl', { volume: vol, pan, rate: z.def.boss ? 0.7 : 1 });
@@ -724,14 +755,20 @@ export class GameScene extends Phaser.Scene {
     if (action === 'spit') {
       const spit = z.def.special?.ranged;
       if (!spit) return;
+      const kind = z.def.special?.shot;
+      const bomb = kind === 'bomb';
       const from = { x: 0, y: 0 };
       z.headScreen(from);
-      const img = this.add.image(from.x, from.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setTint(0x9aff60).setScale(0.12).setDepth(DEPTH_GLOB);
+      const img = this.add.image(from.x, from.y, 'glow').setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(bomb ? 0xff8a20 : 0x9aff60).setScale(0.12).setDepth(DEPTH_GLOB);
       const toX = Phaser.Math.Clamp(z.sx + (Math.random() - 0.5) * 260, 140, VIEW.width - 140);
-      this.globs.push({ img, t: 0, dur: 0.45 + z.z / 60, x0: from.x, y0: from.y, x1: toX, y1: VIEW.wallTop + 8, dmg: spit.damage });
-      audio.play('acid_spit', { volume: vol, pan });
+      // A bomb floats over slowly, to be shot down, and hits harder if it is not.
+      const dur = (0.45 + z.z / 60) * (bomb ? 2.4 : kind ? 1.35 : 1);
+      this.globs.push({ img, t: 0, dur, x0: from.x, y0: from.y, x1: toX, y1: VIEW.wallTop + 8, dmg: spit.damage * (bomb ? 1.5 : 1), kind });
+      audio.play('acid_spit', { volume: vol, pan, rate: bomb ? 0.7 : 1 });
       return;
     }
+    if (action !== 'howl') return;
     // The howl lands: the dead around it speed up; a Howler's first howl calls more out of the fog.
     const howl = z.def.special?.howl;
     if (!howl) return;
@@ -741,6 +778,7 @@ export class GameScene extends Phaser.Scene {
     const circle = this.add.circle(ring.x, ring.y, 10).setStrokeStyle(4, 0xc8d8ff, 0.9).setFillStyle(0, 0).setDepth(DEPTH_GLOB);
     this.tweens.add({ targets: circle, radius: 220, alpha: 0, duration: 900, onComplete: () => circle.destroy() });
     if (sped > 0) this.fx.floatText(ring.x, ring.y - 30, 'HOWL — THEY SPEED UP', '#c8d8ff', 16);
+    if (z.def.special?.disrupt) this.gimmicks.scream(z.def.special.disrupt);
     if (howl.summon && (!z.summoned || z.def.boss)) {
       z.summoned = true;
       const wave = this.waves.current;
@@ -758,15 +796,35 @@ export class GameScene extends Phaser.Scene {
       const g = this.globs[i];
       g.t += dt;
       const k = Math.min(1, g.t / g.dur);
-      const arc = Math.sin(k * Math.PI) * 120;
-      g.img.setPosition(g.x0 + (g.x1 - g.x0) * k, g.y0 + (g.y1 - g.y0) * k - arc).setScale(0.12 + k * 0.35);
+      const arc = Math.sin(k * Math.PI) * (g.kind === 'bomb' ? 190 : 120);
+      const swell = g.kind === 'bomb' ? 1.35 + 0.18 * Math.sin(g.t * 20) : 1;
+      g.img.setPosition(g.x0 + (g.x1 - g.x0) * k, g.y0 + (g.y1 - g.y0) * k - arc).setScale((0.12 + k * 0.35) * swell);
       if (k < 1) continue;
       g.img.destroy();
       this.globs.splice(i, 1);
       if (this.over) continue;
-      audio.play('acid_splash', { volume: 0.8, pan: (g.x1 - VIEW.centerX) / VIEW.centerX });
+      audio.play(g.kind === 'bomb' ? 'explosion_small' : 'acid_splash', { volume: 0.8, pan: (g.x1 - VIEW.centerX) / VIEW.centerX });
       this.fx.sandbagImpact(g.x1, g.y1);
+      if (g.kind === 'bomb') {
+        this.fx.glow(g.x1, g.y1 - 20, 320, 0xff8a30, 0.45);
+        this.cameras.main.shake(220, 0.007);
+      } else if (g.kind === 'acid' && !this.bunker.shielded) this.gimmicks.splash(g.x1);
       this.damageBunker(g.dmg, g.x1);
+    }
+  }
+
+  /** A shot that crosses a bomb or a gob of acid in the air bursts it. */
+  private shootDown(x: number, y: number): void {
+    for (let i = this.globs.length - 1; i >= 0; i--) {
+      const g = this.globs[i];
+      if (!g.kind || Math.hypot(g.img.x - x, g.img.y - y) > Math.max(34, g.img.displayWidth * 0.3)) continue;
+      this.fx.glow(g.img.x, g.img.y, g.kind === 'bomb' ? 280 : 150, g.kind === 'bomb' ? 0xff8a30 : 0x9aff60, 0.3);
+      this.fx.ricochet(g.img.x, g.img.y, 0.8);
+      this.fx.floatText(g.img.x, g.img.y - 26, 'SHOT DOWN', '#a8e090', 20);
+      audio.play(g.kind === 'bomb' ? 'explosion_small' : 'acid_splash', { volume: 0.6, rate: 1.3 });
+      this.economy.earn(15, 'kill');
+      g.img.destroy();
+      this.globs.splice(i, 1);
     }
   }
 
@@ -791,9 +849,14 @@ export class GameScene extends Phaser.Scene {
     return streak >= 50 ? 2 : streak >= 25 ? 1.5 : streak >= 10 ? 1.25 : 1;
   }
 
+  /** Every radio line of this battle in full (the pause menu's radio log). */
+  get radioLog(): { who: string; text: string }[] {
+    return this.hud.radioLog;
+  }
+
   /** Kill cash multiplier from the mission (Fog Surge "Bounty"). */
   private get cashMul(): number {
-    return this.mission.modifiers?.cashMul ?? 1;
+    return (this.mission.modifiers?.cashMul ?? 1) * (this.relics.has('coin') ? RELIC_EFFECTS.cash : 1);
   }
 
   private onKill(z: Zombie, headshot: boolean, source: DamageSource): void {
@@ -802,7 +865,6 @@ export class GameScene extends Phaser.Scene {
       this.sporeCloud(z.x, z.z, cloud.seconds, cloud.radiusM);
       audio.play('acid_splash', { volume: Phaser.Math.Clamp(12 / z.z, 0.3, 0.8), rate: 0.7 });
     }
-    if (this.training) return;
     this.runEnemyKills[z.def.id] = (this.runEnemyKills[z.def.id] ?? 0) + 1;
     // The player's own kills count toward the weapon in hand (mastery); squad and supports do not.
     if (source === 'bullet' || source === 'burn' || source === 'blast') {
@@ -822,7 +884,7 @@ export class GameScene extends Phaser.Scene {
       const was = this.focusMeter;
       this.focusMeter = Math.min(1, this.focusMeter + (headshot ? 0.12 : 0.04));
       if (was < 1 && this.focusMeter >= 1) {
-        this.hint('focus', this.touchUi.isEnabled ? 'Focus ready: tap the FOCUS bar to slow time' : 'Focus ready: press SHIFT to slow time');
+        this.hint('focus', [{ key: this.touchUi.isEnabled ? undefined : 'SHIFT', icon: 'eye', label: 'SLOW TIME' }]);
         audio.play('ui_click', { volume: 0.6, rate: 0.7 });
       }
     }
@@ -845,7 +907,7 @@ export class GameScene extends Phaser.Scene {
     this.focusMeter = 0;
     this.focusLeft = FOCUS_SECONDS;
     audio.play('focus_in', { volume: 0.8 });
-    this.focusTint ??= this.add.rectangle(0, 0, VIEW.width, VIEW.hudTop, 0x4060a0, 0.14).setOrigin(0).setDepth(DEPTH.overlay - 2);
+    this.focusTint ??= this.add.rectangle(-BLEED.x, -BLEED.y, MAX_SCREEN.width, VIEW.hudTop + BLEED.y, 0x4060a0, 0.14).setOrigin(0).setDepth(DEPTH.overlay - 2);
     this.focusTint.setVisible(true);
   }
 
@@ -912,54 +974,19 @@ export class GameScene extends Phaser.Scene {
     if (ev) this.onObjectiveEvent(ev);
   }
 
-  /** True on phones/tablets whose primary pointer is a finger. */
+  /** True on phones and tablets. */
   private prefersTouch(): boolean {
-    return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    return isHandheld();
   }
 
-  /**
-   * Phone aim assistance. Enemies close to the crosshair (their head or chest) gently
-   * pull it onto them, so a slightly off tap still hits. The nudge is recomputed from
-   * the finger's position every frame and eased in and out, so it never builds up.
-   */
-  private assistAim(x: number, y: number): { x: number; y: number } {
-    const reach = AIM_ASSIST_REACH;
-    const pts = this.assistPoints;
-    pts.length = 0;
-    for (const z of this.enemies.live) {
-      if (!z.alive) continue;
-      // Skip enemies that are clearly out of reach sideways. Their feet can be far below
-      // the crosshair while their head and chest are right on it, so don't cull vertically.
-      if (Math.abs(z.sx - x) > reach + 60) continue;
-      z.headScreen(this.assistScratch);
-      pts.push({ x: this.assistScratch.x, y: this.assistScratch.y });
-      z.chestScreen(this.assistScratch);
-      pts.push({ x: this.assistScratch.x, y: this.assistScratch.y });
-    }
-    // Pull from where the crosshair is now, so the help builds up over frames and can
-    // lock onto a target. With no target near, the nudge fades back to the finger.
-    let ox = this.assistOffset.x;
-    let oy = this.assistOffset.y;
-    const step = aimAssistOffset({ x: x + ox, y: y + oy }, pts);
-    if (step.x !== 0 || step.y !== 0) {
-      ox += step.x;
-      oy += step.y;
-    } else {
-      ox *= 0.85;
-      oy *= 0.85;
-    }
-    // Never let the help drift further from the finger than the reach it works within.
-    const mag = Math.hypot(ox, oy);
-    if (mag > reach) {
-      ox *= reach / mag;
-      oy *= reach / mag;
-    }
-    this.assistOffset.x = ox;
-    this.assistOffset.y = oy;
-    return {
-      x: Phaser.Math.Clamp(x + ox, 0, VIEW.width),
-      y: Phaser.Math.Clamp(y + oy, 0, VIEW.hudTop),
-    };
+  /** A finger on a phone or tablet. A desktop's touch screen is treated like its mouse. */
+  private isFinger(p: Phaser.Input.Pointer): boolean {
+    return p.wasTouch && !isDesktop();
+  }
+
+  /** On CrazyGames a fight on desktop keeps the mouse inside the game. */
+  private lockMouse(p: Phaser.Input.Pointer): void {
+    if (CRAZY && !this.over && !p.wasTouch && !this.touchUi.isEnabled) mouseLock.request();
   }
 
   private pressTouchButton(button: TouchButton, p: Phaser.Input.Pointer): void {
@@ -992,7 +1019,9 @@ export class GameScene extends Phaser.Scene {
 
   private wireInput(): void {
     const kb = this.input.keyboard!;
-    kb.addCapture('SPACE,ENTER,ONE,TWO,THREE,FOUR,FIVE,SIX,SEVEN,EIGHT,A,S,D,W,E,R,Q,SHIFT');
+    kb.addCapture('SPACE,ENTER,TAB,ONE,TWO,THREE,FOUR,FIVE,SIX,SEVEN,EIGHT,A,S,D,W,E,R,Q,Z,X,C,V,SHIFT');
+    // Escape frees a locked mouse without reaching the game, so losing the lock opens the pause menu.
+    mouseLock.onFreed = () => this.openPause();
     const map: Record<string, () => void> = {
       ONE: () => this.selectWeapon(1), TWO: () => this.selectWeapon(2), THREE: () => this.selectWeapon(3), FOUR: () => this.selectWeapon(4),
       FIVE: () => this.activateMod('double'), SIX: () => this.activateMod('ap'), SEVEN: () => this.activateMod('fire'), EIGHT: () => this.activateMod('cryo'),
@@ -1001,10 +1030,12 @@ export class GameScene extends Phaser.Scene {
       R: () => this.weapons.reload(),
       SPACE: () => this.openShop(),
       ENTER: () => this.startNextWave(),
-      ESC: () => this.openPause(),
       P: () => this.openPause(),
-      F: () => toggleFullscreen(this),
+      ESC: () => this.openPause(),
+      TAB: () => { if (CRAZY) this.openPause(); },
+      ...(CRAZY ? {} : { F: () => toggleFullscreen(this) }),
       Q: () => this.fireFlare(),
+      ...Object.fromEntries(TOOLS.map((t) => [t.key, () => this.useTool(t.id)])),
       SHIFT: () => this.activateFocus(),
     };
     for (const [k, fn] of Object.entries(map)) kb.on(`keydown-${k}`, () => { if (!this.over) fn(); });
@@ -1015,44 +1046,52 @@ export class GameScene extends Phaser.Scene {
       if (e.code.startsWith('Numpad') && n >= 1 && n <= 4) this.selectWeapon(n);
     });
 
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       audio.unlock();
-      if (p.wasTouch) {
+      // A click on a card over the field is that card's, not a shot or an aim.
+      if (p.downTime === this.cardClickAt) return;
+      if (this.isFinger(p)) {
         document.body.classList.add('touched');
         this.touchUi.setEnabled(true);
         // HUD slots handle their own taps; only the battlefield is routed here.
-        if (p.y >= VIEW.hudTop) return;
-        const button = touchButtonAt(p.x, p.y, this.touchUi.deployVisible);
+        const at = designPoint(p);
+        if (at.y >= VIEW.hudTop) return;
+        // The flare chip and the focus bar sit over the field and take their own taps.
+        if (over.length > 0) return;
+        const button = touchButtonAt(at.x, at.y, this.touchUi.deployVisible);
         if (button) {
-          if (button === 'fire' && !this.fireAllowed()) return;
           if (button !== 'fire' || this.firePointerId === null) this.pressTouchButton(button, p);
           return;
         }
-        if (this.aimPointerId === null && isAimTouch(p.x, p.y)) {
-          this.aimPointerId = p.id;
-          this.touchLast.x = p.x;
-          this.touchLast.y = p.y;
-          this.touchUi.noteAimUsed();
+        if (isAimTouch(at.x, at.y)) {
+          if (this.aimPointerId === null) {
+            this.aimPointerId = p.id;
+            this.stickBase = { x: at.x, y: at.y };
+            this.stickKnob = { x: at.x, y: at.y };
+          }
+        } else if (isFireTouch(at.x, at.y) && this.firePointerId === null) {
+          this.pressTouchButton('fire', p);
         }
         return;
       }
       if (!this.prefersTouch()) this.touchUi.setEnabled(false);
-      if (p.rightButtonDown()) {
-        this.weapons.reload();
-        return;
+      // A tool button or a card over the field takes its own click.
+      if (over.length === 0 && p.leftButtonDown() && designPoint(p).y < VIEW.hudTop) {
+        this.lockMouse(p);
+        this.trigger = true;
       }
-      if (p.leftButtonDown() && p.y < VIEW.hudTop && this.fireAllowed()) this.trigger = true;
     });
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       // A real mouse on a hybrid laptop switches the on-screen controls off.
       if (!p.wasTouch && this.touchUi.isEnabled && !this.prefersTouch()) this.touchUi.setEnabled(false);
-      if (p.wasTouch && p.id === this.aimPointerId) {
-        const next = stepTouchAim(this.touchCursor, p.x - this.touchLast.x, p.y - this.touchLast.y);
-        this.touchCursor.x = next.x;
-        this.touchCursor.y = next.y;
-        this.touchLast.x = p.x;
-        this.touchLast.y = p.y;
+      // The aim moves here, as the thumb does, so the gun is already there on the next frame drawn.
+      if (this.isFinger(p) && p.id === this.aimPointerId && !this.over) {
+        const at = designPoint(p);
+        this.touchCursor = dragAim(this.touchCursor, this.stickKnob, at);
+        const pad = followThumb(this.stickBase, at);
+        this.stickBase = pad.base;
+        this.stickKnob = pad.knob;
       }
     });
 
@@ -1068,28 +1107,37 @@ export class GameScene extends Phaser.Scene {
     };
 
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (p.wasTouch) {
+      if (this.isFinger(p)) {
         releasePointer(p);
         return;
       }
       if (!p.leftButtonDown()) this.trigger = false;
     });
     this.input.on('pointerupoutside', releasePointer);
-    this.input.on('gameout', () => { this.trigger = false; });
+    // A finger sliding off the canvas must not stop the other thumb's fire.
+    this.input.on('gameout', () => { if (this.firePointerId === null) this.trigger = false; });
+    this.events.on(Phaser.Scenes.Events.PAUSE, this.releaseTouch, this);
     this.game.events.on(Phaser.Core.Events.BLUR, this.onBlur, this);
   }
 
-  private onBlur(): void {
+  /** Lets go of both thumbs, for when their lifting would go unseen (pause, armory, window switch). */
+  private releaseTouch(): void {
     this.trigger = false;
     this.aimPointerId = null;
     this.firePointerId = null;
     this.touchUi?.setPressed('fire', false);
+  }
+
+  private onBlur(): void {
+    this.releaseTouch();
     if (this.scene.isActive() && !this.over && this.waves.phase === 'active') this.openPause();
   }
 
   private teardown(): void {
-    this.tutorial?.destroy();
-    this.tutorial = null;
+    mouseLock.onFreed = null;
+    mouseLock.release();
+    portal.context(null);
+    this.events.off(Phaser.Scenes.Events.PAUSE, this.releaseTouch, this);
     portal.gameplayStop();
     this.wind?.stop(0.3);
     this.music?.stop(0.6);
@@ -1103,6 +1151,7 @@ export class GameScene extends Phaser.Scene {
     this.fieldObjects.clear();
     this.night?.clear();
     this.night = null;
+    this.gimmicks?.destroy();
     this.clearPods();
     for (const g of this.globs) g.img.destroy();
     this.globs = [];
@@ -1113,42 +1162,32 @@ export class GameScene extends Phaser.Scene {
     audio.setLoopsPaused(false);
   }
 
-  /** The first-time briefing, or a replay of it from the menu. */
-  private startTutorial(): void {
-    this.tutorial = new Tutorial(this, {
-      weapons: this.weapons,
-      enemies: this.enemies,
-      waves: this.waves,
-      touch: this.touchUi.isEnabled,
-      clearBanner: () => this.hud.clearBanner(),
-      onFinish: () => this.finishTutorial(),
-    });
-  }
-
-  private finishTutorial(): void {
-    profile.update((d) => {
-      d.tutorialSeen = true;
-    });
-    this.tutorial = null;
-    this.hud.radio(this.mission.brief);
-  }
-
   /** Whether this mission offers a HUD/armory item (`weapon:m4`, `mod:ap`, `support:nuke`…). */
   offers(id: string): boolean {
     if (id.startsWith('weapon:')) return this.weaponSlots.includes(id.slice(7));
     return !this.gear || this.gear.has(id);
   }
 
-  /** Fire is held back while the briefing talks, so a click on Continue never shoots. */
-  private fireAllowed(): boolean {
-    return !this.tutorial || fireAllowed(this.tutorial.stepId);
+  /** The objective, the bonus star's progress and the waves, across the top. */
+  private refreshStrip(): void {
+    const o = this.objective;
+    const stats = this.combat.stats;
+    const asset = o.targets[0];
+    this.hud.setStrip(stripChips(this.mission.objective, this.mission.mode ? null : this.mission.bonus, {
+      asset: asset && asset.max > 0 ? asset.hp / asset.max : 1,
+      nestsLeft: o.nestsLeft,
+      saved: o.saved,
+      lost: o.lost,
+      headshots: stats.headshotKills,
+      accuracy: stats.shots ? stats.hits / stats.shots : null,
+      supportsUsed: [...this.supportsUsed],
+    }));
   }
 
   // ------------------------------------------------------------ actions
 
   startNextWave(): boolean {
     if (this.over) return false;
-    if (this.tutorial && !wavesAllowed(this.tutorial.stepId)) return false;
     const ok = this.waves.startNext();
     if (ok) this.hud.clearBanner();
     return ok;
@@ -1238,9 +1277,59 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** A special tool: each one answers a kind of monster. */
+  useTool(id: ToolId): void {
+    if (this.over) return;
+    const E = TOOL_EFFECTS;
+    const alive = this.enemies.live.filter((z) => z.alive);
+    // The charge is only spent when there is something for it to do.
+    const biggest = alive.filter((z) => z.targetable).sort((a, b) => b.maxHp - a.maxHp || a.z - b.z)[0];
+    if ((id === 'breach' && !biggest) || !this.belt.use(id)) {
+      audio.play('deny', { volume: 0.5 });
+      return;
+    }
+    const def = toolById(id)!;
+    this.fx.floatText(VIEW.centerX, 190, def.name.toUpperCase(), `#${def.color.toString(16).padStart(6, '0')}`, 30);
+    const at = { x: 0, y: 0 };
+    if (id === 'uv') {
+      this.gimmicks.lamp(E.lamp);
+      this.fx.whiteFlash(0.3, 1.4, 0x6038d0);
+      audio.play('orbital_charge', { volume: 0.7, rate: 1.7 });
+    } else if (id === 'shock') {
+      audio.play('shot_tesla', { volume: 1, rate: 0.7 });
+      this.cameras.main.shake(300, 0.006);
+      for (let x = 150; x < VIEW.width - 150; x += 120) {
+        this.fx.tracer(x, VIEW.wallTop - 4, x + 120, VIEW.wallTop - 18 + Math.random() * 28, 2.2, 0.35);
+        this.fx.glow(x + 60, VIEW.wallTop - 10, 150, 0x70c8ff, 0.35);
+      }
+      for (const z of alive) {
+        if (z.z > E.shockReach) continue;
+        z.chestScreen(at);
+        this.fx.tracer(at.x, VIEW.wallTop - 8, at.x, at.y, 2, 0.3);
+        this.fx.ricochet(at.x, at.y, z.scale);
+        z.stun(E.shockStun);
+        this.combat.damage(z, E.shockDamage, 'torso', 1, 'support', 0xa0e0ff);
+      }
+    } else if (id === 'flash') {
+      audio.play('explosion_small', { volume: 1, rate: 1.7 });
+      this.fx.whiteFlash(0.85, 1.5);
+      for (const z of alive) z.stun(E.flashStun);
+    } else if (biggest) {
+      biggest.chestScreen(at);
+      audio.play('explosion', { volume: 0.9, rate: 1.1 });
+      this.cameras.main.shake(320, 0.009);
+      this.fx.explosion(biggest.x, biggest.z, 2.2);
+      this.fx.glow(at.x, at.y, 320, 0xffa040, 0.4);
+      biggest.shatterArmour();
+      biggest.weakLeft = E.breachOpen;
+      this.combat.damage(biggest, biggest.def.boss ? E.breachBossDamage : E.breachDamage, 'torso', 1, 'support', 0xffe0b0);
+    }
+  }
+
   openShop(): void {
     if (this.over || this.scene.isPaused()) return;
     this.trigger = false;
+    mouseLock.release();
     audio.play('shop_open', { volume: 0.7 });
     audio.setLoopsPaused(true);
     portal.gameplayStop();
@@ -1251,6 +1340,7 @@ export class GameScene extends Phaser.Scene {
   openPause(): void {
     if (this.over || this.scene.isPaused()) return;
     this.trigger = false;
+    mouseLock.release();
     audio.setLoopsPaused(true);
     portal.gameplayStop();
     this.scene.pause();
@@ -1273,7 +1363,8 @@ export class GameScene extends Phaser.Scene {
     const top = VIEW.hudTop;
     const metal = 0x2a2e26, edge = 0x14160f, light = 0x4a5040;
     // Door pillars and the roof bar, with a lighter inner lip.
-    g.fillStyle(metal, 1).fillRect(0, 0, 86, top).fillRect(VIEW.width - 86, 0, 86, top).fillRect(0, 0, VIEW.width, 52);
+    g.fillStyle(metal, 1).fillRect(-BLEED.x, -BLEED.y, 86 + BLEED.x, top + BLEED.y).fillRect(VIEW.width - 86, -BLEED.y, 86 + BLEED.x, top + BLEED.y)
+      .fillRect(-BLEED.x, -BLEED.y, MAX_SCREEN.width, 52 + BLEED.y);
     g.fillStyle(light, 1).fillRect(80, 46, 6, top - 46).fillRect(VIEW.width - 86, 46, 6, top - 46).fillRect(80, 46, VIEW.width - 160, 6);
     g.fillStyle(edge, 1);
     for (let y = 70; y < top; y += 42) {
@@ -1284,8 +1375,8 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(0x0c0d0a, 1).fillRect(86, 58, VIEW.width - 172, 5);
     g.lineStyle(8, 0x1a1c16, 1).strokeRoundedRect(VIEW.width - 74, 180, 40, 160, 14);
     // The skid below the door.
-    g.fillStyle(0x1a1c16, 1).fillRect(0, top - 26, VIEW.width, 12);
-    const shade = this.add.rectangle(0, 0, VIEW.width, top, 0x000000, 0).setOrigin(0).setDepth(DEPTH.frame + 4);
+    g.fillStyle(0x1a1c16, 1).fillRect(-BLEED.x, top - 26, MAX_SCREEN.width, 12);
+    const shade = this.add.rectangle(-BLEED.x, -BLEED.y, MAX_SCREEN.width, top + BLEED.y, 0x000000, 0).setOrigin(0).setDepth(DEPTH.frame + 4);
     const rotor = audio.loop('heli_loop', 0.45, 'sfx', 1.5);
     return { frame: g, shade, rotor, bump: 3, t: 0 };
   }
@@ -1306,6 +1397,7 @@ export class GameScene extends Phaser.Scene {
     // A win and a lost bunker can both be pending; only the first one to land counts.
     if (this.ended) return;
     this.ended = true;
+    mouseLock.release();
     portal.gameplayStop();
     const s = this.combat.stats;
     const cleared = victory ? this.waves.wave : Math.max(0, this.waves.wave - 1);
@@ -1321,26 +1413,24 @@ export class GameScene extends Phaser.Scene {
       earned: this.economy.totalEarned,
       ...this.objective.summary(),
     };
-    // Test-mode runs (full arsenal, $500k) and training are scored but never saved.
-    const test = isTestMode() || this.training;
+    // Test-mode runs (full arsenal, $500k) are scored but never saved.
+    const test = isTestMode();
     const target = test ? structuredClone(profile.get()) : profile.get();
     const now = Date.now();
     const m = this.mission;
-    const outcome = m.mode ? applyModeResult(target, m, result, now) : applyResult(target, m, result);
+    const outcome = m.mode === 'side' ? applyQuestResult(target, m.id, result)
+      : m.mode ? applyModeResult(target, m, result, now) : applyResult(target, m, result);
     // Every saved battle also counts toward daily contracts, Field Notes and weapon mastery.
-    const rewards = this.training ? undefined : recordRun(target, {
-      mode: m.mode ?? 'campaign', objective: m.objective.kind, victory, kills: s.kills, headshots: s.headshotKills,
+    const rewards = recordRun(target, {
+      mode: m.mode === 'side' ? 'campaign' : m.mode ?? 'campaign', objective: m.objective.kind, victory, kills: s.kills, headshots: s.headshotKills,
       stars: outcome.stars, wavesCleared: cleared, enemyKills: this.runEnemyKills, weaponKills: this.runWeaponKills,
       supportCalls: this.supportCalls, bestStreak: this.bestStreak,
     }, now);
-    const contested = this.training || m.mode ? 0 : claimContested(target, m, victory, now);
-    if (!this.training) noteFinish(target, m.id, victory, this.playSeconds);
+    const contested = m.mode ? 0 : claimContested(target, m, victory, now);
+    noteFinish(target, m.id, victory, this.playSeconds);
     if (!test) profile.save();
     this.over = true;
     this.hud.hideBanner();
-    // A mission can end while the briefing is still up; it is not marked as seen.
-    this.tutorial?.destroy();
-    this.tutorial = null;
     this.scene.pause();
     const data: ResultsData = { missionId: m.id, mission: m, result, outcome, rewards, contested, saved: !test, failReason: victory ? undefined : this.failReason };
     this.scene.launch('Results', data);
@@ -1380,6 +1470,7 @@ export class GameScene extends Phaser.Scene {
     const aimY = this.aimCursorY;
     this.view.fire(def);
     this.night?.muzzleFlash();
+    this.shootDown(aimX, aimY);
     const rate = 1 + (Math.random() * 2 - 1) * def.sound.pitchJitter;
     audio.play(def.sound.shot, { volume: def.id === 'm4' ? 0.85 : def.kind === 'flame' ? 0.5 : 1, rate });
     if (def.shake > 0) this.cameras.main.shake(70, def.shake);
@@ -1417,29 +1508,99 @@ export class GameScene extends Phaser.Scene {
       const x = aimX + Math.cos(a) * r, y = aimY + Math.sin(a) * r;
       this.combat.fireHitscan(def, x, y, this.view.muzzle.x, this.view.muzzle.y, pellets > 1 ? (i === 0 ? 'first' : 'rest') : null);
     }
-    this.fx.ejectCasing(this.view.ejectPort.x, this.view.ejectPort.y);
+    // The Tesla throws a shockwave from its coil instead of a shell.
+    if (def.id === 'tesla') this.fx.shockwave(this.view.muzzle.x, this.view.muzzle.y);
+    else this.fx.ejectCasing(this.view.ejectPort.x, this.view.ejectPort.y);
   }
 
   // ------------------------------------------------------------ loop
 
+  /**
+   * Holding the right button aims down the sights: the camera magnifies about the middle of
+   * the screen, the HUD and the gun step aside, and only the crosshair is shown, magnified.
+   */
+  /**
+   * Holding the right button zooms the camera onto the scene, for every gun. The cursor stays as
+   * it is. The M82 is a scope: the zoom centres on the crosshair, and the camera moves one-to-one
+   * with it, so the two keep a fixed place to each other.
+   * Returns where the crosshair is in the world, for the shots and the gun to aim at.
+   */
+  private updateAimZoom(dt: number, mouse: { x: number; y: number }, plain: { x: number; y: number }): { x: number; y: number } {
+    const def = this.weapons.current.def;
+    const holding = this.input.activePointer.rightButtonDown() && !this.prefersTouch() && !this.over;
+    const busy = this.weapons.reloading || this.weapons.switching;
+    const top = def.aimZoom ?? 1.35;
+    const want = holding && !busy ? top : 1;
+    this.zoomNow += (want - this.zoomNow) * Math.min(1, dt * 12);
+    if (Math.abs(this.zoomNow - 1) < 0.002) this.zoomNow = 1;
+    const z = this.zoomNow;
+    const zoomed = z > 1.02;
+    const blend = Phaser.Math.Clamp((z - 1) / Math.max(0.001, top - 1), 0, 1);
+    const scope = !!def.scopeZoom;
+    const C: { x: number; y: number } = { x: VIEW.centerX, y: VIEW.height / 2 };
+    const S = mouse;
+
+    // The scope's camera centre moves by exactly the mouse's movement (divided by the zoom, so it
+    // matches on screen), and rests on the mouse otherwise.
+    if (holding && !busy && blend > 0) {
+      this.scopeCentre.x += (S.x - this.lastMouse.x) / z;
+      this.scopeCentre.y += (S.y - this.lastMouse.y) / z;
+    } else {
+      this.scopeCentre.x = S.x;
+      this.scopeCentre.y = S.y;
+    }
+    this.lastMouse.x = S.x;
+    this.lastMouse.y = S.y;
+
+    // Where the crosshair is drawn on the screen, and the world point the camera is centred on.
+    // Other guns keep the cursor where the mouse is and zoom about the middle of the screen.
+    const Pd = scope
+      ? { x: Phaser.Math.Linear(S.x, C.x, blend), y: Phaser.Math.Linear(S.y, C.y, blend) }
+      : S;
+    const Cd = scope
+      ? { x: Phaser.Math.Linear(C.x, this.scopeCentre.x, blend), y: Phaser.Math.Linear(C.y, this.scopeCentre.y, blend) }
+      : C;
+    const scopeOn = scope && zoomed;
+    const cam = this.cameras.main;
+    cam.setZoom(z);
+    cam.setScroll(-SCREEN.mx + (Cd.x - C.x), -SCREEN.my + (Cd.y - C.y));
+    this.view.setCameraZoom(z);
+
+    if (scopeOn !== this.aimZoomed) {
+      this.aimZoomed = scopeOn;
+      for (const o of this.hudObjects) (o as unknown as { setVisible(v: boolean): unknown }).setVisible(!scopeOn);
+    }
+    // Unzoomed, the aim is the one passed in. On a phone that is the stick's: the raw pointer
+    // there is whichever finger moved last, often the one firing.
+    if (z === 1) return plain;
+    return {
+      x: Cd.x + (Pd.x - C.x) / z,
+      y: Cd.y + (Pd.y - C.y) / z,
+    };
+  }
+
   override update(_time: number, deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, 0.05);
-    this.tutorial?.update(dt);
     const p = this.input.activePointer;
-    // The crosshair is exactly where the mouse is (or where the touch aim pad
-    // has dragged it); the gun is then rotated to point its barrel at it.
+    // The crosshair is exactly where the mouse is (or where the aiming thumb has
+    // moved it); the gun is then rotated to point its barrel at it.
     const touchMode = this.touchUi.isEnabled;
-    const rawX = Phaser.Math.Clamp(touchMode ? this.touchCursor.x : p.x, 0, VIEW.width);
-    const rawY = Phaser.Math.Clamp(touchMode ? this.touchCursor.y : p.y, 0, VIEW.hudTop);
-    // On touch the crosshair also gets a little aim assistance toward nearby enemies.
-    const assisted = touchMode ? this.assistAim(rawX, rawY) : { x: rawX, y: rawY };
-    const cursorAimX = assisted.x;
-    const cursorAimY = assisted.y;
+    // Until the mouse has been somewhere over the game (a new player lands straight in the
+    // fight), the sights rest in the middle of the window.
+    const seen = p.moveTime > 0 || p.downTime > 0;
+    const mouse = seen ? designPoint(p) : { x: VIEW.centerX, y: 300 };
+    const rawX = Phaser.Math.Clamp(touchMode ? this.touchCursor.x : mouse.x, 0, VIEW.width);
+    const rawY = Phaser.Math.Clamp(touchMode ? this.touchCursor.y : mouse.y, 0, VIEW.hudTop);
+    const aimed = this.updateAimZoom(dt, mouse, { x: rawX, y: rawY });
+    // A scream throws the sights about.
+    const jolt = this.gimmicks.jitter;
+    const cursorAimX = Phaser.Math.Clamp(aimed.x + jolt.x, 0, VIEW.width);
+    const cursorAimY = Phaser.Math.Clamp(aimed.y + jolt.y, 0, VIEW.hudTop);
     this.aimCursorX = cursorAimX;
     this.aimCursorY = cursorAimY;
     const gunAimX = cursorAimX;
     const gunAimY = cursorAimY;
-    const pointerY = touchMode ? 300 : p.y;
+    const pointerY = touchMode ? 300 : mouse.y;
 
     // Focus slows the world; the player's hands (aim, fire, reload) keep real time.
     this.updateFocus(dt);
@@ -1454,7 +1615,7 @@ export class GameScene extends Phaser.Scene {
       for (const ev of this.objective.update(wdt, this.waves.phase === 'active')) this.onObjectiveEvent(ev);
       if (this.awaitingObjective && !this.objective.pending && !this.objective.failed) {
         this.awaitingObjective = false;
-        this.hud.banner('MISSION COMPLETE', 'Everyone got out.', 999, true);
+        this.hud.banner('MISSION COMPLETE', { icon: 'truck', text: 'ALL OUT', tone: 'green' }, 999, true);
         this.time.delayedCall(2200, () => this.endRun(true));
       }
       this.updateBoss(wdt);
@@ -1471,9 +1632,11 @@ export class GameScene extends Phaser.Scene {
     if (!this.over) this.playSeconds += dt;
     if (this.chopper) this.updateChopper(dt);
     this.targetView.sync(this.objective.targets, wdt);
-    const status = this.objective.status();
-    this.hud.setObjective(status);
+    this.refreshStrip();
     this.abilities.update(dt);
+    this.belt.update(dt);
+    this.toolButtons.update();
+    this.toolButtons.setVisible(!this.over && !this.aimZoomed);
     this.combat.setActiveMods(this.abilities.activeMods(this.activeMods));
     this.bunker.update(dt);
     this.field.raiseShutters(this.bunker.shielded);
@@ -1494,9 +1657,12 @@ export class GameScene extends Phaser.Scene {
     this.hoverZone = hover ? hover.zone : null;
     this.view.update(dt, cursorAimX, cursorAimY, gunAimX, gunAimY, this.weapons.spread, this.weapons.reloadProgress, this.weapons.reloading, this.hoverZone === 'head', !!hover);
     this.view.setVisible(!this.over);
+    // Through a scope the gun steps out of view and the crosshair stays.
+    if (this.aimZoomed && this.weapons.current.def.scopeZoom) this.view.hideGun();
     this.night?.update(dt, cursorAimX, cursorAimY);
+    this.gimmicks.update(wdt, cursorAimX, cursorAimY);
     this.hud.setFocus(this.focusEnabled, this.focusMeter, this.focusLeft / FOCUS_SECONDS);
-    this.hud.setStreak(this.training ? 0 : this.streak, GameScene.streakMul(this.streak), this.night ? this.night.flaresLeft : -1);
+    this.hud.setStreak(this.streak, GameScene.streakMul(this.streak), this.night ? this.night.flaresLeft : -1);
     this.hud.update(dt);
     const w = this.waves;
     this.touchUi.update(dt, {
@@ -1504,6 +1670,7 @@ export class GameScene extends Phaser.Scene {
       reloadProgress: this.weapons.reloadProgress,
       deploy: w.canStartNext && w.remaining === 0 && !this.over ? `DEPLOY WAVE ${w.wave + 1}` : null,
       inputLocked: this.over,
+      stick: this.aimPointerId === null ? null : { base: this.stickBase, knob: this.stickKnob },
     });
     this.updateAmbience(dt);
   }

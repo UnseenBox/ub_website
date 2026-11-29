@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES } from '../data/enemies';
 import { WAVES, newEnemiesInWave, scheduledCount } from '../data/waves';
-import { CLASSIC_WEAPONS, WEAPONS } from '../data/weapons';
+import { WEAPONS } from '../data/weapons';
 import { SUPPORT_SFX_FILES, WEAPON_IMPACT_FILES, WEAPON_SHOT_FILES } from '../audio/overrides';
 import { buildSoundBank } from '../audio/SoundBank';
 import { computeViewModelPose, resolveViewModel } from '../entities/viewModelPose';
 import { ECONOMY, VIEW } from '../game/config';
 import { MENU_BG_TEXTURE, MENU_BUTTON_FRAMES, MENU_BUTTONS_TEXTURE } from '../game/textureKeys';
-import { AIM_ASSIST_MAX, AIM_ASSIST_PULL, AIM_ASSIST_RADIUS, TOUCH_AIM_SENSITIVITY, TOUCH_LAYOUT, aimAssistOffset, isAimTouch, resetTouchPointerIds, stepTouchAim, touchButtonAt } from '../game/touchControls';
+import { STICK, TOUCH_LAYOUT, dragAim, followThumb, isAimTouch, isFireTouch, resetTouchPointerIds, touchButtonAt } from '../game/touchControls';
 import { groundAt, project } from '../game/perspective';
 import { enterFullscreen } from '../game/phoneFullscreen';
 import { Abilities } from './Abilities';
@@ -43,14 +43,13 @@ describe('main menu background', () => {
     expect(Object.keys(assets).some((k) => k.endsWith('menu-buttons.webp'))).toBe(true);
   });
 
-  it('uses all five baked-label menu buttons with no text overlay', () => {
-    const sources = import.meta.glob('../../src/{game,ui}/*.ts', { eager: true, query: '?raw', import: 'default' });
-    const menu = Object.entries(sources).find(([k]) => k.endsWith('MenuScene.ts'))?.[1] ?? '';
-    const art = Object.entries(sources).find(([k]) => k.endsWith('buttonArt.ts'))?.[1] ?? '';
-    expect(menu.match(/artButton\(/g)?.length).toBe(5);
-    expect(menu).not.toContain('imageButton(');
-    expect(art).not.toContain('btn_patch');
-    expect(art).not.toContain('scene.add.text');
+  it('lists the five main menu entries in one analog-styled column', () => {
+    const sources = import.meta.glob('../../src/{game,ui,rendering}/*.ts', { eager: true, query: '?raw', import: 'default' });
+    const menu = Object.entries(sources).find(([k]) => k.endsWith('game/MenuScene.ts'))?.[1] ?? '';
+    for (const label of ['CONTINUE', 'NEW GAME', 'ARMORY', 'SETTINGS', 'STORE']) expect(menu).toContain(`label: '${label}'`);
+    expect(menu).not.toContain('artButton(');
+    expect(menu).toContain('new ScreenOverlay(');
+    expect(menu).toContain('playIris');
   });
 
   it('defines exactly the five supplied button frames', () => {
@@ -79,9 +78,10 @@ describe('main menu background', () => {
 
 describe('weapon shot recordings', () => {
   it('gives every gun its own supplied shot file', () => {
-    expect(new Set(CLASSIC_WEAPONS.map((w) => w.sound.shot)).size).toBe(4);
+    const first = WEAPONS.filter((w) => w.slot <= 4);
+    expect(new Set(first.map((w) => w.sound.shot)).size).toBe(4);
     const mapping = Object.fromEntries(
-      CLASSIC_WEAPONS.map((w) => [w.id, WEAPON_SHOT_FILES[w.sound.shot as keyof typeof WEAPON_SHOT_FILES]]),
+      first.map((w) => [w.id, WEAPON_SHOT_FILES[w.sound.shot as keyof typeof WEAPON_SHOT_FILES]]),
     );
     expect(mapping).toEqual({
       service: 'audio/fogline/gun-1.mp3',
@@ -101,7 +101,6 @@ describe('weapon shot recordings', () => {
   it('gives only the launchers an impact cue', () => {
     const m32 = WEAPONS.find((w) => w.id === 'm32')!;
     expect(m32.sound.impact).toBe('rocket_impact');
-    expect(WEAPONS.find((w) => w.id === 'rpg')!.sound.impact).toBe('explosion');
     for (const w of WEAPONS.filter((x) => x.kind !== 'grenade')) expect(w.sound.impact).toBeUndefined();
   });
 
@@ -163,7 +162,7 @@ describe('EconomyManager', () => {
 });
 
 describe('CombatRules', () => {
-  const shambler = ENEMIES.shambler, plated = ENEMIES.plated;
+  const shambler = ENEMIES.shambler, plated = ENEMIES.crimson_brute;
   it('headshots multiply damage', () => {
     const body = bulletDamage(30, 3, 'torso', shambler, none).damage;
     const head = bulletDamage(30, 3, 'head', shambler, none).damage;
@@ -171,7 +170,7 @@ describe('CombatRules', () => {
   });
   it('armour reduces body damage and AP removes it', () => {
     const plain = bulletDamage(40, 2, 'torso', plated, none);
-    expect(plain.damage).toBeCloseTo(10);
+    expect(plain.damage).toBeCloseTo(18);
     expect(plain.deflected).toBe(true);
     const ap = bulletDamage(40, 2, 'torso', plated, new Set(['ap'] as const));
     expect(ap.damage).toBeCloseTo(40);
@@ -275,8 +274,8 @@ describe('WaveManager', () => {
     expect(wm.startNext()).toBe(true);
     expect(wm.wave).toBe(2);
   });
-  it('extra spawns (crawler bursts) keep the wave open', () => {
-    const wm = new WaveManager([{ name: 't', speedMul: 1, healthMul: 1, groups: [{ enemy: 'carrier', count: 1, delay: 0, interval: 1 }] }]);
+  it('extra spawns (bursts) keep the wave open', () => {
+    const wm = new WaveManager([{ name: 't', speedMul: 1, healthMul: 1, groups: [{ enemy: 'ravager', count: 1, delay: 0, interval: 1 }] }]);
     let victory = false;
     wm.events.on('victory', () => { victory = true; });
     wm.startNext();
@@ -295,19 +294,15 @@ describe('WaveManager', () => {
     for (let i = 1; i < counts.length; i++) expect(counts[i]).toBeGreaterThan(counts[i - 1]);
   });
 
-  it('introduces Brutes in wave 2 and Crawler packs in wave 3', () => {
+  it('introduces Brutes and Hounds in wave 2', () => {
     const kinds = (i: number) => new Set(WAVES[i].groups.map((g) => g.enemy));
     expect(kinds(0).has('brute')).toBe(false);
-    expect(kinds(1).has('brute')).toBe(true);
-    expect(kinds(1).has('crawler')).toBe(false);
-    expect(kinds(2).has('crawler')).toBe(true);
-    expect(newEnemiesInWave(1)).toContain('brute');
-    expect(newEnemiesInWave(2)).toContain('crawler');
+    expect(newEnemiesInWave(1)).toEqual(expect.arrayContaining(['brute', 'hollow_hound']));
     expect(newEnemiesInWave(0)).toEqual(['shambler']);
-    // Brutes and Crawlers keep coming in every later wave.
+    // Brutes and Hounds keep coming in every later wave.
     for (let i = 2; i < WAVES.length; i++) {
       expect(kinds(i).has('brute')).toBe(true);
-      expect(kinds(i).has('crawler')).toBe(true);
+      expect(kinds(i).has('hollow_hound')).toBe(true);
     }
   });
 
@@ -330,10 +325,9 @@ describe('WaveManager', () => {
     expect(counts[7]).toBeGreaterThan(counts[0] * 4);
     expect(WAVES[7].speedMul).toBeGreaterThan(WAVES[0].speedMul);
     const types = (i: number) => new Set(WAVES[i].groups.map((g) => g.enemy));
-    expect(types(0).has('runner')).toBe(false);
-    expect(types(2).has('runner')).toBe(true);
-    expect(types(4).has('plated')).toBe(true);
-    expect(types(6).has('carrier')).toBe(true);
+    expect(types(0).has('wraith')).toBe(false);
+    expect(types(4).has('wraith')).toBe(true);
+    expect(types(6).has('pumpkin_brood')).toBe(true);
   });
 });
 
@@ -423,20 +417,53 @@ describe('Abilities', () => {
 });
 
 describe('phone touch controls', () => {
-  it('drags the crosshair relatively, scaled by the sensitivity', () => {
-    const next = stepTouchAim({ x: 640, y: 300 }, 10, -20);
-    expect(next).toEqual({ x: 640 + 10 * TOUCH_AIM_SENSITIVITY, y: 300 - 20 * TOUCH_AIM_SENSITIVITY });
+  const base = { x: 200, y: 400 };
+  const r = STICK.home.r;
+
+  const middle = { x: 640, y: 300 };
+
+  it('moves the crosshair the moment the thumb moves, by the same amount every time', () => {
+    // No dead zone and no waiting: one pixel of thumb is already movement.
+    expect(dragAim(middle, base, { x: base.x + 1, y: base.y }).x).toBeCloseTo(640 + STICK.gain);
+    const up = dragAim(middle, base, { x: base.x, y: base.y - 40 });
+    expect(up).toEqual({ x: 640, y: 300 - 40 * STICK.gain });
   });
 
-  it('clamps the touch crosshair to the battlefield', () => {
-    expect(stepTouchAim({ x: 1270, y: 580 }, 500, 500)).toEqual({ x: VIEW.width, y: VIEW.hudTop });
-    expect(stepTouchAim({ x: 5, y: 5 }, -500, -500)).toEqual({ x: 0, y: 0 });
+  it('keeps the aim exactly where it is while the thumb holds still, however far it was pushed', () => {
+    const held = { x: base.x + r, y: base.y };
+    expect(dragAim(middle, held, held)).toEqual(middle);
   });
 
-  it('the left half above the HUD is the aim zone, the right half is not', () => {
+  it('goes there and back with the thumb', () => {
+    const out = { x: base.x + 60, y: base.y + 25 };
+    const back = dragAim(dragAim(middle, base, out), out, base);
+    expect(back.x).toBeCloseTo(middle.x);
+    expect(back.y).toBeCloseTo(middle.y);
+  });
+
+  it('drags the ring along once the thumb passes its rim, so the knob stays on the thumb', () => {
+    const thumb = { x: base.x + 500, y: base.y };
+    const pad = followThumb(base, thumb);
+    expect(pad.knob).toEqual(thumb);
+    expect(Math.hypot(pad.knob.x - pad.base.x, pad.knob.y - pad.base.y)).toBeCloseTo(r);
+    expect(followThumb(base, { x: base.x + 10, y: base.y })).toEqual({ base, knob: { x: base.x + 10, y: base.y } });
+  });
+
+  it('clamps the touch crosshair to the battlefield, and turns back at once from an edge', () => {
+    const far = { x: base.x + 900, y: base.y + 900 };
+    const corner = dragAim({ x: 1270, y: 580 }, base, far);
+    expect(corner).toEqual({ x: VIEW.width, y: VIEW.hudTop });
+    expect(dragAim(corner, far, { x: far.x - 10, y: far.y }).x).toBeCloseTo(VIEW.width - 10 * STICK.gain);
+    expect(dragAim({ x: 5, y: 5 }, far, base)).toEqual({ x: 0, y: 0 });
+  });
+
+  it('the left half above the HUD aims and the right half fires, never both', () => {
     expect(isAimTouch(200, 300)).toBe(true);
+    expect(isFireTouch(200, 300)).toBe(false);
     expect(isAimTouch(900, 300)).toBe(false);
+    expect(isFireTouch(900, 300)).toBe(true);
     expect(isAimTouch(200, VIEW.hudTop + 5)).toBe(false);
+    expect(isFireTouch(900, VIEW.hudTop + 5)).toBe(false);
   });
 
   it('only the on-screen buttons fire, reload, pause, shop and deploy', () => {
@@ -447,7 +474,7 @@ describe('phone touch controls', () => {
     expect(touchButtonAt(L.shop.x, L.shop.y, false)).toBe('shop');
     expect(touchButtonAt(L.deploy.x, L.deploy.y, false)).toBeNull();
     expect(touchButtonAt(L.deploy.x, L.deploy.y, true)).toBe('deploy');
-    // empty right-side battlefield does nothing
+    // empty battlefield is no button: the aim and fire zones handle it
     expect(touchButtonAt(900, 200, true)).toBeNull();
   });
 
@@ -580,36 +607,5 @@ describe('phone full screen', () => {
   it('still succeeds when landscape lock is not allowed', async () => {
     const d = deps({ lockLandscape: async () => { throw new Error('not allowed'); } });
     expect(await enterFullscreen(d.deps)).toBe(true);
-  });
-});
-
-describe('phone aim assistance', () => {
-  it('does nothing when no target is close enough', () => {
-    expect(aimAssistOffset({ x: 640, y: 300 }, [])).toEqual({ x: 0, y: 0 });
-    expect(aimAssistOffset({ x: 640, y: 300 }, [{ x: 640 + AIM_ASSIST_RADIUS + 10, y: 300 }])).toEqual({ x: 0, y: 0 });
-  });
-
-  it('pulls the crosshair most of the way toward a target within reach', () => {
-    const off = aimAssistOffset({ x: 640, y: 300 }, [{ x: 700, y: 300 }]);
-    expect(off.x).toBeCloseTo(AIM_ASSIST_PULL * 60, 6);
-    expect(off.y).toBeCloseTo(0, 6);
-  });
-
-  it('locks straight onto a target that is already close', () => {
-    const off = aimAssistOffset({ x: 640, y: 300 }, [{ x: 620, y: 300 }]);
-    expect(off.x).toBeCloseTo(-20, 6);
-    expect(off.y).toBeCloseTo(0, 6);
-  });
-
-  it('caps the pull so the crosshair never jumps far', () => {
-    const off = aimAssistOffset({ x: 640, y: 300 }, [{ x: 640, y: 300 - AIM_ASSIST_RADIUS + 1 }]);
-    expect(Math.hypot(off.x, off.y)).toBeLessThanOrEqual(AIM_ASSIST_MAX + 1e-9);
-    expect(off.x).toBeCloseTo(0, 6);
-    expect(off.y).toBeLessThan(0);
-  });
-
-  it('chooses the nearest of several targets', () => {
-    const off = aimAssistOffset({ x: 640, y: 300 }, [{ x: 700, y: 300 }, { x: 650, y: 300 }]);
-    expect(off.x).toBeCloseTo(10, 6);
   });
 });

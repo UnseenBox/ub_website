@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { CRAZY } from '../portal/flags';
+import { backdrop } from '../rendering/Margins';
 import { VIEW } from '../game/config';
 import { DEPTH } from '../game/depths';
 import { project } from '../game/perspective';
@@ -8,6 +10,8 @@ type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 type EmitterConfig = Phaser.Types.GameObjects.Particles.ParticleEmitterConfig;
 
 const BANDS = [0.1, 0.17, 0.28, 0.45, 0.7, 1.05, 1.5];
+/** CrazyGames is played from 13 up: there the wounds spill the same black ink the dead sink into. */
+const INK = [0x050404, 0x0e0b0a];
 
 /**
  * A particle effect authored at near-camera scale, instanced at fixed
@@ -77,14 +81,14 @@ export class Fx {
     });
     this.blood = mk('dot', {
       speed: { min: 60, max: 300 }, angle: { min: 195, max: 345 }, gravityY: 760, lifespan: { min: 260, max: 640 },
-      scale: { start: 0.7, end: 0.25 }, tint: [0x5a0806, 0x7a120c, 0x3d0504], alpha: { start: 1, end: 0.6 },
+      scale: { start: 0.7, end: 0.25 }, tint: CRAZY ? INK : [0x5a0806, 0x7a120c, 0x3d0504], alpha: { start: 1, end: 0.6 },
     });
     this.gore = mk('chunk_0', {
       speed: { min: 90, max: 330 }, angle: { min: 205, max: 335 }, gravityY: 950, lifespan: { min: 400, max: 800 },
-      scale: { min: 0.7, max: 1.3 }, rotate: { min: 0, max: 360 }, tint: [0x4a0806, 0x5d1410, 0x7a5a50],
+      scale: { min: 0.7, max: 1.3 }, rotate: { min: 0, max: 360 }, tint: CRAZY ? INK : [0x4a0806, 0x5d1410, 0x7a5a50],
     });
     this.mist = mk('smoke_0', {
-      speed: { min: 10, max: 60 }, lifespan: 520, scale: { start: 0.35, end: 1.3 }, alpha: { start: 0.55, end: 0 }, tint: 0x6a0c0a,
+      speed: { min: 10, max: 60 }, lifespan: 520, scale: { start: 0.35, end: 1.3 }, alpha: { start: 0.55, end: 0 }, tint: CRAZY ? 0x14100e : 0x6a0c0a,
     });
     this.dust = mk('smoke_1', {
       speed: { min: 10, max: 50 }, angle: { min: 230, max: 310 }, lifespan: { min: 500, max: 900 },
@@ -127,7 +131,7 @@ export class Fx {
     }
     for (let i = 0; i < 24; i++) {
       const t = scene.add.text(0, 0, '', {
-        fontFamily: 'Impact, "Arial Narrow", sans-serif', fontSize: '22px', color: '#d8e0a0', stroke: '#000', strokeThickness: 4,
+        fontFamily: '"Saira Stencil One", sans-serif', fontSize: '22px', color: '#d8e0a0', stroke: '#000', strokeThickness: 4,
       }).setOrigin(0.5).setDepth(DEPTH.floatText).setVisible(false);
       this.texts.push({ obj: t, life: 0, max: 1 });
     }
@@ -142,8 +146,8 @@ export class Fx {
     for (let i = 0; i < 14; i++) {
       this.decals.push(scene.add.image(0, 0, 'scorch').setDepth(DEPTH.decals).setVisible(false));
     }
-    this.damageOverlay = scene.add.rectangle(0, 0, VIEW.width, VIEW.height, 0x9a0000, 1).setOrigin(0).setDepth(DEPTH.overlay).setAlpha(0);
-    this.flashOverlay = scene.add.rectangle(0, 0, VIEW.width, VIEW.height, 0xffffff, 1).setOrigin(0).setDepth(DEPTH.overlay + 1).setAlpha(0);
+    this.damageOverlay = backdrop(scene, 0x9a0000).setDepth(DEPTH.overlay).setAlpha(0);
+    this.flashOverlay = backdrop(scene, 0xffffff).setDepth(DEPTH.overlay + 1).setAlpha(0);
   }
 
   update(dt: number): void {
@@ -265,6 +269,26 @@ export class Fx {
 
   frostHit(x: number, y: number, scale: number): void {
     this.frost.burst(x, y, scale, 8);
+  }
+
+  /** A Tesla shot: a blue ring rolls out from the coil and fades. */
+  shockwave(x: number, y: number): void {
+    const g = this.scene.add.graphics().setDepth(DEPTH.casings);
+    this.scene.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 320,
+      ease: 'Quad.easeOut',
+      onUpdate: (tw) => {
+        const k = tw.getValue() ?? 0;
+        g.clear();
+        g.lineStyle(4 * (1 - k) + 1, 0x90d0ff, 0.9 * (1 - k));
+        g.strokeCircle(x, y, 10 + 90 * k);
+        g.lineStyle(2, 0xe0f4ff, 0.6 * (1 - k));
+        g.strokeCircle(x, y, 4 + 50 * k);
+      },
+      onComplete: () => g.destroy(),
+    });
   }
 
   ejectCasing(x: number, y: number): void {

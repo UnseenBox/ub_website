@@ -11,13 +11,12 @@ import { Fx } from './Fx';
 
 /** Screen x of each side firing position (left window, right window, an extra post). */
 const POSTS = [205, 1075, 360];
-const POST_Y = VIEW.wallTop + 18;
+/** Shots leave just above the sandbags: the soldiers stay behind them, out of sight. */
+const MUZZLE_Y = VIEW.wallTop - 14;
 
 interface Member {
   def: RecruitDef;
   level: number;
-  img: Phaser.GameObjects.Image;
-  label: Phaser.GameObjects.Text;
   flash: Phaser.GameObjects.Image;
   muzzle: { x: number; y: number };
   timer: number;
@@ -26,13 +25,9 @@ interface Member {
 
 const tmp = { x: 0, y: 0 };
 
-const TINTS: Record<RecruitDef['role'], number> = {
-  engineer: 0xd8c8a0, sniper: 0xb8c8b0, gunner: 0xc8b8a8, pilot: 0xb0bcd0, grenadier: 0xc8c098, mortar: 0xa8b098,
-};
-
 /**
- * The squad at the side windows. Snipers pick off the far threats (Spitters, Howlers,
- * Sappers first), gunners spray what reaches the wire, engineers patch the bunker.
+ * The squad at the side windows. Snipers pick off the far threats (Spitters and
+ * Screamers first), gunners spray what reaches the wire, engineers patch the bunker.
  * Their kills pay like the player's.
  */
 export class SquadSystem {
@@ -40,6 +35,7 @@ export class SquadSystem {
   /** Radio chatter hook (set by the battle). */
   onLine: (who: string, text: string) => void = () => {};
   private lineCooldown = 12;
+  private wasActive = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -54,21 +50,19 @@ export class SquadSystem {
       if (!def || i >= POSTS.length) return;
       const x = POSTS[i];
       const side = x < VIEW.centerX ? 1 : -1;
-      const img = scene.add.image(x, POST_Y, 'squad_soldier').setOrigin(0.5, 1).setDepth(DEPTH.parapet + 2)
-        .setFlipX(side < 0).setScale(0.95).setTint(TINTS[def.role]);
-      const label = scene.add.text(x, POST_Y + 4, `${def.name.split(' ')[0].toUpperCase()} · LV ${s.level}`, {
-        fontFamily: 'Consolas, "Courier New", monospace', fontSize: '11px', color: '#e8e0c0', stroke: '#000', strokeThickness: 3,
-      }).setOrigin(0.5, 0).setDepth(DEPTH.parapet + 3);
-      const muzzle = { x: x + side * 48, y: POST_Y - 128 };
+      // No figure is drawn: the soldier is behind the sandbags. Only the shot shows.
+      const muzzle = { x: x + side * 48, y: MUZZLE_Y };
       const flash = scene.add.image(muzzle.x, muzzle.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.parapet + 3)
         .setScale(0.18).setTint(0xffc080).setVisible(false);
-      this.members.push({ def, level: s.level, img, label, flash, muzzle, timer: 1 + i * 0.7, flashLeft: 0 });
+      this.members.push({ def, level: s.level, flash, muzzle, timer: 1 + i * 0.7, flashLeft: 0 });
     });
   }
 
   /** `active`: a wave is running (the squad holds fire between waves). */
   update(dt: number, active: boolean): void {
     this.lineCooldown -= dt;
+    if (active && !this.wasActive) this.announceReady();
+    this.wasActive = active;
     for (const m of this.members) {
       m.flashLeft = Math.max(0, m.flashLeft - dt);
       m.flash.setVisible(m.flashLeft > 0);
@@ -102,6 +96,13 @@ export class SquadSystem {
     }
   }
 
+  /** As a wave starts, each posted soldier radios that they are in position and ready to fire. */
+  private announceReady(): void {
+    this.members.forEach((m, i) => {
+      this.scene.time.delayedCall(700 + i * 1300, () => this.onLine(m.def.name.split(' ')[0].toUpperCase(), m.def.ready));
+    });
+  }
+
   private fire(m: Member, z: Zombie): void {
     const sniper = m.def.role === 'sniper';
     const zone = sniper ? 'head' : 'torso';
@@ -110,6 +111,7 @@ export class SquadSystem {
     else z.chestScreen(tmp);
     this.fx.tracer(m.muzzle.x, m.muzzle.y, tmp.x + (Math.random() - 0.5) * 6, tmp.y, sniper ? 1.2 : 0.7);
     m.flashLeft = 0.05;
+    m.flash.setVisible(true);
     const pan = (m.muzzle.x - VIEW.centerX) / VIEW.centerX;
     audio.play(sniper ? 'shot_m82' : 'shot_m249', { volume: sniper ? 0.35 : 0.18, pan, rate: sniper ? 1.05 : 1.15 });
     const wasAlive = z.alive;
@@ -124,7 +126,7 @@ export class SquadSystem {
   private crowd(range: number, radius: number, minZ = 6): { x: number; z: number } | null {
     let best: { x: number; z: number } | null = null;
     let bestN = 0;
-    const live = this.enemies.live.filter((z) => z.alive && z.state !== 'emerge' && z.z <= range && z.z >= minZ);
+    const live = this.enemies.live.filter((z) => z.targetable && z.state !== 'emerge' && z.z <= range && z.z >= minZ);
     for (const a of live) {
       let n = 0;
       for (const b of live) if (Math.abs(a.x - b.x) <= radius && Math.abs(a.z - b.z) <= radius * 2) n++;
@@ -138,7 +140,7 @@ export class SquadSystem {
 
   /** Kestrel's gunship strafes a lane of the field: every body in it takes a burst. */
   private strafe(m: Member, laneX: number): void {
-    const targets = this.enemies.live.filter((z) => z.alive && Math.abs(z.x - laneX) < 3.5 && z.z <= m.def.range).slice(0, 10);
+    const targets = this.enemies.live.filter((z) => z.targetable && Math.abs(z.x - laneX) < 3.5 && z.z <= m.def.range).slice(0, 10);
     this.say(m, 0.5);
     audio.play('heli_loop', { volume: 0.4 });
     targets.forEach((z, i) => {
@@ -155,6 +157,7 @@ export class SquadSystem {
   /** Rook lobs a grenade into a crowd: it lands a moment later. */
   private lob(m: Member, x: number, z: number, delayMs = 650, radius = 4.5): void {
     m.flashLeft = 0.08;
+    m.flash.setVisible(true);
     this.say(m, 0.25);
     this.scene.time.delayedCall(delayMs, () => {
       this.fx.explosion(x, z, radius * 0.7);
@@ -169,12 +172,12 @@ export class SquadSystem {
     this.onLine(m.def.name.split(' ')[0].toUpperCase(), m.def.lines[Math.floor(Math.random() * m.def.lines.length)]);
   }
 
-  /** The most dangerous far target: Spitters, Howlers and Sappers first, then the farthest. */
+  /** The most dangerous far target: Spitters and Screamers first, then the farthest. */
   private sniperTarget(range: number): Zombie | null {
     let best: Zombie | null = null;
     let bestScore = -Infinity;
     for (const z of this.enemies.live) {
-      if (!z.alive || z.state === 'emerge' || z.z > range || z.z < 8) continue;
+      if (!z.targetable || z.state === 'emerge' || z.z > range || z.z < 8) continue;
       const s = z.def.special;
       const priority = s?.ranged || s?.howl ? 1000 : s?.deathBlast ? 800 : 0;
       const score = priority + z.z;
@@ -190,18 +193,14 @@ export class SquadSystem {
   private gunnerTarget(range: number): Zombie | null {
     let best: Zombie | null = null;
     for (const z of this.enemies.live) {
-      if (!z.alive || z.z > range) continue;
+      if (!z.targetable || z.z > range) continue;
       if (!best || z.z < best.z) best = z;
     }
     return best;
   }
 
   clear(): void {
-    for (const m of this.members) {
-      m.img.destroy();
-      m.label.destroy();
-      m.flash.destroy();
-    }
+    for (const m of this.members) m.flash.destroy();
     this.members.length = 0;
   }
 }

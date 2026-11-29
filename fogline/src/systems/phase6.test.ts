@@ -26,10 +26,11 @@ function wonThrough(id: string): ProfileData {
 describe('Act 4: The Fog Returns', () => {
   const act4 = MISSIONS.filter((m) => m.act === 4);
 
-  it('has nine coastal missions ending with the Bloom', () => {
-    expect(act4).toHaveLength(9);
+  it('has ten coastal missions: the Bloom, then the Gorger at the gate', () => {
+    expect(act4).toHaveLength(10);
     expect(act4[8].objective).toEqual({ kind: 'boss', enemy: 'bloom' });
-    expect(isActFinale(act4[8])).toBe(true);
+    expect(act4[9].objective).toEqual({ kind: 'boss', enemy: 'gorger' });
+    expect(isActFinale(act4[9])).toBe(true);
     for (const m of act4) {
       expect(LOCATIONS[m.location], m.id).toBeDefined();
       for (const w of m.waves) for (const g of w.groups) expect(ENEMIES[g.enemy], `${m.id} ${g.enemy}`).toBeDefined();
@@ -50,11 +51,10 @@ describe('Act 4: The Fog Returns', () => {
     expect(act4.filter((m) => m.modifiers?.storm).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('Lurkers come up near the wire; Sporelings leave a cloud; the Bloom has pods', () => {
+  it('Lurkers come up near the wire; the Bloom has pods', () => {
     const b = ENEMIES.lurker.special!.burrow!;
     expect(b.near).toBeGreaterThan(10);
     expect(b.far).toBeLessThan(40);
-    expect(ENEMIES.sporeling.special?.sporeCloud?.seconds).toBeGreaterThan(0);
     expect(ENEMIES.bloom.boss?.pods).toBe(4);
     // Its pods stand in front of where it stops, so the head stays visible.
     expect(ENEMIES.bloom.special!.ranged!.stopRange[0]).toBeGreaterThan(ENEMIES.bloom.boss!.stopZ);
@@ -73,10 +73,10 @@ describe('Act 4: The Fog Returns', () => {
     expect(missionArsenal(p, MISSIONS.find((m) => m.id === 'a4m6')!).lent.has('recruit:vesna')).toBe(true);
   });
 
-  it('Last Stand brings Lurkers and Sporelings late, once met', () => {
-    const met = new Set(['shambler', 'runner', 'crawler', 'brute', 'plated', 'carrier', 'lurker', 'sporeling']);
+  it('Last Stand brings Lurkers late, once met', () => {
+    const met = new Set(['shambler', 'hollow_hound', 'brute', 'wraith', 'pumpkin_brood', 'lurker']);
     expect(endlessWave(12, met).groups.some((g) => g.enemy === 'lurker')).toBe(false);
-    expect(endlessWave(14, met).groups.some((g) => g.enemy === 'lurker' || g.enemy === 'sporeling')).toBe(true);
+    expect(endlessWave(14, met).groups.some((g) => g.enemy === 'lurker')).toBe(true);
   });
 });
 

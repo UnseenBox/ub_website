@@ -1,50 +1,10 @@
-// Phone touch helpers: a drag-to-aim zone on the left, on-screen buttons on the
-// right. Aim is relative (trackpad style) so the thumb never covers the target.
+// Phone touch helpers: an aim pad on the left, firing on the right. The crosshair moves
+// with the aiming thumb, at once and only while the thumb moves. Only that thumb moves it,
+// so the firing thumb can never disturb the aim. There is no aim assistance.
 
+import { isDesktop, isHandheld } from '../portal/flags';
 import { VIEW } from './config';
-
-/** Crosshair pixels moved per pixel the aim thumb drags. */
-export const TOUCH_AIM_SENSITIVITY = 2.0;
-
-/** Aim assistance: enemies within this many pixels of the crosshair pull it toward them. */
-export const AIM_ASSIST_RADIUS = 120;
-/** Share of the remaining distance the crosshair closes each frame toward a target. */
-export const AIM_ASSIST_PULL = 0.8;
-/** Most the assistance can move the crosshair in one step, in pixels. */
-export const AIM_ASSIST_MAX = 70;
-/** Within this many pixels of a target point, the crosshair locks straight onto it. */
-export const AIM_ASSIST_SNAP = 40;
-
-/**
- * How far to nudge the crosshair toward the nearest target point (an enemy's head or
- * chest) within reach, so a slightly off-target tap still hits. Returns (0, 0) when no
- * point is close enough.
- */
-export function aimAssistOffset(
-  cursor: { x: number; y: number },
-  points: ReadonlyArray<{ x: number; y: number }>,
-  radius = AIM_ASSIST_RADIUS,
-  pull = AIM_ASSIST_PULL,
-  maxPull = AIM_ASSIST_MAX,
-  snap = AIM_ASSIST_SNAP,
-): { x: number; y: number } {
-  let best: { x: number; y: number } | null = null;
-  let bestDist = radius;
-  for (const p of points) {
-    const d = Math.hypot(p.x - cursor.x, p.y - cursor.y);
-    if (d < bestDist) {
-      bestDist = d;
-      best = p;
-    }
-  }
-  if (!best || bestDist < 0.5) return { x: 0, y: 0 };
-  // Close enough that the shot would otherwise miss a body: lock onto it.
-  const amount = bestDist <= snap ? bestDist : Math.min(maxPull, bestDist * pull);
-  return {
-    x: ((best.x - cursor.x) / bestDist) * amount,
-    y: ((best.y - cursor.y) / bestDist) * amount,
-  };
-}
+import { SCREEN, edgeShift } from './screen';
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
@@ -60,20 +20,66 @@ export const TOUCH_LAYOUT = {
   deploy: { x: 640, y: 528, w: 320, h: 58 } as TouchPill,
 };
 
+/** The aim pad: where it rests, how far its knob sits from its middle, and how far the crosshair goes. */
+export const STICK = {
+  home: { x: 160, y: 432, r: 76 } as TouchCircle,
+  /** Crosshair pixels for each pixel the thumb moves: a short swipe crosses half the field. */
+  gain: 2.2,
+};
+
+export interface TouchPoint { x: number; y: number }
+
 export type TouchButton = 'fire' | 'reload' | 'pause' | 'shop' | 'deploy';
 
-/** Left half of the battlefield (above the HUD) is the aim zone. */
-export function isAimTouch(x: number, y: number): boolean {
-  return x >= 0 && x < VIEW.width / 2 && y >= 0 && y < VIEW.hudTop;
+/**
+ * The buttons on this screen: on a wide one the side buttons sit by the edges, under the
+ * thumbs (clear of a notch); on a tall one the top buttons rise to the top.
+ */
+export function touchLayout(): typeof TOUCH_LAYOUT {
+  const L = TOUCH_LAYOUT, x = edgeShift(), y = SCREEN.my;
+  return {
+    fire: { ...L.fire, x: L.fire.x + x },
+    reload: { ...L.reload, x: L.reload.x + x },
+    pause: { ...L.pause, x: L.pause.x - x, y: L.pause.y - y },
+    shop: { ...L.shop, x: L.shop.x - x, y: L.shop.y - y },
+    deploy: L.deploy,
+  };
 }
 
-/** Move the crosshair by a finger drag, clamped to the battlefield. */
-export function stepTouchAim(
-  cursor: { x: number; y: number }, dx: number, dy: number, sensitivity = TOUCH_AIM_SENSITIVITY,
-): { x: number; y: number } {
+/** Where the idle stick sits: out by the left edge on a wide screen, under the thumb. */
+export function stickHome(): TouchCircle {
+  return { ...STICK.home, x: STICK.home.x - edgeShift() };
+}
+
+const onBattlefield = (y: number): boolean => y >= -SCREEN.my && y < VIEW.hudTop;
+
+/** Left half of the battlefield (above the HUD), out to the screen edge, works the aim pad. */
+export function isAimTouch(x: number, y: number): boolean {
+  return x >= -SCREEN.mx && x < VIEW.width / 2 && onBattlefield(y);
+}
+
+/** Right half of the battlefield, out to the screen edge, fires. It never aims. */
+export function isFireTouch(x: number, y: number): boolean {
+  return x >= VIEW.width / 2 && x <= VIEW.width + SCREEN.mx && onBattlefield(y);
+}
+
+/**
+ * The pad under a thumb at `thumb`: the knob is on the thumb, and once the thumb passes the
+ * rim the ring is dragged along behind it.
+ */
+export function followThumb(base: TouchPoint, thumb: TouchPoint): { base: TouchPoint; knob: TouchPoint } {
+  const dx = thumb.x - base.x, dy = thumb.y - base.y;
+  const far = Math.hypot(dx, dy);
+  if (far <= STICK.home.r) return { base, knob: thumb };
+  const k = (far - STICK.home.r) / far;
+  return { base: { x: base.x + dx * k, y: base.y + dy * k }, knob: thumb };
+}
+
+/** The crosshair after the thumb moved from `from` to `to`, clamped to the battlefield. */
+export function dragAim(cursor: TouchPoint, from: TouchPoint, to: TouchPoint): TouchPoint {
   return {
-    x: clamp(cursor.x + dx * sensitivity, 0, VIEW.width),
-    y: clamp(cursor.y + dy * sensitivity, 0, VIEW.hudTop),
+    x: clamp(cursor.x + (to.x - from.x) * STICK.gain, 0, VIEW.width),
+    y: clamp(cursor.y + (to.y - from.y) * STICK.gain, 0, VIEW.hudTop),
   };
 }
 
@@ -88,7 +94,7 @@ export function inPill(p: TouchPill, x: number, y: number): boolean {
 
 /** Which on-screen button (if any) is under a point. `deployVisible` gates the next-wave pill. */
 export function touchButtonAt(x: number, y: number, deployVisible: boolean): TouchButton | null {
-  const L = TOUCH_LAYOUT;
+  const L = touchLayout();
   if (inCircle(L.fire, x, y, 14)) return 'fire';
   if (inCircle(L.reload, x, y, 10)) return 'reload';
   if (inCircle(L.pause, x, y, 10)) return 'pause';
@@ -99,9 +105,9 @@ export function touchButtonAt(x: number, y: number, deployVisible: boolean): Tou
 
 /** True on phones/tablets (coarse primary pointer) or once a touch has been seen. */
 export function isTouchDevice(): boolean {
-  if (typeof document === 'undefined') return false;
+  if (typeof document === 'undefined' || isDesktop()) return false;
   if (document.body.classList.contains('touched')) return true;
-  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  return isHandheld();
 }
 
 /** Button label with its keyboard shortcut, dropped on touch devices that have no keyboard. */

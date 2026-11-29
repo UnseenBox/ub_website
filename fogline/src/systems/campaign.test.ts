@@ -1,5 +1,9 @@
+import { RETIRED_ENEMIES } from '../data/enemies';
+import { CREATURES } from '../puppet/index';
+import { FIGURES } from '../rendering/figures';
+import { parseMeta } from './MetaState';
 import { describe, expect, it } from 'vitest';
-import { ACT_STAR_GATE, MISSIONS, STARTING_GEAR, TRAINING, missionById, newEnemiesInMissionWave, plural } from '../data/missions';
+import { ACT_STAR_GATE, MISSIONS, STARTING_GEAR, missionById, newEnemiesInMissionWave, plural } from '../data/missions';
 import { RECRUITS, SQUAD_SLOTS, recruitCost } from '../data/squad';
 import { NEST_SPOTS } from './ObjectiveState';
 import { ENEMIES } from '../data/enemies';
@@ -61,7 +65,7 @@ describe('mission data', () => {
   it('every mission refers only to things that exist', () => {
     const gearIds = new Set([...MODS.map((m) => `mod:${m.id}`), ...SUPPORT.map((s) => `support:${s.id}`), ...DEFENSES.map((d) => `defense:${d.id}`)]);
     const ids = new Set<string>();
-    for (const m of [...MISSIONS, TRAINING]) {
+    for (const m of MISSIONS) {
       expect(ids.has(m.id)).toBe(false);
       ids.add(m.id);
       expect(m.waves.length).toBeGreaterThan(0);
@@ -83,6 +87,25 @@ describe('mission data', () => {
     }
   });
 
+  it('mixes monsters from the very first wave: no early wave is shamblers alone', () => {
+    for (const m of MISSIONS.filter((x) => x.act <= 2)) {
+      m.waves.forEach((w, i) => {
+        const kinds = new Set(w.groups.map((g) => g.enemy));
+        // The very first mission meets its monsters one or two at a time.
+        expect(kinds.size, `${m.id} wave ${i + 1}`).toBeGreaterThanOrEqual(m.id === 'a1m1' ? 2 : 3);
+        const all = w.groups.reduce((n, g) => n + g.count, 0);
+        const plain = w.groups.filter((g) => g.enemy === 'shambler').reduce((n, g) => n + g.count, 0);
+        expect(plain / all, `${m.id} wave ${i + 1}`).toBeLessThanOrEqual(m.id === 'a1m1' ? 0.85 : 0.76);
+      });
+    }
+  });
+
+  it('the Hollow Hound is by far the fastest, and a leg shot barely checks it', () => {
+    const hound = ENEMIES.hollow_hound;
+    for (const other of Object.values(ENEMIES)) if (other !== hound) expect(hound.speed).toBeGreaterThanOrEqual(other.speed * 2);
+    expect(hound.legSlow).toBeGreaterThanOrEqual(0.8);
+  });
+
   it('protect and evacuate objectives sit inside the field', () => {
     for (const m of MISSIONS) {
       const o = m.objective;
@@ -95,14 +118,11 @@ describe('mission data', () => {
   });
 
   it('new-enemy banners count enemies met in earlier missions', () => {
-    expect(newEnemiesInMissionWave('a1m1', 1)).toEqual(['shambler']);
-    expect(newEnemiesInMissionWave('a1m2', 1)).toEqual(['runner']);
+    expect(newEnemiesInMissionWave('a1m1', 1)).toEqual(['shambler', 'hollow_hound']);
+    expect(newEnemiesInMissionWave('a1m2', 1)).toEqual(['stalker']);
+    expect(newEnemiesInMissionWave('a1m3', 1)).toEqual(['wraith']);
+    expect(newEnemiesInMissionWave('a1m4', 1)).toEqual(['brute']);
     expect(newEnemiesInMissionWave('a1m9', 2)).toEqual(['colossus']);
-  });
-
-  it('the training run is the classic eight waves and is found by id', () => {
-    expect(TRAINING.waves).toHaveLength(8);
-    expect(missionById('training')).toBe(TRAINING);
   });
 });
 
@@ -187,7 +207,7 @@ describe('campaign progress', () => {
     expect(campaignComplete(p)).toBe(true);
     expect(nextUnlockHint(p)).toBeNull();
     expect(missionAfter(MISSIONS[MISSIONS.length - 1].id)).toBeNull();
-    expect(ownedWeapons(p)).toEqual(['service', 'm4', 'shotgun', 'tesla', 'flamer', 'm249', 'm82', 'railgun', 'm32', 'rpg']);
+    expect(ownedWeapons(p)).toEqual(['service', 'm4', 'shotgun', 'tesla', 'm249', 'm82', 'm32']);
     expect([...p.recruits].sort()).toEqual(['brick', 'dot', 'kestrel', 'mara', 'rook', 'vesna']);
   });
 
@@ -443,21 +463,17 @@ describe('Act 2 enemies', () => {
     const sp = ENEMIES.spitter.special!.ranged!;
     expect(sp.stopRange[0]).toBeLessThan(sp.stopRange[1]);
     expect(sp.windup).toBeGreaterThan(0.4); // readable tell
-    const howl = ENEMIES.howler.special!.howl!;
+    const howl = ENEMIES.carrion_screamer.special!.howl!;
     expect(howl.speedMul).toBeGreaterThan(1);
-    expect(howl.summon).toBeDefined();
-    expect(ENEMIES.sapper.special!.deathBlast!.radius).toBeGreaterThan(0);
-    expect(ENEMIES.sapper.special!.detonateDamage).toBeGreaterThan(0);
-    expect(ENEMIES.juggernaut.armoredZones).toEqual(['torso', 'legs']);
-    expect(ENEMIES.juggernaut.zoneMultiplier.head).toBe(1);
-    for (const id of ['spitter', 'howler', 'sapper', 'juggernaut', 'choir']) expect(ENEMIES[id].intel, id).toBeTruthy();
+    expect(ENEMIES.crimson_brute.armoredZones).toEqual(['torso', 'legs']);
+    expect(ENEMIES.crimson_brute.zoneMultiplier.head).toBeGreaterThanOrEqual(1);
+    for (const id of ['spitter', 'carrion_screamer', 'crimson_brute', 'choir']) expect(ENEMIES[id].intel, id).toBeTruthy();
   });
 
   it('they debut in Act 2 in order, one new threat at a time', () => {
     expect(newEnemiesInMissionWave('a2m1', 1)).toContain('spitter');
-    expect(newEnemiesInMissionWave('a2m2', 1)).toContain('howler');
-    expect(newEnemiesInMissionWave('a2m3', 1)).toContain('sapper');
-    expect(newEnemiesInMissionWave('a2m6', 1)).toContain('juggernaut');
+    expect(newEnemiesInMissionWave('a2m2', 1)).toContain('carrion_screamer');
+    expect(newEnemiesInMissionWave('a2m6', 1)).toContain('crimson_brute');
   });
 
   it('the Choir keeps its head on screen at its stop line', () => {
@@ -525,17 +541,43 @@ describe('nests', () => {
 });
 
 describe('Act 2 weapons', () => {
-  it('the .50 pierces and ignores armour; the flamer has a short reach', () => {
+  it('the .50 pierces and ignores armour', () => {
     const m82 = weaponById('m82');
     expect(m82.pierce).toBeGreaterThan(1);
     expect(m82.armorPiercing).toBe(true);
-    const fl = weaponById('flamer');
-    expect(fl.kind).toBe('flame');
-    expect(fl.flameRange).toBeLessThan(30);
   });
 
   it('names vehicles in plural correctly', () => {
     expect(plural('BUS')).toBe('BUSES');
     expect(plural('TRUCK')).toBe('TRUCKS');
+  });
+});
+
+describe('monsters', () => {
+  it('only come from supplied pictures', () => {
+    const everyone = new Set(Object.keys(ENEMIES));
+    for (const [gone, stand] of Object.entries(RETIRED_ENEMIES)) {
+      expect(everyone.has(gone), gone).toBe(false);
+      expect(everyone.has(stand), stand).toBe(true);
+    }
+    for (const e of Object.values(ENEMIES)) expect(FIGURES[e.look] ?? CREATURES[e.look], e.id).toBeTruthy();
+  });
+
+  it('are all that any wave, nest or boss can call for', () => {
+    for (const m of MISSIONS) {
+      for (const w of m.waves) for (const g of w.groups) expect(ENEMIES[g.enemy], `${m.id} ${g.enemy}`).toBeDefined();
+      if (m.objective.kind === 'nests') expect(ENEMIES[m.objective.spawn.id], m.id).toBeDefined();
+      if (m.objective.kind === 'boss') expect(ENEMIES[m.objective.enemy], m.id).toBeDefined();
+    }
+    for (const e of Object.values(ENEMIES)) {
+      for (const id of [e.boss?.summon.id, e.special?.burstInto?.id, e.special?.howl?.summon?.id]) {
+        if (id) expect(ENEMIES[id], `${e.id} calls ${id}`).toBeDefined();
+      }
+    }
+  });
+
+  it('move an old save’s contract to the monster that took its place', () => {
+    const meta = parseMeta({ daily: { day: '2026-11-26', contracts: [{ kind: 'enemy', param: 'runner', target: 35, progress: 4, reward: 70 }] } });
+    expect(meta.daily.contracts[0]).toMatchObject({ param: 'hollow_hound', progress: 4 });
   });
 });

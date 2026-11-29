@@ -27,21 +27,27 @@ export class WeaponView {
   readonly muzzle = { x: 0, y: 0 };
   readonly ejectPort = { x: 0, y: 0 };
   private model: ResolvedViewModel;
+  /** How far the camera is zoomed on the scene; the crosshair is drawn smaller by the same amount. */
+  private cameraZoom = 1;
+  /** The Tesla's crosshair is a ring, not ticks. */
+  private roundCross = false;
 
   constructor(scene: Phaser.Scene, def: WeaponDef) {
     this.model = resolveViewModel(def);
+    this.roundCross = def.id === 'tesla';
     this.gun = scene.add.image(0, 0, def.viewTexture).setOrigin(0.5, 1).setDepth(DEPTH.gun);
     this.flash = scene.add.image(0, 0, 'flash_0').setDepth(DEPTH.muzzle).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.flashLight = scene.add.image(0, 0, 'glow').setDepth(DEPTH.muzzle - 1).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     this.cross = scene.add.graphics().setDepth(DEPTH.crosshair);
     this.reloadText = scene.add.text(0, 0, 'RELOADING', {
-      fontFamily: 'Consolas, "Courier New", monospace', fontSize: '12px', color: '#e8d890', stroke: '#000', strokeThickness: 3,
+      fontFamily: '"Saira", sans-serif', fontSize: '17px', color: '#e8d890', stroke: '#000', strokeThickness: 3,
     }).setOrigin(0.5, 0).setDepth(DEPTH.crosshair).setVisible(false);
   }
 
   setWeapon(def: WeaponDef): void {
     this.gun.setTexture(def.viewTexture);
     this.model = resolveViewModel(def);
+    this.roundCross = def.id === 'tesla';
   }
 
   beginSwitch(): void {
@@ -115,7 +121,10 @@ export class WeaponView {
       swayX,
       swayY,
     });
-    this.gun.setPosition(pose.pivotX, pose.pivotY).setRotation(pose.rotation).setScale(pose.scale);
+    // The camera may be zoomed on the scene: the gun stays where it is on screen, so it is placed
+    // back through the zoom, and drawn smaller by the same amount.
+    const [gx, gy] = this.screenToWorld(pose.pivotX, pose.pivotY);
+    this.gun.setPosition(gx, gy).setRotation(pose.rotation).setScale(pose.scale / this.cameraZoom);
     this.muzzle.x = pose.muzzleX;
     this.muzzle.y = pose.muzzleY;
     this.ejectPort.x = pose.ejectX;
@@ -125,8 +134,9 @@ export class WeaponView {
     const fx = this.muzzle.x + this.model.flashOffsetX;
     const fy = this.muzzle.y + this.model.flashOffsetY;
     const flashOn = this.flashLeft > 0;
-    this.flash.setVisible(flashOn).setPosition(fx, fy);
-    this.flashLight.setVisible(flashOn).setPosition(fx, fy).setAlpha(0.35);
+    const [flx, fly] = this.screenToWorld(fx, fy);
+    this.flash.setVisible(flashOn).setPosition(flx, fly);
+    this.flashLight.setVisible(flashOn).setPosition(flx, fly).setAlpha(0.35);
 
     // crosshair
     const g = this.cross;
@@ -161,9 +171,16 @@ export class WeaponView {
     const gap = 6 + spread;
     const len2 = 9;
     g.lineStyle(3, 0x000000, 0.55);
-    this.ticks(g, drawX, drawY, gap, len2);
-    g.lineStyle(1.6, col, 0.95);
-    this.ticks(g, drawX, drawY, gap, len2);
+    if (this.roundCross) {
+      g.lineStyle(3, 0x000000, 0.55);
+      g.strokeCircle(drawX, drawY, gap + 4);
+      g.lineStyle(1.6, col, 0.95);
+      g.strokeCircle(drawX, drawY, gap + 4);
+    } else {
+      this.ticks(g, drawX, drawY, gap, len2);
+      g.lineStyle(1.6, col, 0.95);
+      this.ticks(g, drawX, drawY, gap, len2);
+    }
     g.fillStyle(col, 1);
     g.fillCircle(drawX, drawY, 1.4);
     if (this.hitMarker > 0) {
@@ -184,6 +201,10 @@ export class WeaponView {
       g.arc(drawX, drawY, gap + 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * reloadProgress);
       g.strokePath();
     }
+    // The crosshair stays the same size on screen, whatever the camera's zoom: scaled about its
+    // own centre, so it is drawn where it always is.
+    const s = 1 / this.cameraZoom;
+    g.setScale(s).setPosition(drawX * (1 - s), drawY * (1 - s));
     this.reloadText.setVisible(reloading).setPosition(drawX, drawY + gap + 22);
   }
 
@@ -192,6 +213,24 @@ export class WeaponView {
     g.lineBetween(x + gap, y, x + gap + len, y);
     g.lineBetween(x, y - gap - len, x, y - gap);
     g.lineBetween(x, y + gap, x, y + gap + len);
+  }
+
+  /** Sets the camera's zoom on the scene, so the gun and crosshair keep their size and place on screen. */
+  setCameraZoom(k: number): void {
+    this.cameraZoom = k;
+  }
+
+  /** A screen point (design pixels) as the world point the zoomed camera shows it at. */
+  private screenToWorld(x: number, y: number): [number, number] {
+    const k = this.cameraZoom;
+    return [VIEW.centerX + (x - VIEW.centerX) / k, VIEW.height / 2 + (y - VIEW.height / 2) / k];
+  }
+
+  /** Through a scope only the sight shows: the gun and its flash step out of the picture. */
+  hideGun(): void {
+    this.gun.setVisible(false);
+    this.flash.setVisible(false);
+    this.flashLight.setVisible(false);
   }
 
   setVisible(v: boolean): void {

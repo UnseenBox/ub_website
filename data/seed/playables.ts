@@ -8,6 +8,38 @@ import { L, SEED_DATE } from "./helpers";
  */
 export const playables: Playable[] = [
   {
+    id: "play_katana-cat",
+    slug: "katana-cat",
+    title: "KATANA CAT",
+    added: "2026-11-29",
+    moods: ["quick", "chaos", "phone"],
+    src: "/arcade/katana-cat/index.html",
+    poster: "/arcade/katana-cat/poster.jpg",
+    genre: L(
+      "Two-button pixel katana action",
+      "Action au katana en pixel art, à deux boutons",
+      "أكشن بالكاتانا بفن البكسل وبزرّين فقط",
+    ),
+    summary: L(
+      "A cat with a katana and only two moves: slash left, slash right. Crates, pots, slimes, bombs and ninjas fly in from both sides, and every cut splits them into real physical pieces that tumble, burn and pile up. Strike on time to keep the flow alive and climb the flow rank from C to S. Play Classic to hold your ground, or Runner to dash from enemy to enemy across the rooftops, up through the clouds and into space. An iron samurai sometimes steps in for an execution duel. Every run earns coins and dojo XP for new ranks, outfits, katanas, trails, dojos and daily missions.",
+      "Un chat, un katana et seulement deux gestes : trancher à gauche, trancher à droite. Caisses, jarres, slimes, bombes et ninjas arrivent des deux côtés, et chaque coupe les sépare en vrais morceaux physiques qui roulent, brûlent et s'entassent. Frappez au bon moment pour garder le flow et grimper du rang C au rang S. Jouez en Classique pour tenir votre position, ou en Runner pour bondir d'ennemi en ennemi sur les toits, à travers les nuages et jusque dans l'espace. Un samouraï de fer surgit parfois pour un duel d'exécution. Chaque partie rapporte des pièces et de l'XP de dojo pour de nouveaux rangs, tenues, katanas, traînées, dojos et missions quotidiennes.",
+      "قطّ بسيف كاتانا وحركتان فقط: اضرب يسارًا، اضرب يمينًا. صناديق وجرار وكائنات هلامية وقنابل ونينجا تأتي من الجهتين، وكل ضربة تشقّها إلى قطع فيزيائية حقيقية تتدحرج وتحترق وتتكدّس. اضرب في اللحظة المناسبة لتحافظ على الإيقاع وترتقي من رتبة C إلى S. العب الوضع الكلاسيكي لتصمد في مكانك، أو وضع العدّاء لتقفز من عدو إلى عدو فوق الأسطح وعبر الغيوم حتى الفضاء. ويظهر أحيانًا ساموراي حديدي لمبارزة إعدام. كل جولة تمنحك عملات وخبرة دوجو لرتب وأزياء وسيوف ومسارات ودوجوهات ومهام يومية جديدة.",
+    ),
+    desktopControls: L(
+      "← slashes left · → slashes right (also A / D) · in the execution duel alternate ← → fast · ↓ or Tab opens the menu bar · Enter picks · Esc goes back or ends a run · M mutes",
+      "← tranche à gauche · → tranche à droite (aussi A / D) · pendant le duel d'exécution, alternez ← → très vite · ↓ ou Tab ouvre la barre de menu · Entrée choisit · Échap revient ou termine la partie · M coupe le son",
+      "← للضرب يسارًا · → للضرب يمينًا (أو A / D) · في مبارزة الإعدام بدّل بين ← و → بسرعة · ↓ أو Tab لشريط القائمة · Enter للاختيار · Esc للرجوع أو لإنهاء الجولة · M لكتم الصوت",
+    ),
+    phoneControls: L(
+      "Hold the phone sideways. Tap the left half of the screen to slash left and the right half to slash right. In the execution duel, tap left and right in turn as fast as you can. Tap the buttons to use the menus.",
+      "Tenez le téléphone à l'horizontale. Touchez la moitié gauche de l'écran pour trancher à gauche et la moitié droite pour trancher à droite. Pendant le duel d'exécution, touchez gauche et droite à tour de rôle le plus vite possible. Touchez les boutons pour utiliser les menus.",
+      "أمسك الهاتف بالوضع الأفقي. المس النصف الأيسر من الشاشة للضرب يسارًا والنصف الأيمن للضرب يمينًا. في مبارزة الإعدام المس اليسار واليمين بالتناوب بأسرع ما يمكن. المس الأزرار لاستخدام القوائم.",
+    ),
+    enabled: true,
+    order: 0,
+    updatedAt: SEED_DATE,
+  },
+  {
     id: "play_fogline",
     slug: "fogline",
     title: "FOGLINE",
@@ -31,9 +63,9 @@ export const playables: Playable[] = [
       "الفأرة للتصويب · النقر لإطلاق النار · R لإعادة التذخير · 1–4 لتبديل الأسلحة · 5–8 تعديلات الذخيرة · A S D الدعم · W E المخبأ · المسافة تفتح الترسانة · Enter يبدأ الموجة التالية · Esc للإيقاف المؤقت",
     ),
     phoneControls: L(
-      "Best on a computer with a mouse and keyboard. The bunker line does not take touch controls yet.",
-      "Mieux sur ordinateur avec souris et clavier. La ligne de bunker n'a pas encore de commandes tactiles.",
-      "الأفضل على حاسوب بفأرة ولوحة مفاتيح. لا يدعم خط المخبأ أدوات اللمس بعد.",
+      "Hold the phone sideways. Aim with the stick on the left, with aim assist to help you onto targets, and touch anywhere on the right to shoot (hold for automatic guns). RLD reloads, the bottom bar switches guns and calls support, and the buttons top left pause or open the armory.",
+      "Tenez le téléphone à l'horizontale. Visez avec le joystick à gauche, avec une aide à la visée qui vous cale sur les cibles, et touchez n'importe où à droite pour tirer (maintenez pour les armes automatiques). RLD recharge, la barre du bas change d'arme et appelle les renforts, et les boutons en haut à gauche mettent en pause ou ouvrent l'armurerie.",
+      "أمسك الهاتف بالوضع الأفقي. صوّب بعصا التحكم على اليسار، مع مساعد تصويب يوصلك إلى الأهداف، والمس أي مكان على اليمين لإطلاق النار (استمر بالضغط مع الأسلحة الآلية). زر RLD لإعادة التذخير، والشريط السفلي لتبديل الأسلحة وطلب الدعم، والزران أعلى اليسار للإيقاف المؤقت أو فتح الترسانة.",
     ),
     enabled: true,
     order: 0,
@@ -99,7 +131,7 @@ export const playables: Playable[] = [
       "Touchez le sol pour creuser · maintenez pour creuser sans arrêt · faites glisser pour regarder autour · touchez une roche du sac pour la couper · l'atelier s'ouvre dès la première roche · les icônes rondes ouvrent le magasin et le carnet de dettes",
       "المس الأرض للحفر · استمر بالضغط للحفر المتواصل · اسحب للنظر حولك · المس صخرة في الحقيبة لقطعها · تُفتح الورشة من أول صخرة · الأيقونات الدائرية تفتح المتجر ودفتر الديون",
     ),
-    enabled: true,
+    enabled: false,
     order: 0,
     updatedAt: SEED_DATE,
   },
