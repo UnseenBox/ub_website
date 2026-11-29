@@ -6,13 +6,13 @@ import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pending
 import { RUSH, newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed, rushUnlocked, type RushRun } from '../progression/Rush';
 import { generateChance } from '../levels/generate';
 import { awayGoals, dayKey, hash, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
-import { advanceMissions, bonusCoins, ensureMissions, missionCoins, type MissionEvent, type MissionGate } from '../progression/Missions';
-import { STAGES, stageDef, stageOfIndex, teamKit, type Stage } from '../../data/career';
-import { buyTicket, careerNext, dreamRoad, playerTitle, ticketState } from '../progression/Career';
+import { advanceMissions, bonusCoins, ensureMissions, missionCoins, missionLabel, type MissionEvent, type MissionGate } from '../progression/Missions';
+import { STAGES, stageDef, stageOfIndex, stageStart, teamKit, type Stage } from '../../data/career';
+import { buyTicket, careerNext, dreamRoad, playerTitle, storyDue, ticketState } from '../progression/Career';
 import { CLUBS } from '../../data/clubs';
 import { claimGift, giftForMenu, giftToday, giftTomorrow } from '../progression/Gifts';
 import { LEAGUE_ENABLED } from '../progression/League';
-import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle } from '../progression/Worlds';
+import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, nextWorld, worldOf, worldStars } from '../progression/Worlds';
 import { bonusMet } from '../scoring/Bonus';
 import { AudioManager } from '../audio/AudioManager';
 import { SKINS, skinOf, type Skin } from '../ball/Skins';
@@ -83,7 +83,7 @@ import { traceShot, type Trace } from '../levels/sweep';
 import { portal, isPortal, isY8 } from '../portal/Portal';
 import { forgetStands } from '../rendering/StadiumArt';
 import type { HubInfo } from '../ui/hub/CareerHub';
-import { Overlay, type GiftInfo, setUiClick, type LeagueInfo, type MenuInfo, type WorldInfo } from '../ui/Overlay';
+import { Overlay, type GiftInfo, setUiClick, type LeagueInfo, type MenuInfo, type MissionsInfo, type WorldInfo } from '../ui/Overlay';
 import type { LockerInfo } from '../ui/locker/Locker';
 import { EventBus, type GameEvents } from './EventBus';
 import { GameLoop } from './GameLoop';
@@ -453,6 +453,7 @@ export class Game {
       claimSeasonPrize: () => this.claimSeasonPrize(),
       play: () => this.play(),
       hubInfo: () => this.hubInfo(),
+      missionsInfo: () => this.missionsInfo(),
       gift: () => this.giftInfo(true),
       claimGift: () => this.claimDailyGift(),
       rush: () => this.startRush(),
@@ -630,7 +631,7 @@ export class Game {
     const at = this.furthestUnlocked();
     const left = withStadium ? chancesLeft(this.save.data, this.levels, at) : null;
     const world = nextWorld(worldOf(at));
-    const stadium = left && world ? { chances: left, name: PITCH[this.levels[worldRange(world, this.levels.length)[0]].tier ?? 1].name } : null;
+    const stadium = left && world ? { chances: left, name: stageDef(world as Stage).name } : null;
     return nextLine({ ball: this.starsToNextBall(), stadium, gift: giftTomorrow(this.save.data.gifts, this.today()) });
   }
 
@@ -1440,6 +1441,7 @@ export class Game {
     portal.gameplayStart();
     this.remember('game');
     this.onLevelEntered();
+    this.maybeStory(index);
   }
 
   /** True when a midgame ad cannot interrupt a shot, a moving ball or a celebration still landing. */
@@ -1813,6 +1815,29 @@ export class Game {
     this.save.save();
   }
 
+  /** The story card of a stage, the first time its first chance is played. It shows over the chance, which waits beneath it. */
+  private maybeStory(index: number): void {
+    if (this.shotRule !== 'free' || this.rush || this.matchday) return;
+    const stage = stageOfIndex(index);
+    if (!storyDue(this.save.data, stage, index === stageStart(stage))) return;
+    const def = stageDef(stage);
+    if (!def.story) return;
+    this.save.data.story.push(stage);
+    this.save.save();
+    this.overlay.showStory({ stage, of: STAGES.length, name: def.name, title: def.title, line: def.story, kit: def.kit }, () => {});
+  }
+
+  /** Today's missions as the missions sheet shows them, and the coins each one pays at this stage. */
+  private missionsInfo(): MissionsInfo {
+    const stage = stageOfIndex(this.furthestUnlocked());
+    const state = ensureMissions(this.save.data.missions, this.today(), stage, this.missionGate());
+    return {
+      list: state.list.map((m) => ({ label: missionLabel(m.id), target: m.target, progress: m.progress, done: m.done })),
+      coins: missionCoins(stage),
+      bonus: { coins: bonusCoins(stage), done: state.bonus },
+    };
+  }
+
   /** What the career hub shows now: the player, the road, the next chance or ticket, and the tiles. */
   private hubInfo(): HubInfo {
     const data = this.save.data;
@@ -2083,21 +2108,21 @@ export class Game {
     const data = this.save.data;
     if (data.worlds.includes(world)) return;
     data.worlds.push(world);
-    data.coins += WORLD_REWARD;
+    const stage = stageDef(world as Stage);
+    data.coins += stage.reward;
     const count = this.levels.length;
     const { stars, max } = worldStars(world, count, (i) => data.levels[this.levels[i].id]?.stars ?? 0);
     const next = nextWorld(world);
     this.pendingWorld = {
       world,
-      title: worldTitle(world),
+      title: stage.name,
       stars,
       max,
-      reward: WORLD_REWARD,
+      reward: stage.reward,
       trophies: data.worlds.length,
       worlds: WORLD_COUNT,
-      nextStadium: next ? PITCH[this.levels[worldRange(next, count)[0]].tier ?? 1].name : null,
-      // The new stadium has its own card, so this line points at a ball or a gift.
-      next: this.nextTease(false),
+      nextTicket: next ? stageDef(next as Stage).ticket : null,
+      champion: world >= WORLD_COUNT,
     };
   }
 
@@ -2394,8 +2419,9 @@ export class Game {
       const info = this.pendingWorld;
       this.pendingWorld = null;
       this.overlay.showWorld(info, () => {
-        if (info.nextStadium === null) this.syncButtons(true);
-        else this.overlay.showStadium(info.nextStadium, () => this.nextLevel());
+        // The next stage needs its ticket: without it the player goes back to the hub.
+        if (this.isUnlocked(this.level.index + 1)) this.syncButtons(true);
+        else this.returnToMenu();
       });
       return;
     }

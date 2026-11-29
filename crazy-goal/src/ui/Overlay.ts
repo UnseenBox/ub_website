@@ -9,6 +9,9 @@ import type { UpgradeId } from '../progression/Upgrades';
 import { ABILITY_ICON } from './abilityIcons';
 import { CareerHub, type HubInfo } from './hub/CareerHub';
 import { Locker, type LockerInfo, type LockerTab } from './locker/Locker';
+import { shirtSvg } from './hub/shirt';
+import './cards.css';
+import type { Kit } from '../../data/clubs';
 import type { Stage } from '../../data/career';
 import { sphereSnapshot } from '../rendering/SphereBall';
 import type { TextureId } from '../ball/Skins';
@@ -64,6 +67,8 @@ export interface OverlayHandlers {
   menuInfo(): MenuInfo;
   /** What the career hub shows: the player, the road, the next chance, the tiles. */
   hubInfo(): HubInfo;
+  /** Today's missions. */
+  missionsInfo(): MissionsInfo;
   /** PLAY: straight into the next chance. */
   play(): void;
   /** What the locker shows: the gear, the travel tickets and the boosts. */
@@ -141,9 +146,27 @@ export interface WorldInfo {
   trophies: number;
   /** How many worlds there are, so trophies read as "n of all". */
   worlds: number;
-  /** The next world's stadium (English; `tr()` translates it), or null after the last. */
-  nextStadium: string | null;
-  next: NextLine;
+  /** The ticket to the next stage, or null after the World Final. */
+  nextTicket: { name: string; price: number } | null;
+  /** The World Final is won: the player is the champion. */
+  champion: boolean;
+}
+
+/** A stage's story card: the stage, its kit, the line, and the player's new title. */
+export interface StoryInfo {
+  stage: number;
+  of: number;
+  name: string;
+  title: string;
+  line: string;
+  kit: Kit;
+}
+
+/** Today's missions, as the missions sheet shows them. */
+export interface MissionsInfo {
+  list: { label: string; target: number; progress: number; done: boolean }[];
+  coins: number;
+  bonus: { coins: number; done: boolean };
 }
 
 export interface LevelTile {
@@ -262,6 +285,10 @@ export class Overlay {
   private readonly runOverScreen: HTMLElement;
   private readonly runOverBody: HTMLElement;
   private readonly lockerScreen: HTMLElement;
+  private readonly storyScreen: HTMLElement;
+  private readonly storyBody: HTMLElement;
+  private readonly missionsScreen: HTMLElement;
+  private readonly missionsBody: HTMLElement;
   private readonly locker: Locker;
   private readonly leagueScreen: HTMLElement;
   private readonly leagueBody: HTMLElement;
@@ -301,7 +328,7 @@ export class Overlay {
       map: () => handlers.levels(),
       rush: () => handlers.rush(),
       matchday: () => handlers.matchday(),
-      missions: () => {},
+      missions: () => this.showMissions(),
       locker: () => this.showLocker(),
       settings: () => this.showSettings(),
       duel: () => handlers.duel(),
@@ -387,7 +414,7 @@ export class Overlay {
     this.worldScreen = el('div', 'screen levels world');
     const worldSheet = el('div', 'sheet sheet-wide world-sheet');
     this.worldBody = el('div', 'world-body');
-    this.worldHeading = el('h2', 'panel-title', 'WORLD COMPLETE');
+    this.worldHeading = el('h2', 'panel-title', 'STAGE COMPLETE');
     worldSheet.append(this.worldHeading, this.worldBody);
     this.worldScreen.append(worldSheet);
     // RUN OVER: a GOAL RUSH run has ended: its goals, the best run, and the coins it paid.
@@ -397,9 +424,19 @@ export class Overlay {
     this.runOverHeading = el('h2', 'panel-title', 'RUN OVER');
     runOverSheet.append(this.runOverHeading, this.runOverBody);
     this.runOverScreen.append(runOverSheet);
+    // THE STORY CARD: a new stage begins, with its kit drawn large and the line.
+    this.storyScreen = el('div', 'screen story-screen');
+    this.storyBody = el('div', 'story-body');
+    this.storyScreen.append(this.storyBody);
+    // THE MISSIONS SHEET: today's three, their progress, and the bonus for all three.
+    this.missionsScreen = el('div', 'screen levels world');
+    const missionsSheet = el('div', 'sheet sheet-wide world-sheet');
+    this.missionsBody = el('div', 'world-body');
+    missionsSheet.append(el('h2', 'panel-title', 'MISSIONS'), this.missionsBody);
+    this.missionsScreen.append(missionsSheet);
 
-    root.append(this.menu, this.pause, this.levels, this.settings, this.skins, this.lockerScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen);
-    this.screens = [this.menu, this.pause, this.levels, this.settings, this.skins, this.lockerScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen];
+    root.append(this.menu, this.pause, this.levels, this.settings, this.skins, this.lockerScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen, this.storyScreen, this.missionsScreen);
+    this.screens = [this.menu, this.pause, this.levels, this.settings, this.skins, this.lockerScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen, this.storyScreen, this.missionsScreen];
 
     this.pauseButton = button('pause-button', '', handlers.pause);
     this.pauseButton.setAttribute('aria-label', 'Pause');
@@ -656,31 +693,54 @@ export class Overlay {
     this.show(this.runOverScreen);
   }
 
-  /** WORLD COMPLETE: the panel for a world just completed, with its stars, its trophy and its reward. */
+  /** STAGE COMPLETE: the trophy, the stage's name, its stars, its reward, and the ticket that comes next. */
   showWorld(info: WorldInfo, onContinue: () => void): void {
-    this.worldHeading.textContent = tr('WORLD COMPLETE');
+    this.worldHeading.textContent = tr('STAGE COMPLETE');
     const trophy = el('div', 'world-trophy');
     trophy.innerHTML = ICONS.trophy;
+    const next = info.champion
+      ? el('p', 'world-next-label', tr('YOU ARE THE WORLD CHAMPION'))
+      : info.nextTicket
+        ? el('p', 'world-next-label', tr('NEXT: {ticket} · {price}', { ticket: tr(info.nextTicket.name), price: info.nextTicket.price }))
+        : el('p', 'world-next-label', tr('ALL STAGES DONE'));
     this.worldBody.replaceChildren(
       trophy,
-      el('p', 'world-name', info.title),
+      el('p', 'world-name', tr(info.title)),
       el('p', 'world-stars', tr('STARS {n} / {max}', { n: info.stars, max: info.max })),
       el('p', 'world-reward', tr('+{n} COINS', { n: info.reward })),
-      ...(info.nextStadium === null ? [el('p', 'world-next-label', 'ALL WORLDS WON')] : []),
+      next,
       el('p', 'world-trophies', tr('WORLD TROPHIES {n} / {max}', { n: info.trophies, max: info.worlds })),
-      this.nextRow(info.next),
       this.worldContinue(onContinue),
     );
     this.show(this.worldScreen);
   }
 
-  /** NEW STADIUM: the ground the next world is played in, shown between the trophy and the first kick there. */
-  showStadium(name: string, onContinue: () => void): void {
-    this.worldHeading.textContent = tr('NEW STADIUM');
-    const next = el('div', 'world-next');
-    next.append(el('span', 'world-next-name', name));
-    this.worldBody.replaceChildren(next, this.worldContinue(onContinue));
-    this.show(this.worldScreen);
+  /** THE STORY CARD of a stage: the stage, the kit drawn large, the line, and the player's new title. */
+  showStory(info: StoryInfo, onContinue: () => void): void {
+    this.storyBody.innerHTML = `
+      <p class="story-of">${tr('STAGE {n} / {max}', { n: info.stage, max: info.of })}</p>
+      <h2 class="story-name">${tr(info.name)}</h2>
+      <div class="story-shirt">${shirtSvg(info.kit, 10, 140)}</div>
+      <p class="story-line">${tr(info.line)}</p>
+      <p class="story-title">${tr('YOU ARE NOW: {title}', { title: tr(info.title) })}</p>`;
+    this.storyBody.append(this.worldContinue(onContinue));
+    this.show(this.storyScreen);
+  }
+
+  /** TODAY'S MISSIONS: each one's line and progress, and the bonus for all three. */
+  showMissions(): void {
+    const info = this.handlers.missionsInfo();
+    this.missionsBody.innerHTML = info.list
+      .map(
+        (m) => `<div class="mission-row${m.done ? ' is-done' : ''}">
+          <span class="mission-text">${tr(m.label, { n: m.target })}</span>
+          <span class="mission-bar"><span class="mission-fill" style="width:${Math.min(100, Math.round((m.progress / m.target) * 100))}%"></span></span>
+          <span class="mission-n">${Math.min(m.progress, m.target)} / ${m.target}</span>
+        </div>`,
+      )
+      .join('') + `<p class="mission-bonus${info.bonus.done ? ' is-done' : ''}">${tr('ALL THREE: +{n}', { n: info.bonus.coins })}</p>`;
+    this.missionsBody.append(backButton('btn btn-ghost', () => this.showMenu()));
+    this.show(this.missionsScreen);
   }
 
   private worldContinue(onContinue: () => void): HTMLElement {
