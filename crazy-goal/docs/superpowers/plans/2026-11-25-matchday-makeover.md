@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- All commands run from `crazy-goal/`. Tests: `npm test` (vitest run). Types: `npm run typecheck`. Portal build: `npm run build:crazygames`.
+- All commands run from `crazy-goal/`. Tests: `npm test` runs the fast tests (seconds); `npm run test:levels` runs the slow level sweeps (`src/**/*.validate.test.ts`) and is needed only when physics, `Level`, mechanics or level data change, and before a release; `npm run test:all` runs both. Types: `npm run typecheck`. Portal build: `npm run build:crazygames`.
 - No new runtime dependencies. No `Math.random` in mechanics or level code; generators use the seeded `rng()` from Task 24.
 - Physics stays a fixed 240 Hz step. 40 world units = 1 metre. Goal at the top, goal line `y = 170`, pitch centred on `x = 800`, goal width 220.
 - Tests live under `src/` (vitest `include: ['src/**/*.test.ts']`); data lives under `data/`.

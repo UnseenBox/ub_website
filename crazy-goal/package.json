@@ -13,7 +13,9 @@
     "build:crazygames": "tsc --noEmit && vite build --mode crazygames",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:levels": "vitest run --mode levels",
+    "test:all": "vitest run --mode all"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",

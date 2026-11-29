@@ -68,6 +68,9 @@ Everything removed is in git: `git checkout kora-houmas-and-freekicks-v1` (the c
 ```bash
 npm install
 npm run dev       # http://localhost:5191
+npm test          # fast tests, a few seconds
+npm run test:levels  # the slow level sweeps: after physics, Level, mechanic or level changes, and before a release
+npm run test:all  # everything
 npm run build     # type check, then build to dist/
 npm run preview   # serve dist/ on http://localhost:4191
 ```
