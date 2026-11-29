@@ -37,6 +37,7 @@ export class Mate extends Mechanic {
   private readonly run: RunDef | null;
   private setOff = false;
   private calledHot = false;
+  private readonly ahead = { x: 0, y: 0 };
 
   constructor(
     def: { x: number; y: number; run?: RunDef },
@@ -55,6 +56,23 @@ export class Mate extends Mechanic {
   /** Whether his level sends him on a run. */
   get runner(): boolean {
     return this.run !== null;
+  }
+
+  /**
+   * Where he will be `t` seconds after the coming strike (or, once on his way, from now): a runner sets off at the
+   * first strike and runs straight to his spot. Anyone else stays. The point is reused by the next call.
+   */
+  positionAt(t: number): Point {
+    const run = this.run;
+    const waiting = !this.setOff;
+    if (!run || (!waiting && !this.running)) return this;
+    const dx = run.x - this.x;
+    const dy = run.y - this.y;
+    const left = Math.hypot(dx, dy);
+    const k = left === 0 ? 0 : Math.min(left, run.speed * t) / left;
+    this.ahead.x = this.x + dx * k;
+    this.ahead.y = this.y + dy * k;
+    return this.ahead;
   }
 
   /** Whether a ball here, this high and this fast, is one he can take. It does not ask if he is open. */

@@ -18,9 +18,9 @@ function look(power: number, air = false): TrajectoryPreview {
 }
 
 /** The dots that pass both limits, read straight from the arrays. */
-function expected(p: TrajectoryPreview, maxHeight: number, maxSpeed: number): Point[] {
-  const out: Point[] = [];
-  for (let i = 0; i < p.count; i++) if (p.zs[i] <= maxHeight && p.speeds[i] <= maxSpeed) out.push({ x: p.points[i * 2], y: p.points[i * 2 + 1] });
+function expected(p: TrajectoryPreview, maxHeight: number, maxSpeed: number): (Point & { t: number })[] {
+  const out: (Point & { t: number })[] = [];
+  for (let i = 0; i < p.count; i++) if (p.zs[i] <= maxHeight && p.speeds[i] <= maxSpeed) out.push({ x: p.points[i * 2], y: p.points[i * 2 + 1], t: p.times[i] });
   return out;
 }
 

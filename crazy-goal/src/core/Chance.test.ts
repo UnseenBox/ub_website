@@ -192,6 +192,20 @@ describe('mateOnLine: the mate the aim line lights up', () => {
   /** A mate straight up from the ball spot, `units` away. */
   const up = (units: number): MechanicDef => ({ type: 'mate', x: m(0, 20).x, y: m(0, 20).y - units });
 
+  it('lights a runner where the pass will meet him, not where he stands', () => {
+    // First find a dot of the straight line, and when the ball gets there.
+    const probe = aim([up(500)], 0.3);
+    const i = Math.floor(probe.preview.count / 2);
+    const t = probe.preview.times[i];
+    const dot = { x: probe.preview.points[i * 2], y: probe.preview.points[i * 2 + 1] };
+    const speed = 400;
+    const runner: MechanicDef = { type: 'mate', x: dot.x - speed * t, y: dot.y, run: { x: dot.x + 400, y: dot.y, speed } };
+    expect(speed * t).toBeGreaterThan(MATE.control);
+    expect(aim([runner], 0.3).lit).toBe(1);
+    // Standing still at that spot, the same line would pass him by.
+    expect(aim([{ type: 'mate', x: dot.x - speed * t, y: dot.y }], 0.3).lit).toBe(-1);
+  });
+
   it('lights the mate a gentle pass reaches', () => {
     expect(aim([up(160)], 0.3).lit).toBe(1);
   });

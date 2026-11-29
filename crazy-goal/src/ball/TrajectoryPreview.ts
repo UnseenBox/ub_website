@@ -1,9 +1,15 @@
 import type { Level } from '../levels/Level';
-import type { Point } from '../levels/LevelDefinition';
 import { circle, Layer } from '../physics/Collider';
 import { FIXED_DT, type ContactListener } from '../physics/PhysicsWorld';
 import { launchVz } from '../physics/Flight';
 import { copyMotion, createBody, type RigidBody } from '../physics/RigidBody';
+
+/** A dot of the aim line: its place on the ground and when the ball gets there. */
+export interface PathPoint {
+  x: number;
+  y: number;
+  t: number;
+}
 
 const MAX_POINTS = 64;
 /** One dot every 1/30 s of flight, so the gaps between dots show the pace. */
@@ -19,6 +25,8 @@ export class TrajectoryPreview {
   readonly zs = new Float32Array(MAX_POINTS);
   /** The speed of the ball along the ground at each dot. */
   readonly speeds = new Float32Array(MAX_POINTS);
+  /** Seconds after the strike at which the ball is at each dot. */
+  readonly times = new Float32Array(MAX_POINTS);
   count = 0;
   hasHit = false;
   hitX = 0;
@@ -28,8 +36,8 @@ export class TrajectoryPreview {
 
   private readonly ghost: RigidBody;
   /** One point for each dot there can be, and the list `catchable` fills with them: both made once. */
-  private readonly pool: readonly { x: number; y: number }[] = Array.from({ length: MAX_POINTS }, () => ({ x: 0, y: 0 }));
-  private readonly caught: Point[] = [];
+  private readonly pool: readonly PathPoint[] = Array.from({ length: MAX_POINTS }, () => ({ x: 0, y: 0, t: 0 }));
+  private readonly caught: PathPoint[] = [];
   private pendingHit = false;
   private readonly onContact: ContactListener = (body, _other, c, impact) => {
     if (this.hasHit || impact < 40) return;
@@ -54,13 +62,14 @@ export class TrajectoryPreview {
    * The dots (their places on the ground) where the ball is no higher than `maxHeight` and no faster than `maxSpeed`,
    * in the order the line runs. The list and its points are used again by the next call.
    */
-  catchable(maxHeight: number, maxSpeed: number): readonly Point[] {
+  catchable(maxHeight: number, maxSpeed: number): readonly PathPoint[] {
     let n = 0;
     for (let i = 0; i < this.count; i++) {
       if (this.zs[i] > maxHeight || this.speeds[i] > maxSpeed) continue;
       const p = this.pool[n];
       p.x = this.points[i * 2];
       p.y = this.points[i * 2 + 1];
+      p.t = this.times[i];
       this.caught[n++] = p;
     }
     this.caught.length = n;
@@ -104,6 +113,7 @@ export class TrajectoryPreview {
         this.points[this.count * 2 + 1] = g.y;
         this.zs[this.count] = g.z;
         this.speeds[this.count] = Math.hypot(g.vx, g.vy);
+        this.times[this.count] = i * FIXED_DT;
         this.count++;
       }
     }
