@@ -10,7 +10,7 @@ export const playables: Playable[] = [
   {
     id: "play_crazy-kora-matchday",
     slug: "crazy-kora-matchday",
-    title: "KORA MATCHDAY",
+    title: "BOLA",
     added: "2026-11-29",
     moods: ["quick", "friends", "phone"],
     src: "/arcade/crazy-kora-matchday/index.html",
@@ -21,9 +21,9 @@ export const playables: Playable[] = [
       "تسديدات بهلوانية في كرة قدم الحومة، ومباراة كل يوم",
     ),
     summary: L(
-      "Football in the houmas of the city, now with teammates and defenders. Pass, run and shoot: one try per chance, three stars each. Climb a five-stage career from the neighbourhood to the World Final: 54 chances, travel tickets, new gear and daily missions, plus GOAL RUSH (endless chances, three lives), a daily MATCHDAY match with a streak, and a daily gift that ends in the KORA GOLD ball.",
-      "Du football dans les houmas de la ville, désormais avec des coéquipiers et des défenseurs. Passez, courez et tirez : un essai par chance, trois étoiles chacune. Montez une carrière en cinq étapes, du quartier à la finale mondiale : 54 chances, des billets de voyage, du nouvel équipement et des missions quotidiennes, plus GOAL RUSH (chances sans fin, trois vies), un match quotidien MATCHDAY avec une série, et un cadeau quotidien qui mène au ballon KORA GOLD.",
-      "كرة قدم في حومات المدينة، الآن مع زملاء ومدافعين. مرّر واركض وسدّد: محاولة واحدة لكل فرصة، وثلاث نجوم لكل واحدة. اصعد في مسيرة من خمس مراحل، من الحومة إلى نهائي العالم: 54 فرصة، وتذاكر سفر، ومعدات جديدة، ومهام يومية، إضافة إلى GOAL RUSH (فرص لا تنتهي وثلاث أرواح)، ومباراة MATCHDAY اليومية مع سلسلة أيام، وهدية يومية تنتهي بالكرة الذهبية KORA GOLD.",
+      "Football in the houmas of the city, now with teammates and defenders. Pass, run and shoot: one try per chance, three stars each. Climb a five-stage career from the neighbourhood to the World Final: 54 chances, travel tickets, new gear and daily missions, plus GOAL RUSH (endless chances, three lives), a daily MATCHDAY match with a streak, and a daily gift that ends in the BOLA GOLD ball.",
+      "Du football dans les houmas de la ville, désormais avec des coéquipiers et des défenseurs. Passez, courez et tirez : un essai par chance, trois étoiles chacune. Montez une carrière en cinq étapes, du quartier à la finale mondiale : 54 chances, des billets de voyage, du nouvel équipement et des missions quotidiennes, plus GOAL RUSH (chances sans fin, trois vies), un match quotidien MATCHDAY avec une série, et un cadeau quotidien qui mène au ballon BOLA GOLD.",
+      "كرة قدم في حومات المدينة، الآن مع زملاء ومدافعين. مرّر واركض وسدّد: محاولة واحدة لكل فرصة، وثلاث نجوم لكل واحدة. اصعد في مسيرة من خمس مراحل، من الحومة إلى نهائي العالم: 54 فرصة، وتذاكر سفر، ومعدات جديدة، ومهام يومية، إضافة إلى GOAL RUSH (فرص لا تنتهي وثلاث أرواح)، ومباراة MATCHDAY اليومية مع سلسلة أيام، وهدية يومية تنتهي بالكرة الذهبية BOLA GOLD.",
     ),
     desktopControls: L(
       "Drag back to aim · let go to shoot · click to retry · R to restart · Esc to pause",
