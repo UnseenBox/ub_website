@@ -32,7 +32,7 @@ All the rules of progress are pure functions with named constants in `src/progre
 - **Boosts** (HARISSA, MAGNET, RUBBER) are shown one at a time in World 2; the shop stays hidden until World 1 is done, which also hands over one free MAGNET.
 - **Balls** unlock by total stars (`src/ball/Skins.ts`). With only a few matches the higher balls cannot be reached yet; how balls unlock as matches grow is an open design question.
 
-The save (`crazy-goal-save`) is at version 3 and is never wiped: `src/save/SaveManager.ts` migrates older versions and keeps the known fields of a newer one.
+The save (`crazy-goal-save`) is at version 4 and is never wiped: `src/save/SaveManager.ts` migrates older versions and keeps the known fields of a newer one.
 
 ## MATCHDAY: the career
 
@@ -45,6 +45,9 @@ Crazy Score, and the chance's crazy task. Design: `docs/superpowers/specs/2026-1
 | --- | --- | --- | --- |
 | 1 | THE HOUMA GROUND (19 x 25 m) | `data/levels/world1.ts` | shooting, passing, curl, lob, banks, runners |
 | 2 | TOWN GROUND (25 x 35 m, follow camera) | `data/levels/world2.ts` | HARISSA, MAGNET, RUBBER, moving hazards |
+| 3 | THE CITY STADIUM | `data/levels/world3.ts` | the club: bigger pitches, press and wall |
+| 4 | THE NATIONAL TEAM | `data/levels/world4.ts` | long balls, national sides |
+| 5 | THE WORLD FINAL | `data/levels/world5.ts` | the last tournament |
 
 Levels open one after another (no star gates). The old 40 walled matches are in git, tag `kora-walled-matches-v1`.
 A save from before (version 2) keeps coins, upgrades, balls and club level; a player with 10 or more old goals starts
@@ -52,7 +55,8 @@ with World 2 open.
 
 ### Beyond the career
 
-- **The menu** is four cards: PLAY (the career map), GOAL RUSH, MATCHDAY and STORE (BALLS until World 1 is done). A new
+- **The main menu** is the career hub (`src/ui/hub/`): the player's card, the CAREER ROAD of five stages, PLAY (or
+  TRAVEL when a ticket is due), the career map and tiles for GOAL RUSH, MATCHDAY, MISSIONS and the LOCKER. A new
   player skips it and lands on the first chance.
 - **No tutorial screen.** The ghost shows each new move on the pitch; the curl dial and the AIR button appear, marked
   NEW, on the chance that teaches them. After 8 misses a SKIP chip appears: free the first time ever, then a rewarded
@@ -64,6 +68,20 @@ with World 2 open.
   in a row.
 - **Daily gift**: one per day visited, seven in the calendar, ending on the KORA GOLD ball.
 - STREET LEAGUE is switched off (`LEAGUE_ENABLED` in `src/progression/League.ts`).
+
+## THE DREAM: five stages
+
+The career runs from the neighbourhood to the World Final (`data/career.ts`): stage names, venues, pitch tiers, kits,
+ticket prices and boss rewards. A stage opens when the boss before it is cleared and its **ticket** is bought.
+**Gear** (boots, training, coach: five levels, `src/progression/Upgrades.ts`) is sold stage by stage in the LOCKER, and
+three **daily missions** pay a bonus when all are done (`src/progression/Missions.ts`).
+
+Stages 3 to 5 are ten chances each from seeds the headless player has proved (`data/levels/careerSeeds.ts`); the one
+with the most defenders is the stage's boss. Rebuild them with
+`CAREER_SEEDS=build CAREER_STAGE=3 npx vitest run src/levels/careerSeeds.build.test.ts`, then `node tools/careerseeds.mjs`.
+
+**Look and phones.** Every menu is night blue (`src/ui/night.css`). On a phone a match is drawn between control bars
+(`src/ui/phone.css`, `src/ui/phoneLayout.ts`), so no control covers the pitch.
 
 ## Install, run, build
 
