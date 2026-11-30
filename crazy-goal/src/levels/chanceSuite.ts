@@ -10,6 +10,34 @@ const SEARCH: SweepOptions = { stepDeg: 4, powers: [0.3, 0.45, 0.6, 0.8, 1], air
 /** Waits tried when something on the pitch moves on its own. */
 const WAITS: SweepOptions = { ...SEARCH, delays: [0, 0.8, 1.6] };
 
+/** The search every chance is checked with (the validators and the career seeds use it). */
+export const CHANCE_SEARCH: SweepOptions = SEARCH;
+
+/** The search for one chance: waits when something moves, and the ability it teaches on its first kick. */
+export function searchFor(def: LevelDefinition): SweepOptions {
+  const boost = def.guide?.boost;
+  return { ...(moves(def) ? WAITS : SEARCH), ...(boost ? { boost } : {}) };
+}
+
+/** The second star's score: the thirtieth percentile up to the sixtieth, in hundreds, and never above the best route. */
+export function honestTarget(scores: readonly number[]): number {
+  const best = Math.max(...scores);
+  const p30 = percentile(scores, 0.3);
+  const p60 = percentile(scores, 0.6);
+  return Math.min(best, Math.max(p30, Math.round(p60 / 100) * 100));
+}
+
+/** Every rule a chance must keep, as messages: no route, one way only, its task never met, bad spots, kicks in a body. */
+export function chanceProblems(def: LevelDefinition, routes: readonly ChanceRoute[]): string[] {
+  const problems: string[] = [];
+  if (routes.length === 0) problems.push('no route wins it');
+  else if (new Set(routes.map(signature)).size < 2) problems.push('only one way to win it');
+  if (def.task && !routes.some((r) => r.tasks.includes(def.task!))) problems.push(`its task ${def.task} is never met`);
+  problems.push(...layoutProblems(def));
+  problems.push(...passSpotProblems(def, routes));
+  return problems;
+}
+
 const moves = (def: LevelDefinition): boolean => def.mechanics.some((m) => (m.type === 'rival' && m.act === 'patrol') || m.type === 'scooter' || m.type === 'spinner' || m.type === 'cat');
 
 /** What the player must choose differently for two routes to count as two: who gets it first, and how it is struck. */
@@ -18,8 +46,7 @@ const signature = (r: ChanceRoute): string => `${r.receivers[0] ?? 'goal'}|${r.l
 export function describeChance(def: LevelDefinition): void {
   describe(`${def.id} ${def.name}`, () => {
     let found: ChanceRoute[] | null = null;
-    const boost = def.guide?.boost;
-    const routes = (): ChanceRoute[] => (found ??= sweepChance(def, { ...(moves(def) ? WAITS : SEARCH), ...(boost ? { boost } : {}) }));
+    const routes = (): ChanceRoute[] => (found ??= sweepChance(def, searchFor(def)));
 
     it('stands every player where he should', () => {
       expect(layoutProblems(def)).toEqual([]);

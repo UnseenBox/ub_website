@@ -1,11 +1,11 @@
-import { OPPONENTS } from '../../data/clubs';
+import { OPPONENTS, type ClubId } from '../../data/clubs';
 import { chance, mate, rival, wallOf, zone } from '../../data/levels/chance';
 import { m, PITCH } from '../../data/levels/pitch';
 import type { RivalAct } from '../mechanics/Rival';
 import type { BonusId } from '../scoring/Bonus';
 import { LONG_BALL } from '../scoring/passRules';
 import { layoutProblems } from './layout';
-import type { LevelDefinition, MechanicDef, Tier } from './LevelDefinition';
+import type { LevelDefinition, MechanicDef, Stage, Tier } from './LevelDefinition';
 
 /**
  * Chances built from a number: the same seed always gives the same pitch, players, task and club. The modes that
@@ -54,24 +54,36 @@ const SETUP: Readonly<Record<Difficulty, Setup>> = {
 /** Tries at standing the players apart before giving up on a seed. */
 const ATTEMPTS = 300;
 
-export function generateChance(seed: number, difficulty: Difficulty): LevelDefinition {
+/** How far out from the goal line the ball may start, in metres, by pitch tier. */
+const DEPTH: Readonly<Record<Tier, readonly [number, number]>> = { 1: [12, 19], 2: [20, 29], 3: [24, 34], 4: [26, 38], 5: [28, 42] };
+
+/** What a career stage asks of the generator: its pitch tier, keeper, clubs and stage. Nothing given: the GOAL RUSH chance. */
+export interface GenerateOptions {
+  tier?: Tier;
+  keeper?: number;
+  opponents?: readonly ClubId[];
+  stage?: Stage;
+}
+
+export function generateChance(seed: number, difficulty: Difficulty, opts: GenerateOptions = {}): LevelDefinition {
   const random = rng(seed);
   const setup = SETUP[difficulty];
+  const tier = opts.tier ?? setup.tier;
   const int = (a: number, b: number): number => a + Math.floor(random() * (b - a + 1));
   /** A distance in metres, to the quarter metre. */
   const between = (a: number, b: number): number => Math.round((a + random() * (b - a)) * 4) / 4;
   const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)];
 
   const template = pick(TEMPLATES);
-  const club = pick(OPPONENTS);
+  const club = pick(opts.opponents ?? OPPONENTS);
   /** Half the pitch's width, in metres. */
-  const half = PITCH[setup.tier].w / 80;
+  const half = PITCH[tier].w / 80;
   const wide = (): number => between(-(half - 3), half - 3);
 
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const switching = template === 'switch';
     const bx = switching ? pick([-1, 1]) * between(3, half - 3) : wide();
-    const by = setup.tier === 1 ? between(12, 19) : between(20, 29);
+    const by = between(...DEPTH[tier]);
     /** The flank away from the ball. */
     const open = bx >= 0 ? -1 : 1;
 
@@ -125,10 +137,11 @@ export function generateChance(seed: number, difficulty: Difficulty): LevelDefin
     if (mates.some((p) => p.type === 'mate' && p.run)) tasks.push('through-ball');
 
     const def = chance({
-      id: `rush-${difficulty}-${seed}`,
+      id: opts.stage ? `stage-${opts.stage}-${seed}` : `rush-${difficulty}-${seed}`,
       name: NAMES[template],
       hint: '',
-      tier: setup.tier,
+      tier,
+      stage: opts.stage,
       ball,
       target: 0,
       task: pick(tasks),
@@ -136,7 +149,7 @@ export function generateChance(seed: number, difficulty: Difficulty): LevelDefin
       mates,
       rivals,
       extras,
-      keeper: { speed: setup.keeper },
+      keeper: { speed: opts.keeper ?? setup.keeper },
     });
     if (layoutProblems(def).length === 0) return def;
   }

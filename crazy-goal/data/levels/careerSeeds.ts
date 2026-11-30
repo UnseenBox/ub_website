@@ -1,0 +1,40 @@
+/** Seeds the sweep has proved for the career stages 3 to 5, with the target of each. Written by tools/careerseeds.mjs
+ * from the build in src/levels/careerSeeds.build.test.ts; do not edit by hand. */
+export const CAREER_SEEDS: Readonly<Record<3 | 4 | 5, readonly { seed: number; target: number }[]>> = {
+  3: [
+    { seed: 1, target: 4700 },
+    { seed: 3, target: 7500 },
+    { seed: 4, target: 4000 },
+    { seed: 7, target: 4700 },
+    { seed: 8, target: 3600 },
+    { seed: 10, target: 4100 },
+    { seed: 12, target: 4300 },
+    { seed: 13, target: 3900 },
+    { seed: 14, target: 4700 },
+    { seed: 100, target: 7000 },
+  ],
+  4: [
+    { seed: 2, target: 7100 },
+    { seed: 3, target: 8900 },
+    { seed: 4, target: 3500 },
+    { seed: 6, target: 5200 },
+    { seed: 8, target: 4100 },
+    { seed: 13, target: 4200 },
+    { seed: 101, target: 4900 },
+    { seed: 102, target: 6800 },
+    { seed: 201, target: 3800 },
+    { seed: 203, target: 6300 },
+  ],
+  5: [
+    { seed: 3, target: 6000 },
+    { seed: 4, target: 4800 },
+    { seed: 6, target: 5900 },
+    { seed: 8, target: 3900 },
+    { seed: 10, target: 4900 },
+    { seed: 14, target: 4000 },
+    { seed: 101, target: 3400 },
+    { seed: 201, target: 3400 },
+    { seed: 202, target: 3400 },
+    { seed: 203, target: 9200 },
+  ],
+};

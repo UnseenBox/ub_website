@@ -29,10 +29,13 @@ export interface ProgressLevel {
   id: string;
 }
 
-/** The chapters are the worlds of the campaign, one stadium each, twelve chances apiece. */
+/** The chapters are the worlds of the campaign, one stadium each: twelve chances in each of the first two, ten in each career stage after. */
 export const CHAPTERS: ReadonlyArray<{ until: number; title: string }> = [
   { until: 12, title: 'THE HOUMA GROUND' },
   { until: 24, title: 'TOWN GROUND' },
+  { until: 34, title: 'THE CITY STADIUM' },
+  { until: 44, title: 'THE NATIONAL TEAM' },
+  { until: 54, title: 'THE WORLD FINAL' },
 ];
 
 /** The chapter a level (0-based index) belongs to, counted from 1. */

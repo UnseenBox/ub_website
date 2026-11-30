@@ -4,10 +4,10 @@ import { CHAPTERS, FIRST_CLEAR_MIN_COINS, SKIP_MISSES, STAR_COINS, STUCK_MISSES,
 const rec = (goals: number, stars = goals > 0 ? 1 : 0) => ({ goals, stars });
 
 describe('worlds as chapters', () => {
-  it('numbers the two worlds', () => {
-    expect([chapterOf(0), chapterOf(11), chapterOf(12), chapterOf(23), chapterOf(99)]).toEqual([1, 1, 2, 2, 2]);
-    expect(CHAPTERS.map((c) => c.title)).toEqual(['THE HOUMA GROUND', 'TOWN GROUND']);
-    expect([chapterStart(1), chapterStart(2)]).toEqual([0, 12]);
+  it('numbers the five worlds', () => {
+    expect([chapterOf(0), chapterOf(11), chapterOf(12), chapterOf(23), chapterOf(33), chapterOf(99)]).toEqual([1, 1, 2, 2, 3, 5]);
+    expect(CHAPTERS.map((c) => c.title)).toEqual(['THE HOUMA GROUND', 'TOWN GROUND', 'THE CITY STADIUM', 'THE NATIONAL TEAM', 'THE WORLD FINAL']);
+    expect([chapterStart(1), chapterStart(2), chapterStart(5)]).toEqual([0, 12, 44]);
   });
 });
 
@@ -200,6 +200,8 @@ describe('chances left to the next stadium', () => {
   });
 
   it('is nothing in the last world', () => {
-    expect(chancesLeft({ levels: {} }, levels, 14)).toBeNull();
+    const campaign = Array.from({ length: 54 }, (_, i) => ({ id: `l${i}` }));
+    expect(chancesLeft({ levels: {} }, campaign, 14)).toBe(12);
+    expect(chancesLeft({ levels: {} }, campaign, 44)).toBeNull();
   });
 });
