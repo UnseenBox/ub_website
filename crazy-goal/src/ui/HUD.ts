@@ -1,6 +1,3 @@
-import { CLUBS } from '../../data/clubs';
-import { MATCHDAY, awayGoals, matchdayFor } from '../progression/Daily';
-import { RUSH } from '../progression/Rush';
 import type { DuelScore, Game } from '../core/Game';
 import { rtl, tr } from '../core/i18n';
 import { clamp01, easeOutBack, easeOutCubic, lerp, TAU } from '../core/math';
@@ -24,6 +21,8 @@ import { BONUS_OBJECTIVES } from '../scoring/Bonus';
 import { edgePointer, offViewPointers } from './Pointers';
 import arcadeStarUrl from '../assets/ui/arcade-star.png';
 import arcadeCoinUrl from '../assets/ui/arcade-coin.png';
+import { phoneBars } from './phoneLayout';
+import { runPill, targetSegs, type RunPill } from './matchRow';
 
 /** A finger, not a mouse: no keyboard card, even before the first touch. */
 const COARSE = window.matchMedia('(pointer: coarse)');
@@ -32,6 +31,20 @@ const arcadeStar = new Image();
 arcadeStar.src = arcadeStarUrl;
 const arcadeCoin = new Image();
 arcadeCoin.src = arcadeCoinUrl;
+
+/** The goal card wears the menus' night blue. */
+const CARD = {
+  face: '#12214c',
+  base: '#1c3f8f',
+  frame: '#4573d6',
+  edge: '#060c22',
+  bandTop: '#5b9bff',
+  band: '#2f64d6',
+  bandLow: '#2550ad',
+  ink: '#ffffff',
+  sky: '#9fc2ff',
+  warm: '#ffb199',
+} as const;
 
 const CARD_W = 440;
 const CARD_PAD = 26;
@@ -113,20 +126,6 @@ function hudPill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
 }
 
 /** What the pill of a run or a match shows: `left` of its `balls` still lit, and the score. */
-interface RunPill {
-  balls: number;
-  left: number;
-  label: string;
-}
-
-function runPill(g: Game): RunPill | null {
-  if (g.rush) return g.rush.over ? null : { balls: RUSH.lives, left: g.rush.lives, label: tr('GOALS {n}', { n: g.rush.goals }) };
-  const m = g.matchday;
-  if (!m || m.over) return null;
-  const club = tr(CLUBS[matchdayFor(m.day).club].name);
-  return { balls: MATCHDAY.tries, left: m.tries, label: `${tr('KORA FC')} ${m.goals} : ${awayGoals(m)} ${club}` };
-}
-
 /**
  * Everything written on screen during play, drawn on the canvas in steady world units.
  * Solo play keeps the street bare: just the prompts, the miss call and the goal celebration.
@@ -176,7 +175,9 @@ export class Hud {
     }
     if (g.state === 'menu') return;
     if (cam.following && g.shotRule === 'free') this.drawPointers(ctx, g, u);
-    this.drawTouches(ctx, g, u);
+    // On a phone the kicks, the run and the star targets are in the control bar (ui/MatchStrip.ts), off the pitch.
+    const bar = phoneBars();
+    if (!bar) this.drawTouches(ctx, g, u);
 
     if (g.tip && (g.state === 'ready' || g.state === 'aiming') && !g.paused) {
       // A hint (six misses in a row) sits under the goal, clear of the controls; scoring tips sit under the kerb.
@@ -185,7 +186,7 @@ export class Hud {
     }
     // GOAL RUSH and MATCHDAY: their score takes the place of the star targets, from the first chance to the last.
     const run = runPill(g);
-    if (run) {
+    if (run && !bar) {
       const keys = !cam.portrait && !g.input.pointer.touch && !COARSE.matches;
       this.drawRunRow(ctx, g, u, left, top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0), run);
     }
@@ -194,7 +195,7 @@ export class Hud {
       const keys = !cam.portrait && !g.input.pointer.touch && !COARSE.matches;
       const colTop = top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0);
       // A lesson teaches without them: the stars are for later.
-      if (!g.guideDef()) this.drawTargets(ctx, g, u, left, colTop);
+      if (!g.guideDef() && !bar) this.drawTargets(ctx, g, u, left, colTop);
     }
     if (g.state === 'missed') this.drawMiss(ctx, g, u);
     if (g.banner && g.banner.t < g.banner.dur) this.drawBannerText(ctx, g, u);
@@ -413,25 +414,14 @@ export class Hud {
   private drawTargets(ctx: CanvasRenderingContext2D, g: Game, u: number, left: number, colTop: number): void {
     const cam = g.camera;
     const { arena } = g.level.def;
-    const [two, three] = g.level.def.stars;
-    const earned = g.record.stars;
-    // A chance with a task shows its three goals, each lit once won; other levels light the stars counted so far.
-    const task = g.level.def.task;
-    const segs: ReadonlyArray<{ n: number; label: string }> = [
-      { n: 1, label: tr('GOAL') },
-      { n: 2, label: formatScore(two) },
-      { n: 3, label: task ? tr(BONUS_OBJECTIVES[task].label) : formatScore(three) },
-    ];
-    const won = (n: number): boolean => (task ? (g.record.mask & (1 << (n - 1))) !== 0 : earned >= n);
     const STAR = 17;
     const FS = 13;
-    // The first star not yet won is the one to play for: its chip is lit.
-    const next = segs.find((seg) => !won(seg.n))?.n ?? 3;
     const drawStars = (n: number, x: number, cy: number, on: boolean): void => {
       ctx.globalAlpha = on ? 1 : 0.4;
       for (let k = 0; k < n; k++) ctx.drawImage(arcadeStar, x + k * (STAR - 3), cy - STAR / 2, STAR, STAR);
       ctx.globalAlpha = 1;
     };
+    const segs = targetSegs(g);
     ctx.save();
     if (!cam.portrait) {
       // A card of three rows in the left column.
@@ -445,8 +435,8 @@ export class Hud {
       hudPill(ctx, 0, 0, w, h, 14);
       segs.forEach((seg, i) => {
         const cy = 7 + rowH * i + rowH / 2;
-        const on = won(seg.n);
-        if (seg.n === next && !on) {
+        const on = seg.won;
+        if (seg.next) {
           roundRect(ctx, 6, cy - rowH / 2 + 2, w - 12, rowH - 4, 9);
           ctx.fillStyle = rgba(C.sun, 0.16);
           ctx.fill();
@@ -455,7 +445,7 @@ export class Hud {
           ctx.fillStyle = rgba(C.white, 0.1);
           ctx.fillRect(14, cy - rowH / 2, w - 28, 1.5);
         }
-        drawStars(seg.n, 16, cy, on);
+        drawStars(seg.stars, 16, cy, on);
         text(ctx, seg.label, w - 16, cy + 1, { size: FS, color: on ? C.sun : rgba(C.white, 0.85), align: 'right', baseline: 'middle', weight: 900, spacing: 1 });
       });
     } else {
@@ -463,7 +453,7 @@ export class Hud {
       const GAP = 20;
       const PAD = 18;
       ctx.font = `900 ${FS}px ${FONT}`;
-      const widths = segs.map((seg) => seg.n * (STAR - 3) + 3 + 8 + ctx.measureText(seg.label).width);
+      const widths = segs.map((seg) => seg.stars * (STAR - 3) + 3 + 8 + ctx.measureText(seg.label).width);
       const w = widths.reduce((a, b) => a + b, 0) + GAP * 2 + PAD * 2;
       const h = 38;
       const fit = Math.min(1, (arena.w + 90) / (w * u));
@@ -473,9 +463,9 @@ export class Hud {
       const order = rtl ? [...segs].reverse() : segs;
       let x = -w / 2 + PAD;
       order.forEach((seg, i) => {
-        const on = won(seg.n);
+        const on = seg.won;
         const segW = widths[segs.indexOf(seg)];
-        if (seg.n === next && !on) {
+        if (seg.next) {
           roundRect(ctx, x - GAP / 2 + 3, -h / 2 + 5, segW + GAP - 6, h - 10, (h - 10) / 2);
           ctx.fillStyle = rgba(C.sun, 0.16);
           ctx.fill();
@@ -484,8 +474,8 @@ export class Hud {
           ctx.fillStyle = rgba(C.white, 0.14);
           ctx.fillRect(x - GAP / 2 - 0.75, -h / 2 + 10, 1.5, h - 20);
         }
-        drawStars(seg.n, x, 0, on);
-        const sw = seg.n * (STAR - 3) + 3 + 8;
+        drawStars(seg.stars, x, 0, on);
+        const sw = seg.stars * (STAR - 3) + 3 + 8;
         text(ctx, seg.label, x + sw, 1, { size: FS, color: on ? C.sun : rgba(C.white, 0.85), baseline: 'middle', weight: 900, spacing: 1 });
         x += segW + GAP;
       });
@@ -720,15 +710,15 @@ export class Hud {
 
     // Chunky arcade cabinet: hard green base edge, white face, dark-green frame.
     roundRect(ctx, x + 8, y + 12, CARD_W, h, 22);
-    ctx.fillStyle = rgba(C.greenNight, 0.32);
+    ctx.fillStyle = rgba(CARD.edge, 0.45);
     ctx.fill();
     roundRect(ctx, x, y + 9, CARD_W, h, 22);
-    ctx.fillStyle = C.greenDeep;
+    ctx.fillStyle = CARD.base;
     ctx.fill();
     roundRect(ctx, x, y, CARD_W, h, 22);
-    ctx.fillStyle = C.white;
+    ctx.fillStyle = CARD.face;
     ctx.fill();
-    ctx.strokeStyle = C.greenNight;
+    ctx.strokeStyle = CARD.frame;
     ctx.lineWidth = 5;
     ctx.stroke();
 
@@ -738,9 +728,9 @@ export class Hud {
     roundRect(ctx, x, y, CARD_W, h, 22);
     ctx.clip();
     const band = ctx.createLinearGradient(0, y, 0, y + bandH);
-    band.addColorStop(0, C.greenHi);
-    band.addColorStop(0.45, C.greenGame);
-    band.addColorStop(1, '#12a53e');
+    band.addColorStop(0, CARD.bandTop);
+    band.addColorStop(0.45, CARD.band);
+    band.addColorStop(1, CARD.bandLow);
     ctx.fillStyle = band;
     ctx.fillRect(x, y, CARD_W, bandH);
     ctx.globalAlpha = 0.13;
@@ -753,7 +743,7 @@ export class Hud {
       ctx.stroke();
     }
     ctx.globalAlpha = appear;
-    ctx.strokeStyle = C.greenDeep;
+    ctx.strokeStyle = CARD.base;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(x, y + bandH);
@@ -761,8 +751,8 @@ export class Hud {
     ctx.stroke();
     ctx.restore();
 
-    text(ctx, 'CRAZY SCORE', inner, y + 32, { size: 13, color: '#f4ffe2', spacing: 3 });
-    text(ctx, tr('{n} M', { n: card.metres }), innerR, y + 32, { size: 11.5, color: 'rgba(244, 255, 226, 0.85)', align: 'right', weight: 700, spacing: 1 });
+    text(ctx, 'CRAZY SCORE', inner, y + 32, { size: 13, color: '#ffffff', spacing: 3 });
+    text(ctx, tr('{n} M', { n: card.metres }), innerR, y + 32, { size: 11.5, color: 'rgba(255, 255, 255, 0.85)', align: 'right', weight: 700, spacing: 1 });
 
     for (let i = 0; i < n; i++) {
       const age = cel.lineAge(i);
@@ -771,8 +761,8 @@ export class Hud {
       const slide = (1 - easeOutCubic(a)) * 22;
       const ly = y + 58 + i * LINE_H + 22;
       const line = card.lines[i];
-      text(ctx, line.label, inner - slide, ly, { size: 15, color: C.navy, alpha: a * appear });
-      text(ctx, `+${formatScore(line.points)}`, innerR, ly, { size: 15, color: C.terra, align: 'right', alpha: a * appear });
+      text(ctx, line.label, inner - slide, ly, { size: 15, color: '#ffffff', alpha: a * appear });
+      text(ctx, `+${formatScore(line.points)}`, innerR, ly, { size: 15, color: C.sun, align: 'right', alpha: a * appear });
     }
 
     const tail = clamp01(cel.lineAge(n) / 0.15) * appear;
@@ -780,10 +770,10 @@ export class Hud {
     if (hasCombo && tail > 0) {
       ctx.globalAlpha = tail;
       roundRect(ctx, inner - 8, ty, CARD_W - CARD_PAD * 2 + 16, 30, 9);
-      ctx.fillStyle = rgba(C.greenGame, 0.16);
+      ctx.fillStyle = rgba(CARD.bandTop, 0.22);
       ctx.fill();
-      text(ctx, tr('x{n} CRAZY COMBO', { n: card.combo }), inner + 4, ty + 21, { size: 13, color: C.greenNight, spacing: 1, alpha: tail });
-      text(ctx, `x${card.multiplier.toFixed(2)}`, innerR - 4, ty + 21, { size: 13, color: C.navy, align: 'right', alpha: tail });
+      text(ctx, tr('x{n} CRAZY COMBO', { n: card.combo }), inner + 4, ty + 21, { size: 13, color: '#ffffff', spacing: 1, alpha: tail });
+      text(ctx, `x${card.multiplier.toFixed(2)}`, innerR - 4, ty + 21, { size: 13, color: C.sun, align: 'right', alpha: tail });
     }
     if (hasCombo) ty += 42;
 
@@ -793,7 +783,7 @@ export class Hud {
       ctx.translate(cx, ty + 62);
       const totalPop = 1 + 0.18 * g.juice.scorePulse;
       ctx.scale(totalPop, totalPop);
-      text(ctx, formatScore(cel.shownTotal), 0, 0, { size: 52, color: C.greenDeep, align: 'center', alpha: tail, family: FONT_SHADE });
+      text(ctx, formatScore(cel.shownTotal), 0, 0, { size: 52, color: C.sun, align: 'center', alpha: tail, family: FONT_SHADE });
       ctx.restore();
       // Three arcade stars, each landing with a pop.
       for (let i = 0; i < 3; i++) {
@@ -820,7 +810,7 @@ export class Hud {
       }
       ctx.globalAlpha = 1;
       const sub = card.newBest ? 'NEW BEST' : tr('BEST {n}', { n: formatScore(card.previousBest) });
-      text(ctx, sub, cx, ty + 138, { size: 11, color: card.newBest ? C.terra : rgba(C.navy, 0.5), align: 'center', weight: 700, spacing: 3, alpha: tail });
+      text(ctx, sub, cx, ty + 138, { size: 11, color: card.newBest ? CARD.warm : rgba(CARD.ink, 0.55), align: 'center', weight: 700, spacing: 3, alpha: tail });
       let ny = ty + 168;
       if (coins > 0 || lpGain > 0) {
         // What the goal paid: coins (the first clear, and any star won for the first time), then the league points.
@@ -833,14 +823,14 @@ export class Hud {
           ctx.globalAlpha = tail;
           ctx.drawImage(arcadeCoin, x0, ny - 12, 22, 22);
           ctx.globalAlpha = 1;
-          text(ctx, label, x0 + 30, ny, { size: 14, color: C.terra, baseline: 'middle', weight: 900, alpha: tail });
+          text(ctx, label, x0 + 30, ny, { size: 14, color: C.sun, baseline: 'middle', weight: 900, alpha: tail });
         } else {
-          text(ctx, label, cx, ny, { size: 14, color: C.greenDeep, align: 'center', baseline: 'middle', weight: 900, alpha: tail });
+          text(ctx, label, cx, ny, { size: 14, color: CARD.sky, align: 'center', baseline: 'middle', weight: 900, alpha: tail });
         }
         ny += COINS_H;
       }
       if (xp > 0) {
-        text(ctx, tr('+{n} XP', { n: xp }), cx, ny, { size: 13, color: C.greenDeep, align: 'center', baseline: 'middle', weight: 900, spacing: 1, alpha: tail });
+        text(ctx, tr('+{n} XP', { n: xp }), cx, ny, { size: 13, color: CARD.sky, align: 'center', baseline: 'middle', weight: 900, spacing: 1, alpha: tail });
         ny += XP_H;
       }
       if (levelUps.length > 0) {
@@ -849,7 +839,7 @@ export class Hud {
         const pw = ctx.measureText(label).width + 32;
         ctx.globalAlpha = tail;
         roundRect(ctx, cx - pw / 2, ny - 13, pw, 26, 13);
-        ctx.fillStyle = C.greenGame;
+        ctx.fillStyle = CARD.band;
         ctx.fill();
         ctx.globalAlpha = 1;
         text(ctx, label, cx, ny, { size: 14, color: '#ffffff', align: 'center', baseline: 'middle', weight: 900, spacing: 0.5, alpha: tail });
@@ -864,14 +854,14 @@ export class Hud {
           const sw = next.star * 14 + 4;
           const x0 = cx - (sw + lw) / 2;
           for (let k = 0; k < next.star; k++) ctx.drawImage(arcadeStar, x0 + k * 14, ny - 10, 18, 18);
-          text(ctx, label, x0 + sw + 6, ny + 1, { size: 14, color: C.navy, baseline: 'middle', weight: 900, alpha: tail });
-          if (!next.task) text(ctx, starHint(card), cx, ny + 24, { size: 11, color: C.terra, align: 'center', weight: 700, spacing: 1.5, alpha: tail });
+          text(ctx, label, x0 + sw + 6, ny + 1, { size: 14, color: '#ffffff', baseline: 'middle', weight: 900, alpha: tail });
+          if (!next.task) text(ctx, starHint(card), cx, ny + 24, { size: 11, color: CARD.warm, align: 'center', weight: 700, spacing: 1.5, alpha: tail });
         } else {
-          text(ctx, 'PERFECT MATCH', cx, ny + 8, { size: 16, color: C.terra, align: 'center', weight: 900, spacing: 2, alpha: tail });
+          text(ctx, 'PERFECT MATCH', cx, ny + 8, { size: 16, color: C.sun, align: 'center', weight: 900, spacing: 2, alpha: tail });
         }
         if (ballGap !== null) {
           const by = ny + (next ? 52 : 36);
-          text(ctx, tr(ballGap === 1 ? '1 STAR TO THE NEXT BALL' : '{n} STARS TO THE NEXT BALL', { n: ballGap }), cx, by, { size: 10.5, color: rgba(C.navy, 0.6), align: 'center', weight: 700, spacing: 1.2, alpha: tail });
+          text(ctx, tr(ballGap === 1 ? '1 STAR TO THE NEXT BALL' : '{n} STARS TO THE NEXT BALL', { n: ballGap }), cx, by, { size: 10.5, color: rgba(CARD.ink, 0.6), align: 'center', weight: 700, spacing: 1.2, alpha: tail });
         }
       }
     }

@@ -2,9 +2,10 @@ import './hub.css';
 import type { Kit } from '../../../data/clubs';
 import type { Stage } from '../../../data/career';
 import type { RoadState } from '../../progression/Career';
-import { tr } from '../../core/i18n';
+import { rtl, tr } from '../../core/i18n';
 import { logoSvg } from '../Logo';
 import { GLYPH } from './glyphs';
+import { roadFill } from './road';
 import { shirtSvg } from './shirt';
 
 /** What the hub shows. The Game builds it from the save; the hub never reads the save itself. */
@@ -18,6 +19,8 @@ export interface HubInfo {
   title: string;
   kit: Kit;
   road: { stage: Stage; name: string; state: RoadState }[];
+  /** The chances done in the current stage, out of all of them: the road's line fills with it. */
+  progress: { done: number; total: number };
   /** The main button: the next chance, or the travel ticket that must be bought first. */
   next: { kind: 'play'; number: string; name: string } | { kind: 'travel'; ticket: string; price: number; short: number };
   rush: { unlocked: boolean; after: string; best: number };
@@ -52,7 +55,7 @@ export class CareerHub {
   constructor(private readonly h: HubHandlers) {
     this.el = document.createElement('div');
     this.el.className = 'hub';
-    this.el.dir = 'auto';
+    this.el.dir = rtl ? 'rtl' : 'ltr';
     this.el.innerHTML = `
       <div class="hub-top">
         <button class="hub-gear hub-round" type="button" aria-label="${tr('SETTINGS')}">${GLYPH.gear}</button>
@@ -67,7 +70,13 @@ export class CareerHub {
             <div class="hub-stage"></div>
             <div class="hub-level"><span class="hub-level-n"></span><span class="hub-bar"><span class="hub-fill"></span></span></div>
           </div>
-          <div class="hub-road"></div>
+          <div class="hub-card hub-journey">
+            <div class="hub-journey-head">
+              <span class="hub-journey-title">${tr('CAREER ROAD')}</span>
+              <span class="hub-journey-count"><bdi></bdi></span>
+            </div>
+            <div class="hub-road"></div>
+          </div>
           <button class="hub-play" type="button">
             <span class="hub-play-icon"></span>
             <span class="hub-play-label"></span>
@@ -106,12 +115,16 @@ export class CareerHub {
     this.q<HTMLElement>('.hub-fill').style.width = `${Math.min(100, Math.round((info.level.xp / info.level.need) * 100))}%`;
 
     const road = this.q('.hub-road');
+    const fills = roadFill(info.road, info.progress);
     road.innerHTML = info.road
-      .map((stop) => {
-        const icon = stop.state === 'done' ? GLYPH.check : stop.state === 'locked' ? GLYPH.lock : stop.state === 'next' ? GLYPH.ticket : '';
-        return `<div class="hub-stop"><div class="hub-node is-${stop.state}">${icon}</div><span class="hub-node-name">${tr(stop.name)}</span></div>`;
+      .map((stop, i) => {
+        const icon = stop.state === 'done' ? GLYPH.check : stop.state === 'locked' ? GLYPH.lock : stop.state === 'next' ? GLYPH.ticket : `<b>${stop.stage}</b>`;
+        // The stretch of line that arrives at this stop.
+        const line = i > 0 ? `<span class="hub-link"><span style="width:${fills[i - 1]}%"></span></span>` : '';
+        return `<div class="hub-stop is-${stop.state}">${line}<div class="hub-node is-${stop.state}">${icon}</div><span class="hub-node-name">${tr(stop.name)}</span></div>`;
       })
       .join('');
+    this.q('.hub-journey-count bdi').textContent = `${info.progress.done} / ${info.progress.total}`;
 
     const play = this.q<HTMLButtonElement>('.hub-play');
     const travel = info.next.kind === 'travel';
@@ -135,7 +148,7 @@ export class CareerHub {
 
     this.q('.hub-tile-matchday .hub-tile-status').textContent = info.matchday.played || info.matchday.streak > 0 ? tr('DAY STREAK {n}', { n: info.matchday.streak }) : tr('TODAY');
 
-    const missions = info.missions.done === info.missions.total ? tr('DONE') : `${info.missions.done} / ${info.missions.total}`;
+    const missions = info.missions.done === info.missions.total ? tr('DONE') : `⁦${info.missions.done} / ${info.missions.total}⁩`;
     this.q('.hub-tile-missions .hub-tile-status').textContent = missions;
     this.q('.hub-tile-locker .hub-tile-status').textContent = tr('COINS {n}', { n: info.coins });
     this.q('.hub-tile-locker .hub-dot').toggleAttribute('hidden', !info.lockerNews);

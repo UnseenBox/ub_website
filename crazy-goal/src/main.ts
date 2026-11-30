@@ -8,6 +8,8 @@ import { lang, rtl } from './core/i18n';
 import { installTestHooks } from './debug/TestHooks';
 import { isPortal, portal } from './portal/Portal';
 import './styles.css';
+import './ui/night.css';
+import './ui/phone.css';
 
 /** How long the splash stays up at minimum, so it is actually seen. */
 const SPLASH_MIN_MS = 1100;

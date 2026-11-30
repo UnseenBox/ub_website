@@ -75,6 +75,9 @@ import { AbilityBar } from '../ui/AbilityBar';
 import { KickControls } from '../ui/KickControls';
 import { SkipChip } from '../ui/SkipChip';
 import { controlsShown } from '../ui/controlsShown';
+import { phoneBars, soloPads } from '../ui/phoneLayout';
+import { MatchStrip } from '../ui/MatchStrip';
+import { matchRow } from '../ui/matchRow';
 import { GUIDE_ASSIST_MISSES, guideAssist, guideNeed, guideShot, snapBend, type GuideNeed } from './Guide';
 import type { GuideDef } from '../levels/LevelDefinition';
 import { airSpeed, KICK, launchVz, type ShotType } from '../physics/Flight';
@@ -337,6 +340,7 @@ export class Game {
   readonly abilities: AbilityBar;
   readonly kickControls: KickControls;
   readonly skipChip: SkipChip;
+  readonly matchStrip: MatchStrip;
   /** The lesson has set the controls for the player after missed shots. */
   private guideAssisted = false;
   /** An ability lesson: the boost on the ball is the lesson's own, free, and put back after every shot. */
@@ -498,7 +502,8 @@ export class Game {
       tick: () => this.sounds.ui(),
     });
     this.skipChip = new SkipChip({ offer: () => this.skipOffer(), claim: () => this.claimSkip() });
-    this.overlay.addFloating(this.abilities.walletEl, this.abilities.el, this.kickControls.el, this.skipChip.el);
+    this.matchStrip = new MatchStrip(() => matchRow(this));
+    this.overlay.addFloating(this.abilities.walletEl, this.abilities.el, this.kickControls.el, this.skipChip.el, this.matchStrip.el);
     this.duel = new DuelController(this, this.overlay, canvas.parentElement ?? document.body);
 
     wireFeedback(this);
@@ -743,7 +748,7 @@ export class Game {
         ...FOLLOW_VIEW,
       };
       const pull = { landscape: { w: PULL_ARENA.w + 560, h: PULL_ARENA.h + 150 }, portrait: { w: PULL_ARENA.w + 110, h: PULL_ARENA.h + 120 } };
-      this.camera.setFollow(follow, (height) => ({ top: Math.max(100, height * 0.15), bottom: Math.max(158, height * 0.24) }), pull);
+      this.camera.setFollow(follow, (height) => soloPads(height, phoneBars()), pull);
       this.aimFollowCamera();
       this.camera.snap();
       return;
@@ -755,7 +760,7 @@ export class Game {
       solo ? { cx, cy: arena.y - 100 + (arena.h + 150) / 2, w: arena.w + 560, h: arena.h + 150 } : { cx, cy: arena.y - 170 + (arena.h + 244) / 2, w: arena.w + 660, h: arena.h + 244 },
       // The frame is the pitch with the goal net above it and the near boards below, nothing more.
       solo ? { cx, cy: arena.y - 95 + (arena.h + 120) / 2, w: arena.w + 110, h: arena.h + 120 } : { cx, cy: arena.y - 390 + tall / 2, w: arena.w + 110, h: tall },
-      solo ? (height) => ({ top: Math.max(100, height * 0.15), bottom: Math.max(158, height * 0.24) }) : undefined,
+      solo ? (height) => soloPads(height, phoneBars()) : undefined,
     );
   }
 
@@ -1538,9 +1543,19 @@ export class Game {
     }
     this.updateGuide();
     this.overlay.setControlsAllowed(this.controlsAllowed());
+    this.syncLayout();
+    this.matchStrip.refresh();
     this.kickControls.refresh();
     this.skipChip.refresh();
     input.endFrame();
+  }
+
+  /** On a phone a solo match is drawn between control bars (ui/phone.css): these body classes switch them on. */
+  private syncLayout(): void {
+    const bars = this.shotRule === 'free' && this.state !== 'menu' && !this.duel.active;
+    const parts = this.kickParts();
+    document.body.classList.toggle('match-bars', bars);
+    document.body.classList.toggle('match-dock', bars && (parts.air || parts.bend));
   }
 
   private handlePointer(realDt: number): void {
@@ -1861,6 +1876,10 @@ export class Game {
       title: playerTitle(save, this.levels, furthest),
       kit: teamKit(stage),
       road: dreamRoad(save, this.levels, furthest).map((r) => ({ stage: r.stage, name: stageDef(r.stage).name, state: r.state })),
+      progress: {
+        done: this.levels.slice(stageStart(stage), stageStart(stage) + stageDef(stage).chances).filter((l) => (data.levels[l.id]?.goals ?? 0) > 0 || data.levels[l.id]?.skipped).length,
+        total: stageDef(stage).chances,
+      },
       next:
         next.kind === 'play'
           ? { kind: 'play', number: levelNumber(next.index), name: this.levels[next.index]?.name ?? '' }

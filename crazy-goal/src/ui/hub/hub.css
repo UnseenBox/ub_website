@@ -45,10 +45,22 @@
   height: 100%;
 }
 
+/* The wordmark is a Latin drawing: it keeps its own direction on an Arabic screen. */
+.hub-mark {
+  direction: ltr;
+}
+
 .hub-mark svg {
   display: block;
-  height: 30px;
-  width: auto;
+  width: 70px;
+  height: 56px;
+  /* The lettering is wider than its box: let it show instead of cutting the last letter. */
+  overflow: visible;
+}
+
+.hub-gear svg {
+  width: 26px;
+  height: 26px;
 }
 
 .hub-coins {
@@ -76,6 +88,13 @@
   width: 100%;
   max-width: 480px;
   margin-top: 12px;
+}
+
+/* The player's card, the road and the main button, one under the other. */
+.hub-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .hub-card {
@@ -138,12 +157,42 @@
   border-radius: 999px;
 }
 
-/* The road: five stages, joined by a line. Phones show only the current stage's name. */
+/* The career road: its own card, five stages on a thick line that fills as the player moves along it. */
+.hub-journey {
+  padding: 12px 10px 12px;
+  background: linear-gradient(180deg, rgba(79, 140, 255, 0.2), rgba(255, 255, 255, 0.05));
+  border: 2px solid rgba(121, 168, 255, 0.45);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.hub-journey-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 6px;
+}
+
+.hub-journey-title {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.hub-journey-count {
+  padding: 3px 10px 2px;
+  color: var(--navy);
+  background: var(--sun);
+  border-radius: 999px;
+  font-size: 12px;
+}
+
 .hub-road {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: start;
-  padding: 4px 4px 0;
+  margin-top: 10px;
 }
 
 .hub-stop {
@@ -151,18 +200,32 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
+  padding-top: 4px;
 }
 
-.hub-stop + .hub-stop::before {
-  content: '';
+.hub-link {
   position: absolute;
-  top: 13px;
-  right: 50%;
+  top: 19px;
+  inset-inline-end: 50%;
   width: 100%;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.18);
+  height: 10px;
+  overflow: hidden;
+  background: #081028;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+
+.hub-link > span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(180deg, #8cf5a2, #34c95a);
+  border-radius: 999px;
+}
+
+.hub-stop.is-current + .hub-stop .hub-link > span {
+  background: linear-gradient(180deg, #ffe680, #f5a01c);
 }
 
 .hub-node {
@@ -170,50 +233,89 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 6px;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
   box-sizing: border-box;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
+  background: #1a2a57;
+  border: 3px solid rgba(255, 255, 255, 0.28);
+}
+
+.hub-node b {
+  font-weight: 400;
+  font-size: 17px;
+  line-height: 1;
 }
 
 .hub-node.is-done {
-  background: #4ce16c;
-  color: #0b1430;
+  color: #072a12;
+  background: linear-gradient(180deg, #8cf5a2, #34c95a);
+  border-color: #d6ffe0;
 }
 
 .hub-node.is-current {
-  background: #0b1430;
-  box-shadow: 0 0 0 3px var(--sun);
+  padding: 0;
+  color: var(--navy);
+  background: linear-gradient(180deg, #ffe680, #ffb21e);
+  border-color: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 200, 58, 0.45);
+  scale: 1.12;
   animation: hub-pulse 1.6s ease-in-out infinite;
 }
 
 .hub-node.is-next {
-  background: #0b1430;
-  border: 2px dashed var(--sun);
+  background: #16254d;
+  border: 3px dashed var(--sun);
   color: var(--sun);
 }
 
 .hub-node.is-locked {
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.6);
 }
 
+/* Latin names in a narrow system face so each fits under its stop; Arabic takes the game's Arabic face first. */
 .hub-node-name {
-  font-size: 9px;
-  line-height: 1.1;
+  font-family: 'Lalezar', 'Arial Narrow', system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
   text-align: center;
-  color: rgba(255, 255, 255, 0.72);
-  overflow-wrap: anywhere;
+  color: rgba(255, 255, 255, 0.78);
 }
 
-.hub-stop:not(:has(.is-current)) .hub-node-name {
-  display: none;
+.hub-stop.is-current .hub-node-name {
+  color: var(--sun);
+}
+
+/* A phone shows one name under the road: the current stage's. */
+.hub-stop:not(.is-current) .hub-node-name {
+  visibility: hidden;
+  height: 0;
+}
+
+.hub-stop.is-current .hub-node-name {
+  position: absolute;
+  top: 52px;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.hub-stop:first-child.is-current .hub-node-name {
+  inset-inline-start: 0;
+}
+
+.hub-stop:last-child.is-current .hub-node-name {
+  inset-inline-end: 0;
+}
+
+.hub-road:has(.hub-stop.is-current) {
+  padding-bottom: 18px;
 }
 
 @keyframes hub-pulse {
   50% {
-    box-shadow: 0 0 0 6px rgba(255, 200, 58, 0.25);
+    box-shadow: 0 0 0 8px rgba(255, 200, 58, 0.18);
   }
 }
 
@@ -386,12 +488,19 @@
     gap: 22px;
   }
 
-  .hub-stop:not(:has(.is-current)) .hub-node-name {
-    display: block;
+  /* Room for every stage's name. */
+  .hub-stop .hub-node-name,
+  .hub-stop:not(.is-current) .hub-node-name,
+  .hub-stop.is-current .hub-node-name {
+    position: static;
+    visibility: visible;
+    height: auto;
+    white-space: normal;
+    font-size: 11px;
   }
 
-  .hub-node-name {
-    font-size: 11px;
+  .hub-road:has(.hub-stop.is-current) {
+    padding-bottom: 0;
   }
 }
 
