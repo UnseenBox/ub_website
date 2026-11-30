@@ -49,7 +49,7 @@ import { classifyMiss, type MissKind } from '../goal/GoalDetector';
 import { GoalNet } from '../goal/GoalNet';
 import { InputManager } from '../input/InputManager';
 import { Level } from '../levels/Level';
-import { MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, SKIP_MISSES, shopOpen, skipIsFree, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, LEVEL_COIN_VALUE, chancesLeft, chapterOf, coinsForGoal, isLevelUnlocked, nextGoal, nextLine, totalStars, type NextGoal, type NextLine, type TipKey, levelNumber } from '../progression/Progression';
+import { MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, SKIP_MISSES, shopOpen, skipIsFree, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, LEVEL_COIN_VALUE, chancesLeft, chapterOf, coinsForGoal, completedPercent, isLevelUnlocked, nextGoal, nextLine, totalStars, type NextGoal, type NextLine, type TipKey, levelNumber } from '../progression/Progression';
 import type { LevelDefinition } from '../levels/LevelDefinition';
 import type { MechEvent, MechEventKind, MechSink } from '../mechanics/Mechanic';
 import { ParticleSystem } from '../particles/ParticleSystem';
@@ -236,7 +236,7 @@ export class Game {
   readonly popups = new Popups();
   /** The running spectacle: flash, speed lines, live combo, trick callout, goal rush. */
   readonly juice = new Juice();
-  readonly save = new SaveManager();
+  readonly save = new SaveManager(portal.progressStore());
   readonly shot = new ShotController();
   readonly analyzer = new ShotAnalyzer();
   readonly celebration = new GoalCelebration();
@@ -477,6 +477,7 @@ export class Game {
       duel: () => this.duel.open(),
     });
     this.overlay.showMenu();
+    this.reportProgress();
     this.abilities = new AbilityBar({
       wallet: () => this.save.data.coins,
       armed: () => this.armedBoost,
@@ -721,6 +722,11 @@ export class Game {
     this.save.save();
   }
 
+  /** Tells the portal how far through the career the player is. */
+  private reportProgress(): void {
+    portal.reportProgress(completedPercent(this.save.data.levels, this.levels));
+  }
+
   /** A level is open once the one before it has been scored on. */
   isUnlocked(index: number): boolean {
     return isLevelUnlocked(this.save.data, this.levels, index);
@@ -804,6 +810,8 @@ export class Game {
       this.disarm();
       this.save.save();
     }
+    portal.context(levelNumber(index));
+    this.reportProgress();
     // A chance of the career ends any run or match that was going.
     this.rush = null;
     this.matchday = null;
@@ -2216,6 +2224,7 @@ export class Game {
     if (this.rush) this.rushScored();
     if (this.matchday) this.matchday = matchGoal(this.matchday);
     this.save.save();
+    this.reportProgress();
     this.ballGap = campaign ? this.starsToNextBall() : null;
     if (campaign) this.events.emit('LEVEL_GOAL', { level: this.level.index + 1, stars: card.stars, score: card.total, attempts: this.record.attempts, firstClear, bounces: card.bounces });
 

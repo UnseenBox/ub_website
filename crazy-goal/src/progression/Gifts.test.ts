@@ -48,11 +48,11 @@ describe('the gift calendar', () => {
   });
 });
 
-describe('the KORA GOLD ball', () => {
+describe('the BOLA GOLD ball', () => {
   const gold = SKINS.find((s) => s.id === 'tex-gold')!;
 
   it('is in the list, painted with its own gold picture', () => {
-    expect(gold).toMatchObject({ name: 'KORA GOLD', texture: 'gold' });
+    expect(gold).toMatchObject({ name: 'BOLA GOLD', texture: 'gold' });
   });
 
   it('is opened by the calendar, never by stars', () => {

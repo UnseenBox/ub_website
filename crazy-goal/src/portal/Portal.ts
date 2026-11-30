@@ -1,5 +1,6 @@
 import { BOOST_COSTS } from '../abilities/Cards';
 import type { Game } from '../core/Game';
+import { SAVE_KEY, type KeyStore } from '../save/SaveManager';
 import { midrollAllowed } from './midrollRules';
 
 /** The store portal this build targets: '' (unseenbox and other portals), 'crazygames', 'y8'. */
@@ -54,7 +55,11 @@ interface CrazySdk {
     happytime(): void;
     readonly settings?: { readonly muteAudio?: unknown } | null;
     addSettingsChangeListener?(fn: () => void): void;
+    reportGameCompletedPercentage?(percent: number): void;
+    setGameContext?(context: Readonly<Record<string, string | number>>): void;
   };
+  /** The Data module: the same calls as localStorage, saved to the player's CrazyGames account. */
+  readonly data?: KeyStore;
   readonly ad: {
     requestAd(type: 'midgame' | 'rewarded', callbacks?: AdCallbacks): void;
   };
@@ -130,6 +135,8 @@ export class Portal {
   private muteWatcher: ((muted: boolean) => void) | null = null;
   /** Waiting for the first gameplayStart (see onFirstGameplayStart). */
   private firstPlay: (() => void) | null = null;
+  /** The furthest career percentage told to the portal, -1 before the first. */
+  private reported = -1;
 
   /** Boots the SDK in the background; never blocks the game. */
   async init(): Promise<void> {
@@ -186,6 +193,59 @@ export class Portal {
     if (this.playing) this.syncGameplay();
     // The audio manager may already be waiting to hear the platform's mute setting.
     if (this.muteWatcher) this.attachMuteWatcher(sdk, this.muteWatcher);
+    if (this.reported >= 0) this.sendProgress(this.reported);
+  }
+
+  /**
+   * Where the game keeps its save. On CrazyGames that is the Data module, so progress follows the player's account; a
+   * save made in this browser before then moves in once. Anywhere else, or with the module off, it is the browser.
+   */
+  progressStore(): KeyStore {
+    const data = isCrazyGames ? this.sdk?.data : undefined;
+    if (!data) return localStorage;
+    try {
+      if (data.getItem(SAVE_KEY) === null) {
+        const old = localStorage.getItem(SAVE_KEY);
+        if (old !== null) data.setItem(SAVE_KEY, old);
+      }
+    } catch {
+      // `dataModuleDisabled`: the game was submitted without the Progress Save option.
+      return localStorage;
+    }
+    return {
+      getItem: (key) => data.getItem(key),
+      setItem: (key, value) => {
+        try {
+          data.setItem(key, value);
+        } catch {
+          localStorage.setItem(key, value);
+        }
+      },
+    };
+  }
+
+  /** How far through the career the player is, 0 to 100. Only a rise is reported. */
+  reportProgress(percent: number): void {
+    if (percent <= this.reported) return;
+    this.reported = percent;
+    this.sendProgress(percent);
+  }
+
+  private sendProgress(percent: number): void {
+    try {
+      this.sdk?.game.reportGameCompletedPercentage?.(percent);
+    } catch {
+      /* reporting must never break the game */
+    }
+  }
+
+  /** Attached to a player's feedback, so a report says which chance it is about. */
+  context(chance: string): void {
+    try {
+      this.sdk?.game.setGameContext?.({ level: chance });
+    } catch {
+      /* reporting must never break the game */
+    }
   }
 
   /**

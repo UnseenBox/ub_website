@@ -409,7 +409,8 @@ export class AudioManager {
         for (const name of Array.from(this.clipData.keys())) this.decodeClip(name);
         this.startMusic();
       }
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      // Not only 'suspended': iOS leaves it 'interrupted' after a call or another app, and only a touch brings it back.
+      if (this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume();
       this.startMusic();
     } catch {
       this.failed = true;

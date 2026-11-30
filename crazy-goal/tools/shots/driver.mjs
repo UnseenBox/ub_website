@@ -30,7 +30,7 @@ function browserPath() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A fresh headless browser with a fresh profile (so a fresh save), and the calls a script needs. */
-export async function launch(name = 'shots') {
+export async function launch(name = 'shots', { hosts = 'MAP * ~NOTFOUND' } = {}) {
   const profile = join(tmpdir(), `kora-shots-${name}-${process.pid}`);
   rmSync(profile, { recursive: true, force: true });
   mkdirSync(profile, { recursive: true });
@@ -45,7 +45,8 @@ export async function launch(name = 'shots') {
       `--user-data-dir=${profile}`,
       '--allow-file-access-from-files',
       '--mute-audio',
-      '--host-resolver-rules=MAP * ~NOTFOUND',
+      // Offline unless a caller opens some hosts (the QA run lets the CrazyGames SDK load).
+      `--host-resolver-rules=${hosts}`,
       '--autoplay-policy=no-user-gesture-required',
       'about:blank',
     ],
@@ -68,8 +69,10 @@ export async function launch(name = 'shots') {
   let id = 0;
   const waiting = new Map();
   const errors = [];
+  const listeners = [];
   ws.onmessage = (m) => {
     const msg = JSON.parse(m.data);
+    if (msg.method) for (const listener of listeners) listener(msg);
     if (msg.id && waiting.has(msg.id)) {
       const { res, rej } = waiting.get(msg.id);
       waiting.delete(msg.id);
@@ -119,9 +122,15 @@ export async function launch(name = 'shots') {
     }
     proc.kill();
     await sleep(300);
-    rmSync(profile, { recursive: true, force: true });
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+    } catch {
+      /* Windows may still hold a file for a moment: a temp folder left behind is harmless */
+    }
   };
   /** Page errors, without the SDK script that cannot load offline. */
   const pageErrors = () => errors.filter((e) => !e.includes('crazygames-sdk'));
-  return { send, evaluate, viewport, open, shot, close, pageErrors, sleep };
+  /** Hears every DevTools event (network, console), for the QA run. */
+  const on = (listener) => listeners.push(listener);
+  return { send, evaluate, viewport, open, shot, close, pageErrors, sleep, on };
 }

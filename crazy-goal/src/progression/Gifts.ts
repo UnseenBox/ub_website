@@ -2,7 +2,7 @@ import type { Boost } from '../abilities/Cards';
 
 /**
  * The gift calendar: one gift for each day the player visits. Missing days costs nothing: the next visit gets the next
- * gift. The seventh is the KORA GOLD ball, which comes from nowhere else; from the second week its day pays coins.
+ * gift. The seventh is the BOLA GOLD ball, which comes from nowhere else; from the second week its day pays coins.
  */
 export type Gift = { coins: number } | { boost: Boost; count: number } | { allBoosts: 1 } | { skin: string };
 

@@ -1,5 +1,5 @@
 /**
- * The clubs of the matchday game: yours (KORA FC, yellow and green) and ten fictional opponents, each in a kit
+ * The clubs of the matchday game: yours (BOLA FC, yellow and green) and ten fictional opponents, each in a kit
  * that cannot be mistaken for yours or lost against the grass (see src/levels/clubs.test.ts).
  */
 
@@ -31,7 +31,7 @@ export interface Kit {
 }
 
 export const CLUBS: Readonly<Record<ClubId, { name: string; kit: Kit }>> = {
-  kora: { name: 'KORA FC', kit: { shirt: '#FFD21F', trim: '#1E9E4A', shorts: '#1E9E4A', number: '#0A4A22' } },
+  kora: { name: 'BOLA FC', kit: { shirt: '#FFD21F', trim: '#1E9E4A', shorts: '#1E9E4A', number: '#0A4A22' } },
   'derb-lions': { name: 'DERB LIONS', kit: { shirt: '#C8102E', trim: '#FFFFFF', shorts: '#FFFFFF', number: '#FFFFFF' } },
   'souk-stars': { name: 'SOUK STARS', kit: { shirt: '#2B59C3', trim: '#FFD54A', shorts: '#FFFFFF', number: '#FFFFFF' } },
   'medina-united': { name: 'MEDINA UNITED', kit: { shirt: '#7B2CBF', trim: '#FFFFFF', shorts: '#2E0F52', number: '#FFFFFF' } },

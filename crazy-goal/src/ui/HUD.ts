@@ -24,6 +24,16 @@ import arcadeCoinUrl from '../assets/ui/arcade-coin.png';
 import { phoneBars } from './phoneLayout';
 import { runPill, targetSegs, type RunPill } from './matchRow';
 
+/** The letters printed on the player's own keys (a French keyboard has A where Q sits), where the browser can say. */
+let layout: ReadonlyMap<string, string> | null = null;
+(navigator as Navigator & { keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } }).keyboard
+  ?.getLayoutMap?.()
+  .then((map) => (layout = map))
+  .catch(() => {
+    /* not allowed in this frame: the card shows the QWERTY letters */
+  });
+const cap = (code: string, fallback: string): string => layout?.get(code)?.toUpperCase() ?? fallback;
+
 /** A finger, not a mouse: no keyboard card, even before the first touch. */
 const COARSE = window.matchMedia('(pointer: coarse)');
 
@@ -380,12 +390,12 @@ export class Hud {
   private keyList(g: Game): ReadonlyArray<readonly [string, string]> {
     const parts = g.kickParts();
     return [
-      ['R', 'RETRY'],
+      [cap('KeyR', 'R'), 'RETRY'],
       // P, not Escape: in a browser Escape also leaves fullscreen, so the game leaves it alone.
-      ['P', 'PAUSE'],
-      ['M', g.audio.muted ? 'SOUND IS OFF' : 'SOUND'],
-      ...(parts.air ? ([['F', 'AIR']] as const) : []),
-      ...(parts.bend ? ([['Q E', 'BEND']] as const) : []),
+      [cap('KeyP', 'P'), 'PAUSE'],
+      [cap('KeyM', 'M'), g.audio.muted ? 'SOUND IS OFF' : 'SOUND'],
+      ...(parts.air ? ([[cap('KeyF', 'F'), 'AIR']] as const) : []),
+      ...(parts.bend ? ([[`${cap('KeyQ', 'Q')} ${cap('KeyE', 'E')}`, 'BEND']] as const) : []),
     ];
   }
 

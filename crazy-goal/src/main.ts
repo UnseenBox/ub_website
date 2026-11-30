@@ -4,15 +4,19 @@ import shadeUrl from './assets/fonts/bungee-shade-latin.woff2?url';
 import arabicUrl from './assets/fonts/lalezar-arabic.woff2?url';
 import { LEVELS } from '../data/levels/matches';
 import { Game } from './core/Game';
+import { guardPage } from './core/pageGuard';
 import { lang, rtl } from './core/i18n';
 import { installTestHooks } from './debug/TestHooks';
-import { isPortal, portal } from './portal/Portal';
+import { isCrazyGames, isPortal, portal } from './portal/Portal';
 import './styles.css';
 import './ui/night.css';
 import './ui/phone.css';
+import './ui/desktop.css';
 
-/** How long the splash stays up at minimum, so it is actually seen. */
-const SPLASH_MIN_MS = 1100;
+/** How long the splash stays up at minimum, so it is actually seen. A portal player is waiting: shorter there. */
+const SPLASH_MIN_MS = isPortal ? 500 : 1100;
+/** How long a CrazyGames build waits for the SDK (and with it the player's saved progress) before playing on. */
+const SDK_WAIT_MS = 3000;
 /** The closest thing to "splash became visible" this script can know. */
 const splashStart = performance.now();
 
@@ -32,8 +36,26 @@ function boot(): void {
   if (!(canvas instanceof HTMLCanvasElement) || !overlay) throw new Error('Crazy Goal: page is missing its canvas or overlay');
 
   portal.loadingStart();
-  void portal.init().then(() => portal.applyLocale());
+  const sdk = portal.init();
+  void sdk.then(() => portal.applyLocale());
+  if (isPortal) guardPage();
+  const play = (): void => start(canvas, overlay);
+  // On CrazyGames the save lives on the player's account, so the SDK comes first (but never holds the game up for long).
+  if (isCrazyGames) void Promise.race([sdk, new Promise<void>((resolve) => window.setTimeout(resolve, SDK_WAIT_MS))]).then(play);
+  else play();
+  loadFaces();
+}
+
+/** The running game, once there is one: the fonts may arrive before or after it. */
+let running: Game | null = null;
+let facesLoaded = false;
+
+function start(canvas: HTMLCanvasElement, overlay: HTMLElement): void {
   const game = new Game(canvas, overlay, LEVELS);
+  running = game;
+  if (facesLoaded) game.fontsChanged();
+  // Any lifted finger may bring sound back (iOS only allows it from a touch).
+  document.addEventListener('touchend', () => game.audio.unlock(), { passive: true });
   game.start();
   if (import.meta.env.DEV) installTestHooks(game);
   // Keep the splash up for at least SPLASH_MIN_MS so it is actually seen, then fade it out.
@@ -51,6 +73,9 @@ function boot(): void {
   const friend = isPortal ? null : new URLSearchParams(location.search).get('duel');
   if (friend) void game.duel.open(friend);
 
+}
+
+function loadFaces(): void {
   // The faces ship with the game: Bungee and Bungee Shade for Latin letters, Lalezar for Arabic.
   // Each is declared across the whole weight range, so asking for 900 uses the face as drawn instead
   // of a smeared fake bold. Until they arrive the fallback stack is used; canvas text is redrawn after.
@@ -64,7 +89,8 @@ function boot(): void {
     ];
     Promise.allSettled(faces.map((f) => f.load())).then((results) => {
       for (const r of results) if (r.status === 'fulfilled') document.fonts.add(r.value);
-      game.fontsChanged();
+      facesLoaded = true;
+      running?.fontsChanged();
     });
   }
 }

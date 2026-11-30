@@ -43,7 +43,7 @@ export interface SaveData {
   music: number;
   /** Id of the chosen ball (see Skins). */
   skin: string;
-  /** Kora Coins: earned by progress (first clears, new stars), spent on shot abilities. */
+  /** coins: earned by progress (first clears, new stars), spent on shot abilities. */
   coins: number;
   /** One-time tips already shown. */
   tips: string[];
@@ -234,14 +234,24 @@ export function parseSave(raw: string | null): SaveData {
   return out;
 }
 
-/** Versioned LocalStorage save. If storage is blocked the game simply runs without remembering. */
+/** Where a save is kept: the browser's localStorage, or a portal's store with the same two calls. */
+export interface KeyStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** The key the save is kept under. */
+export const SAVE_KEY = KEY;
+
+/** Versioned save. If storage is blocked the game simply runs without remembering. */
 export class SaveManager {
   readonly data: SaveData;
 
-  constructor() {
+  /** `store` defaults to the browser's localStorage. */
+  constructor(private readonly store?: KeyStore) {
     let data = fresh();
     try {
-      data = parseSave(localStorage.getItem(KEY));
+      data = parseSave((this.store ?? localStorage).getItem(KEY));
     } catch {
       /* private mode, blocked storage or a corrupt entry: start clean */
     }
@@ -259,7 +269,7 @@ export class SaveManager {
 
   save(): void {
     try {
-      localStorage.setItem(KEY, JSON.stringify(this.data));
+      (this.store ?? localStorage).setItem(KEY, JSON.stringify(this.data));
     } catch {
       /* nothing useful to do; progress lives for this session only */
     }

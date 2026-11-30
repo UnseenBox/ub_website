@@ -761,7 +761,7 @@ export class Overlay {
       double.push(b);
     }
     this.runOverBody.replaceChildren(
-      el('p', 'world-name', `${tr('KORA FC')} ${info.home} : ${info.away} ${tr(info.club)}`),
+      el('p', 'world-name', `${tr('BOLA FC')} ${info.home} : ${info.away} ${tr(info.club)}`),
       el('p', 'world-stars', tr(info.won ? 'YOU WIN!' : 'HARD LUCK')),
       el('p', 'world-reward', info.coins > 0 ? tr('+{n} COINS', { n: info.coins }) : tr('ALREADY PLAYED TODAY')),
       el('p', 'world-stars', tr('DAY STREAK {n}', { n: info.streak })),
@@ -802,7 +802,7 @@ export class Overlay {
     if ('coins' in gift) return tr('+{n} COINS', { n: gift.coins });
     if ('boost' in gift) return `${tr(cardOf(gift.boost).name)} \u00d7${gift.count}`;
     if ('allBoosts' in gift) return tr('ONE OF EACH BOOST');
-    return tr('KORA GOLD BALL');
+    return tr('BOLA GOLD BALL');
   }
 
   private giftArt(gift: Gift): HTMLElement {

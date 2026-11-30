@@ -24,7 +24,7 @@ export const SKINS: readonly Skin[] = [
   { id: 'tex-star', name: 'STARS', base: '#fbf7ee', patch: '#5b2bb0', need: 58, texture: 'star' },
   { id: 'tex-ice', name: 'ICE', base: '#e8f6ff', patch: '#3d9df2', need: 68, texture: 'ice' },
   { id: 'tex-skull', name: 'SKULL', base: '#1b1b1b', patch: '#ff7a1a', need: 78, texture: 'skull' },
-  { id: 'tex-gold', name: 'KORA GOLD', base: '#ffd23f', patch: '#8a5a00', need: Infinity, texture: 'gold' },
+  { id: 'tex-gold', name: 'BOLA GOLD', base: '#ffd23f', patch: '#8a5a00', need: Infinity, texture: 'gold' },
 ];
 
 /** The free starter: the ball a new player has, and the one a removed skin falls back to. */

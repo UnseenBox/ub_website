@@ -32,7 +32,7 @@ const BY_ID = new Map<string, Card>(CARDS.map((c) => [c.id, c]));
 export const cardOf = (id: CardId): Card => BY_ID.get(id) ?? CARDS[0];
 export const isCard = (value: unknown): value is CardId => typeof value === 'string' && BY_ID.has(value);
 
-/** Solo shop prices in Kora Coins: one boost rides on one shot. */
+/** Solo shop prices in coins: one boost rides on one shot. */
 export const BOOST_COSTS: Readonly<Record<Boost, number>> = {
   fire: 15,
   magnet: 20,

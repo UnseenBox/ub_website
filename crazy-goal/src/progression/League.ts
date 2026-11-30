@@ -2,7 +2,7 @@
 export const LEAGUE_ENABLED: boolean = false;
 
 /**
- * STREET LEAGUE: a weekly table of eight clubs, the player's KORA FC and seven rivals. A season is one week,
+ * STREET LEAGUE: a weekly table of eight clubs, the player's BOLA FC and seven rivals. A season is one week,
  * Monday to Sunday, local time. The player earns League Points (LP) in the solo campaign. The rivals' LP is worked
  * out from the season and the day, so every player sees the same believable table, and it moves each day.
  *
@@ -12,7 +12,7 @@ export const LEAGUE_ENABLED: boolean = false;
 export type Division = 'BRONZE' | 'SILVER' | 'GOLD';
 export const DIVISIONS: readonly Division[] = ['BRONZE', 'SILVER', 'GOLD'];
 
-export const PLAYER_CLUB = 'KORA FC';
+export const PLAYER_CLUB = 'BOLA FC';
 export const RIVAL_CLUBS: readonly string[] = [
   'HOUMA UNITED',
   'BAB EL OUED STARS',

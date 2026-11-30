@@ -6,7 +6,7 @@ import { LEVELS } from '../../data/levels/matches';
 describe('the five stages', () => {
   it('run from the neighbourhood to the World Final', () => {
     expect(STAGES.map((s) => s.name)).toEqual(['THE NEIGHBOURHOOD', 'THE DIRT PITCH', 'THE CITY STADIUM', 'THE NATIONAL TEAM', 'THE WORLD FINAL']);
-    expect(STAGES.map((s) => s.title)).toEqual(['STREET KID', 'SUNDAY LEAGUER', 'KORA FC PRO', 'NATIONAL STAR', 'NATIONAL CAPTAIN']);
+    expect(STAGES.map((s) => s.title)).toEqual(['STREET KID', 'SUNDAY LEAGUER', 'BOLA FC PRO', 'NATIONAL STAR', 'NATIONAL CAPTAIN']);
     expect(STAGES.map((s) => [s.stage, s.venue, s.tier, s.chances])).toEqual([
       [1, 'street', 1, 12],
       [2, 'dirt', 2, 12],
@@ -23,7 +23,7 @@ describe('the five stages', () => {
     expect(STAGES.map((s) => s.story !== null)).toEqual([false, true, true, true, true]);
   });
 
-  it('dress your team in KORA FC yellow at the city stadium and outside the career', () => {
+  it('dress your team in BOLA FC yellow at the city stadium and outside the career', () => {
     expect(teamKit(3)).toEqual(CLUBS.kora.kit);
     expect(teamKit(undefined)).toEqual(CLUBS.kora.kit);
   });

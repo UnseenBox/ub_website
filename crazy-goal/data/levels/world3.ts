@@ -2,7 +2,7 @@ import type { LevelDefinition } from '../../src/levels/LevelDefinition';
 import { careerStage } from './careerChance';
 
 /**
- * STAGE 3, THE CITY STADIUM (tier 3, night): KORA FC's own ground. Nine chances and the boss, all from proved seeds
+ * STAGE 3, THE CITY STADIUM (tier 3, night): BOLA FC's own ground. Nine chances and the boss, all from proved seeds
  * (careerSeeds.ts).
  */
 const NAMES = [

@@ -4,7 +4,8 @@
  * covers the pitch, the players or the ball. The same screen sizes are written in ui/phone.css (a test keeps them equal).
  */
 export const PORTRAIT_BARS = '(max-aspect-ratio: 4/5) and (max-width: 600px)';
-export const LANDSCAPE_BARS = '(orientation: landscape) and (max-height: 500px)';
+/** A phone on its side. A short desktop window (played with a mouse) keeps the desktop layout. */
+export const LANDSCAPE_BARS = '(orientation: landscape) and (max-height: 500px) and (pointer: coarse)';
 
 /** True when this screen draws a match between control bars. */
 export const phoneBars = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(`${PORTRAIT_BARS}, ${LANDSCAPE_BARS}`).matches;

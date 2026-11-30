@@ -27,7 +27,8 @@ describe('generateChance', () => {
     expect(new Set(layouts).size).toBe(40);
   });
 
-  it('keeps the spacing rules whatever the seed', () => {
+  // 900 layouts: half a second alone, several when the whole suite runs at once.
+  it('keeps the spacing rules whatever the seed', { timeout: 30_000 }, () => {
     const broken: string[] = [];
     for (const d of DIFFICULTIES) {
       for (const s of seeds(300)) {

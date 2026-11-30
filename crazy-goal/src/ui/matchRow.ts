@@ -48,7 +48,7 @@ export function runPill(g: Game): RunPill | null {
   const m = g.matchday;
   if (!m || m.over) return null;
   const club = tr(CLUBS[matchdayFor(m.day).club].name);
-  return { balls: MATCHDAY.tries, left: m.tries, label: `${tr('KORA FC')} ${m.goals} : ${awayGoals(m)} ${club}` };
+  return { balls: MATCHDAY.tries, left: m.tries, label: `${tr('BOLA FC')} ${m.goals} : ${awayGoals(m)} ${club}` };
 }
 
 /** The row of a solo match as it stands, or null when it has nothing to say. */

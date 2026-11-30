@@ -5,3 +5,8 @@ dist-y8
 crazy-kora-y8.zip
 crazy-kora-crazygames.zip
 .shots
+
+# The CrazyGames upload files (rebuilt from the sources; see submission/SUBMISSION.md).
+submission/covers/
+submission/videos/
+submission/*.zip

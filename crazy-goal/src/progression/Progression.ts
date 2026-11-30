@@ -223,3 +223,10 @@ export function chancesLeft(save: ProgressSave, levels: readonly ProgressLevel[]
   if (world >= CHAPTERS.length) return null;
   return levels.slice(chapterStart(world), CHAPTERS[world - 1].until).filter((l) => !((save.levels[l.id]?.goals ?? 0) > 0 || save.levels[l.id]?.skipped)).length;
 }
+
+/** How far through the career a player is: the chances scored or skipped, in whole percent, 100 only when all are. */
+export function completedPercent(records: Readonly<Record<string, { goals?: number; skipped?: boolean } | undefined>>, levels: readonly { id: string }[]): number {
+  if (levels.length === 0) return 0;
+  const done = levels.filter((l) => (records[l.id]?.goals ?? 0) > 0 || records[l.id]?.skipped).length;
+  return Math.floor((done / levels.length) * 100);
+}

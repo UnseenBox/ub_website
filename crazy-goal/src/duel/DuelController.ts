@@ -200,10 +200,10 @@ export class DuelController {
     const me = this.api.identity;
     if (!me) return;
     const url = `${location.origin}${location.pathname}?duel=${me.id}`;
-    const text = `Duel me at CRAZY KORA. My ID is ${me.id}.`;
+    const text = `Duel me at BOLA. My ID is ${me.id}.`;
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'CRAZY KORA', text, url });
+        await navigator.share({ title: 'BOLA', text, url });
         return;
       }
     } catch {

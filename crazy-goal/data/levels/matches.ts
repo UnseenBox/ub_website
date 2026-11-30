@@ -7,7 +7,7 @@ import { WORLD4 } from './world4';
 import { WORLD5 } from './world5';
 
 /**
- * The campaign of CRAZY KORA: chances, world after world. World 1, THE HOUMA GROUND, teaches on the pitch;
+ * The campaign of BOLA: chances, world after world. World 1, THE HOUMA GROUND, teaches on the pitch;
  * World 2, TOWN GROUND, grows the stadium and brings the abilities; Worlds 3 to 5 are the career stages THE CITY
  * STADIUM, THE NATIONAL TEAM and THE WORLD FINAL. (The old walled matches are kept in git, tag `kora-walled-matches-v1`.)
  */

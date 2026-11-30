@@ -65,14 +65,14 @@ export const STAGES: readonly StageDef[] = [
   {
     stage: 3,
     name: 'THE CITY STADIUM',
-    title: 'KORA FC PRO',
+    title: 'BOLA FC PRO',
     venue: 'stadium',
     tier: 3,
     theme: 'stadium',
     chances: 10,
     ticket: { name: 'TRAIN TICKET', price: 300 },
     reward: 350,
-    story: 'KORA FC SIGNED YOU. THE CITY STADIUM, THE CROWD, YOUR NAME ON THE SHIRT.',
+    story: 'BOLA FC SIGNED YOU. THE CITY STADIUM, THE CROWD, YOUR NAME ON THE SHIRT.',
     kit: CLUBS.kora.kit,
     rivals: OPPONENTS,
   },
@@ -111,7 +111,7 @@ export const stageDef = (stage: Stage): StageDef => STAGES[stage - 1];
 /** The title after the World Final. */
 export const CHAMPION_TITLE = 'WORLD CHAMPION';
 
-/** Your team's kit on a chance of this stage; KORA FC yellow outside the career (GOAL RUSH, MATCHDAY, duels). */
+/** Your team's kit on a chance of this stage; BOLA FC yellow outside the career (GOAL RUSH, MATCHDAY, duels). */
 export const teamKit = (stage: Stage | undefined): Kit => (stage === undefined ? CLUBS.kora.kit : stageDef(stage).kit);
 
 /** The index of the first chance of a stage, counted from the first chance of the career (0). */
