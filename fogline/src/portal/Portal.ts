@@ -8,6 +8,7 @@
 import { audio } from '../audio/AudioManager';
 import type { KeyValueStore } from '../systems/Profile';
 import { midgameAllowed, rewardAllowed, rewardWait } from './adRules';
+import { EARLY_KEY } from './earlyBoot';
 import { PORTAL, setDeviceKind } from './flags';
 
 export { PORTAL };
@@ -87,6 +88,8 @@ export class Portal {
   private adOpen = false;
   private loading = false;
   private ready = false;
+  /** The SDK has been told loading started, and not yet that it stopped. */
+  private sentLoading = false;
   private lastMidgame = 0;
   private lastReward = 0;
   private muteWatcher: ((muted: boolean) => void) | null = null;
@@ -148,9 +151,24 @@ export class Portal {
     return null;
   }
 
+  /**
+   * The start the page made before the game arrived (earlyBoot.ts), if it made one. True when
+   * it reported loading; null when there was none or it failed, so the start is still to do.
+   */
+  private async earlyStart(): Promise<boolean | null> {
+    const early = (window as unknown as Record<string, Promise<boolean> | undefined>)[EARLY_KEY];
+    if (!early) return null;
+    try {
+      return await early;
+    } catch {
+      return null;
+    }
+  }
+
   /** Starts the SDK and replays the signals the game already sent, so a late start loses nothing. */
   private async attach(sdk: CrazySdk): Promise<void> {
-    await sdk.init();
+    const early = await this.earlyStart();
+    if (early === null) await sdk.init();
     // Every call throws outside the local and crazygames environments.
     if (sdk.environment !== 'local' && sdk.environment !== 'crazygames') return;
     this.sdk = sdk;
@@ -159,14 +177,11 @@ export class Portal {
     } catch {
       /* the device is then guessed from the pointer */
     }
-    try {
-      if (this.ready) {
-        sdk.game.loadingStart();
-        sdk.game.loadingStop();
-      } else if (this.loading) sdk.game.loadingStart();
-    } catch {
-      /* reporting must never break the game */
-    }
+    this.sentLoading = early === true;
+    if (this.ready) {
+      this.reportLoading(true);
+      this.reportLoading(false);
+    } else if (this.loading) this.reportLoading(true);
     if (this.playing) this.syncGameplay();
     if (this.muteWatcher) this.attachMuteWatcher(sdk, this.muteWatcher);
     if (sdk.data && this.onCloud) {
@@ -236,13 +251,20 @@ export class Portal {
   loadingStart(): void {
     this.loading = true;
     this.ready = false;
-    this.call(() => this.sdk?.game.loadingStart());
+    this.reportLoading(true);
   }
 
   loadingStop(): void {
     this.loading = false;
     this.ready = true;
-    this.call(() => this.sdk?.game.loadingStop());
+    this.reportLoading(false);
+  }
+
+  /** Tells the SDK, once, that loading started or stopped (the page may have said it started). */
+  private reportLoading(on: boolean): void {
+    if (!this.sdk || (on && this.sentLoading)) return;
+    this.sentLoading = on;
+    this.call(() => (on ? this.sdk?.game.loadingStart() : this.sdk?.game.loadingStop()));
   }
 
   gameplayStart(): void {

@@ -7,7 +7,7 @@ import { RECRUITS } from '../data/squad';
 import { MOUNTED_WEAPONS, WEAPONS, WEAPON_ORDER, weaponById } from '../data/weapons';
 import {
   ATTACHMENTS_UNLOCK, MissionResult, applyResult, attachmentStatus, attachmentsOpen, buyAttachment, fitAttachment, fittedAttachment,
-  isActFinale, isMissionUnlocked, missionArsenal, ownedWeapons, playerPower, playerWeapon, starsBeforeAct,
+  gunsForSale, isActFinale, isMissionUnlocked, missionArsenal, ownedWeapons, playerPower, playerWeapon, starsBeforeAct,
 } from './Campaign';
 import { ProfileData, defaultProfile, parseProfile } from './Profile';
 import {
@@ -30,6 +30,8 @@ function wonThrough(id: string, stars = 3): ProfileData {
     applyResult(p, m, win());
     p.missions[m.id].stars = stars;
   }
+  // every gun unlocked so far has been bought
+  p.weapons.push(...gunsForSale(p));
   return p;
 }
 
@@ -72,12 +74,12 @@ describe('Act 3 content', () => {
 });
 
 describe('door gunner', () => {
-  it('gives the gunner an M249 and leaves the squad behind', () => {
+  it('sends the gunner up with the guns they own, and leaves the squad behind', () => {
     const p = wonThrough('a3m2');
     p.squad = ['dot', 'mara'];
     const m = MISSIONS.find((x) => x.id === 'a3m3')!;
     const a = missionArsenal(p, m);
-    expect(a.weapons).toContain('m249');
+    expect(a.weapons.every((w) => ownedWeapons(p).includes(w))).toBe(true);
     expect(a.weapons.length).toBeLessThanOrEqual(4);
     expect(a.squad).toEqual([]);
   });

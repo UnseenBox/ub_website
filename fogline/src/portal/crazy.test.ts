@@ -3,6 +3,7 @@ import { completionPercent } from '../systems/Campaign';
 import { PROFILE_KEY, ProfileStore, defaultProfile, parseProfile, type KeyValueStore } from '../systems/Profile';
 import { MISSIONS } from '../data/missions';
 import { Portal, type CrazySdk } from './Portal';
+import { EARLY_BOOT } from './earlyBoot';
 import { deviceKind, isDesktop, isHandheld, setDeviceKind } from './flags';
 import { moveSpot } from './mouseLock';
 
@@ -44,6 +45,7 @@ describe('the CrazyGames build', () => {
     vi.useRealTimers();
     setDeviceKind(null);
     delete (globalThis as unknown as { CrazyGames?: unknown }).CrazyGames;
+    delete (globalThis as unknown as { __fogSdk?: unknown }).__fogSdk;
   });
 
   it('takes the portal’s word on the device over the touch screen', async () => {
@@ -83,6 +85,63 @@ describe('the CrazyGames build', () => {
     expect(calls).toContainEqual(['context', { mission: 'a1m1' }]);
     expect(calls).toContainEqual(['clear']);
     expect(portal.rewardReady).toBe(false);
+  });
+
+  /** The page runs the early script as soon as the SDK is in, before the game has downloaded. */
+  const runEarly = (sdk: CrazySdk): Promise<boolean> | undefined => {
+    const win: { CrazyGames: { SDK: CrazySdk }; __fogSdk?: Promise<boolean> } = { CrazyGames: { SDK: sdk } };
+    new Function('window', EARLY_BOOT)(win);
+    (globalThis as unknown as { __fogSdk?: Promise<boolean> }).__fogSdk = win.__fogSdk;
+    return win.__fogSdk;
+  };
+  const loading = (calls: unknown[][]) => calls.map((c) => c[0]).filter((n) => String(n).startsWith('loading'));
+
+  it('reports loading from the page, before the game script arrives', async () => {
+    const { sdk, calls } = sdkFor('desktop');
+    expect(await runEarly(sdk)).toBe(true);
+    expect(loading(calls)).toEqual(['loadingStart']);
+  });
+
+  it('starts the SDK once and reports loading once when the page got there first', async () => {
+    const { sdk, calls } = sdkFor('desktop');
+    let inits = 0;
+    sdk.init = async () => { inits++; };
+    await runEarly(sdk);
+    const portal = new Portal({ portal: 'crazygames', adsOn: false });
+    await portal.debugAttach(sdk, false);
+    portal.loadingStart();
+    portal.loadingStop();
+    expect(inits).toBe(1);
+    expect(loading(calls)).toEqual(['loadingStart', 'loadingStop']);
+  });
+
+  it('still closes the early loading report when the game finished before it attached', async () => {
+    const { sdk, calls } = sdkFor('desktop');
+    await runEarly(sdk);
+    const portal = new Portal({ portal: 'crazygames', adsOn: false });
+    portal.loadingStart();
+    portal.loadingStop();
+    await portal.debugAttach(sdk, false);
+    expect(loading(calls)).toEqual(['loadingStart', 'loadingStop']);
+  });
+
+  it('does the whole start itself when the page’s attempt failed', async () => {
+    const { sdk, calls } = sdkFor('desktop');
+    let inits = 0;
+    sdk.init = async () => { if (++inits === 1) throw new Error('offline'); };
+    await runEarly(sdk)!.catch(() => undefined);
+    const portal = new Portal({ portal: 'crazygames', adsOn: false });
+    portal.loadingStart();
+    await portal.debugAttach(sdk, false);
+    expect(inits).toBe(2);
+    expect(loading(calls)).toEqual(['loadingStart']);
+  });
+
+  it('says nothing early outside CrazyGames’ own environments', async () => {
+    const { sdk, calls } = sdkFor('desktop');
+    (sdk as { environment: string }).environment = 'disabled';
+    expect(await runEarly(sdk)).toBe(false);
+    expect(loading(calls)).toEqual([]);
   });
 
   it('counts the campaign from 0 to 100', () => {

@@ -42,6 +42,11 @@ export function emptyLevels(): WeaponLevels {
   return { damage: 0, handling: 0, magazine: 0, reload: 0 };
 }
 
+/** Supplies to buy each gun, once the campaign has unlocked it. The service rifle is free. */
+export const GUN_PRICE: Record<string, number> = {
+  m4: 120, shotgun: 220, m249: 380, m32: 450, m82: 600, tesla: 1800,
+};
+
 /** Supplies to buy the next level of a track, or null when it is maxed. */
 export function trackCost(weaponId: string, level: number): number | null {
   if (level >= MAX_LEVEL) return null;

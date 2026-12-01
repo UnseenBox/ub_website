@@ -7,7 +7,7 @@ describe('the battle HUD layout', () => {
     expect(l.weapons).toHaveLength(1);
     expect(l.mods).toHaveLength(0);
     expect(l.defense).toHaveLength(1);
-    expect(l.weapons[0].w).toBe(78);
+    expect(l.defense[0].w).toBe(HUD_AREA.maxSlotW);
     expect(l.defense[0].x).toBeGreaterThan(l.weapons[0].x + l.weapons[0].w);
   });
 
@@ -18,6 +18,18 @@ describe('the battle HUD layout', () => {
     for (let i = 1; i < all.length; i++) expect(all[i].x).toBeGreaterThanOrEqual(all[i - 1].x + all[i - 1].w);
     const last = all[all.length - 1];
     expect(last.x + last.w).toBeLessThanOrEqual(HUD_AREA.slotsRight);
-    expect(all[0].w).toBeGreaterThanOrEqual(54);
+    expect(l.mods[0].w).toBeGreaterThanOrEqual(44);
+  });
+
+  it('gives every gun a square big enough for its picture, inside the bar', () => {
+    for (const weapons of [1, 2, 3, 4]) {
+      const l = layoutSlots({ weapons, mods: 4, support: 3, defense: 2 });
+      for (const r of l.weapons) {
+        expect(r.w).toBe(HUD_AREA.gunSize);
+        expect(r.h).toBe(r.w);
+        expect(r.y).toBeGreaterThanOrEqual(HUD_AREA.top);
+        expect(r.y + r.h).toBeLessThanOrEqual(HUD_AREA.top + HUD_AREA.height);
+      }
+    }
   });
 });

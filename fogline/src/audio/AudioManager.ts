@@ -30,6 +30,8 @@ const FAMILY_LIMIT: [RegExp, number][] = [
   [/^bunker_hit|^shutter_hit|^claw/, 4],
 ];
 const GLOBAL_LIMIT = 40;
+/** How long after the first sounds are in the later ones wait, in ms. */
+const LATE_SOUND_MS = 6000;
 
 /**
  * Web Audio mixer: master → compressor → out, with SFX and music buses.
@@ -58,6 +60,8 @@ export class AudioManager {
   /** Reasons the platform wants silence (an ad is playing, the portal's own mute). Any one mutes everything. */
   private holds = new Set<string>();
   private bank: Bank | null = null;
+  /** Recordings that can wait for the first fight to get going. */
+  private readonly late = new Set<string>();
 
   /** Synthesize every sound (no AudioContext needed). Call during boot. */
   prepare(): void {
@@ -124,8 +128,10 @@ export class AudioManager {
    * Call before the AudioContext is unlocked; decoding starts in init().
    * A pool makes each play() pick one of the recordings at random.
    */
-  registerOverride(key: string, url: string | string[]): void {
+  registerOverride(key: string, url: string | string[], late = false): void {
     this.overrides.set(key, url);
+    if (late) this.late.add(key);
+    else this.late.delete(key);
   }
 
   /** Replace a synthesized sound with a decoded licensed recording. */
@@ -158,20 +164,32 @@ export class AudioManager {
     return pending;
   }
 
+  /** Fetches and decodes the recordings for these keys. */
+  private decodeKeys(keys: string[]): Promise<void[]> {
+    return Promise.all(keys.map(async (key) => {
+      const urls = this.overrides.get(key)!;
+      const list = Array.isArray(urls) ? urls : [urls];
+      const decoded = await Promise.all(list.map((url) => this.decodeFromUrl(url)));
+      const usable = decoded.filter((b): b is AudioBuffer => b !== null);
+      if (!usable.length) return;
+      if (usable.length === 1) this.buffers.set(key, usable[0]);
+      else this.variants.set(key, usable);
+    }));
+  }
+
+  /**
+   * The sounds the first minutes need come first. The big ones that only later missions use
+   * (strikes, blasts, the gunship) follow a few seconds on, so they do not slow the first fight down.
+   */
   private decodeRegisteredOverrides(): Promise<void> {
     if (!this.ctx || this.overridesLoading) return this.overridesLoading ?? Promise.resolve();
-    this.overridesLoading = Promise.all(
-      [...this.overrides].map(async ([key, urls]) => {
-        const list = Array.isArray(urls) ? urls : [urls];
-        const decoded = await Promise.all(list.map((url) => this.decodeFromUrl(url)));
-        const usable = decoded.filter((b): b is AudioBuffer => b !== null);
-        if (!usable.length) return;
-        if (usable.length === 1) this.buffers.set(key, usable[0]);
-        else this.variants.set(key, usable);
-      }),
-    )
+    const keys = [...this.overrides.keys()];
+    const now = keys.filter((k) => !this.late.has(k));
+    const later = keys.filter((k) => this.late.has(k));
+    this.overridesLoading = this.decodeKeys(now)
       .then(() => {
         this.overridesLoading = null;
+        window.setTimeout(() => { void this.decodeKeys(later).catch(() => undefined); }, LATE_SOUND_MS);
       })
       .catch(() => {
         this.overridesLoading = null;

@@ -5,7 +5,7 @@ import { WEAPONS } from '../data/weapons';
 import { SUPPORT_SFX_FILES, WEAPON_IMPACT_FILES, WEAPON_SHOT_FILES } from '../audio/overrides';
 import { buildSoundBank } from '../audio/SoundBank';
 import { computeViewModelPose, resolveViewModel } from '../entities/viewModelPose';
-import { ECONOMY, VIEW } from '../game/config';
+import { ECONOMY, VIEW, WAVE_TIMING } from '../game/config';
 import { MENU_BG_TEXTURE, MENU_BUTTON_FRAMES, MENU_BUTTONS_TEXTURE } from '../game/textureKeys';
 import { STICK, TOUCH_LAYOUT, dragAim, followThumb, isAimTouch, isFireTouch, resetTouchPointerIds, touchButtonAt } from '../game/touchControls';
 import { groundAt, project } from '../game/perspective';
@@ -273,6 +273,43 @@ describe('WaveManager', () => {
     expect(rewards.length).toBe(1);
     expect(wm.startNext()).toBe(true);
     expect(wm.wave).toBe(2);
+  });
+  it('starts the next wave by itself after a pause, unless the player is quicker', () => {
+    const two = (): WaveManager => new WaveManager([
+      { name: 'a', speedMul: 1, healthMul: 1, groups: [{ enemy: 'shambler', count: 1, delay: 0, interval: 1 }] },
+      { name: 'b', speedMul: 1, healthMul: 1, groups: [{ enemy: 'shambler', count: 1, delay: 0, interval: 1 }] },
+    ]);
+    const cleared = (): WaveManager => {
+      const wm = two();
+      wm.startNext();
+      wm.update(WAVE_TIMING.countdown + 0.1);
+      wm.notifySpawned(wm.update(0.1).length || 1);
+      wm.notifyRemoved();
+      return wm;
+    };
+    const wm = cleared();
+    expect(wm.phase).toBe('cleared');
+    expect(wm.autoFraction).toBe(1);
+    wm.update(WAVE_TIMING.autoStart - 0.5);
+    expect(wm.phase).toBe('cleared');
+    expect(wm.autoFraction).toBeCloseTo(0.5 / WAVE_TIMING.autoStart);
+    wm.update(0.6);
+    expect(wm.phase).toBe('countdown');
+    expect(wm.wave).toBe(2);
+    // The button pressed first does the same, and the timer then has nothing left to do.
+    const quick = cleared();
+    quick.update(2);
+    expect(quick.startNext()).toBe(true);
+    quick.update(WAVE_TIMING.autoStart);
+    expect(quick.wave).toBe(2);
+    // Nothing follows the last wave.
+    const last = new WaveManager([{ name: 'x', speedMul: 1, healthMul: 1, groups: [{ enemy: 'shambler', count: 1, delay: 0, interval: 1 }] }]);
+    last.startNext();
+    last.update(WAVE_TIMING.countdown + 0.1);
+    last.notifySpawned(last.update(0.1).length || 1);
+    last.notifyRemoved();
+    last.update(WAVE_TIMING.autoStart * 2);
+    expect(last.phase).toBe('victory');
   });
   it('extra spawns (bursts) keep the wave open', () => {
     const wm = new WaveManager([{ name: 't', speedMul: 1, healthMul: 1, groups: [{ enemy: 'ravager', count: 1, delay: 0, interval: 1 }] }]);

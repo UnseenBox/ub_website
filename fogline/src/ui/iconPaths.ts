@@ -94,12 +94,6 @@ export const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-/** The silhouette for a weapon, by weapon id. */
-export const WEAPON_ICON: Record<string, IconName> = {
-  service: 'rifle', m4: 'carbine', m249: 'm249', m32: 'launcher', shotgun: 'shotgun', m82: 'sniper',
-  flamer: 'flamer', rpg: 'rocket', railgun: 'railgun', doorgun: 'minigun', tesla: 'tesla',
-};
-
 /** The icon for a HUD or armory item that is not a weapon. */
 export const ITEM_ICON: Record<string, IconName> = {
   uv: 'lamp', shock: 'wire', flash: 'flashbang', breach: 'charge', plating: 'plate', satchel: 'satchel', coin: 'coin', sight: 'sight',

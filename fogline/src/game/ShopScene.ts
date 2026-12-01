@@ -3,7 +3,7 @@ import { audio } from '../audio/AudioManager';
 import { GunShelf, STATUS_TEXT, ShopCategory, ShopItem, gunShelf } from '../systems/Shop';
 import { MODS } from '../data/upgrades';
 import { weaponById } from '../data/weapons';
-import { ITEM_ICON, WEAPON_ICON, icon, iconWidth, type IconName } from '../ui/icons';
+import { ITEM_ICON, icon, iconWidth, type IconName } from '../ui/icons';
 import { BODY, C, STENCIL, box, chip, css, pushButton, text, type Part } from '../ui/kit';
 import { backdrop } from '../rendering/Margins';
 import { GunTile } from '../ui/gunTile';
@@ -23,8 +23,9 @@ const SHORT: Record<string, string> = { gunship: 'GUNSHIP', orbital: 'LANCE', nu
 /** An item's picture and its one- or two-word name. */
 function face(item: ShopItem): { icon: IconName; name: string } {
   const [kind, id] = item.id.split(':');
-  if (kind === 'weapon') return { icon: WEAPON_ICON[id], name: weaponById(id).shortName };
-  if (kind === 'ammo') return { icon: WEAPON_ICON[id], name: `+${weaponById(id).ammoPack!.rounds}` };
+  // Guns and their rounds are shown as the gun's picture (see makeGunCard).
+  if (kind === 'weapon') return { icon: 'carbine', name: weaponById(id).shortName };
+  if (kind === 'ammo') return { icon: 'carbine', name: `+${weaponById(id).ammoPack!.rounds}` };
   if (kind === 'upgrade') return { icon: 'shield', name: 'REINFORCE' };
   return { icon: ITEM_ICON[id], name: SHORT[id] ?? MODS.find((m) => m.id === id)?.short ?? item.name.toUpperCase() };
 }
@@ -154,7 +155,7 @@ export class ShopScene extends Phaser.Scene {
     const item = shelf.pick(this.game_.weapons.owns(id));
     const locked = !this.game_.weapons.isUnlocked(id);
     const source = this.game_.weapons.states.get(id)!.def.viewTexture;
-    const tile = new GunTile(this, 0, 0, side, { id, source }, locked, seed);
+    const tile = new GunTile(this, 0, 0, side, { id, source }, locked, seed, 0.45);
     const strip = this.add.rectangle(0, side - 44, side, 44, 0x000000, 0.68).setOrigin(0);
     const name = text(this, side / 2, side - 32, '', { size: 14, bold: true, color: locked ? C.muted : C.text }).setOrigin(0.5);
     const key = text(this, 6, 3, item.key === '—' ? '' : item.key, { size: 12, color: C.text, bold: true, shadow: 2 });

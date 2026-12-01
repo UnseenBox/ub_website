@@ -7,6 +7,7 @@ import { audio } from '../audio/AudioManager';
 import { weaponById } from '../data/weapons';
 import { relicById, toolById } from '../data/tools';
 import type { QuestReward } from '../data/quests';
+import { GUN_PRICE } from '../data/workshop';
 import { VIEW } from '../game/config';
 import { backdrop } from '../rendering/Margins';
 import { makeCanvas } from '../rendering/CanvasUtil';
@@ -56,11 +57,17 @@ export interface Prize {
   /** The sounds of it breaking free and being taken in hand. */
   shot: string;
   ready: string;
+  /** A second way on, beside CONTINUE. */
+  action?: { label: string; icon: IconName; go: () => void };
 }
 
-export function gunPrize(id: string): Prize {
+/** A gun that progress has just put on sale. */
+export function gunPrize(id: string, action?: Prize['action'], note = `BUY IT IN THE ARMORY FOR ${GUN_PRICE[id]} SUPPLIES`): Prize {
   const def = weaponById(id);
-  return { title: 'NEW WEAPON', name: def.name, picture: { id, source: def.viewTexture }, shot: def.sound.shot, ready: def.sound.reload };
+  return {
+    title: 'WEAPON UNLOCKED', name: def.name, note,
+    picture: { id, source: def.viewTexture }, shot: def.sound.shot, ready: def.sound.reload, action,
+  };
 }
 
 export function questPrize(r: QuestReward): Prize {
@@ -202,9 +209,14 @@ function reveal(scene: Phaser.Scene, prize: Prize, more: boolean, done: () => vo
   };
   at(READY, () => {
     ready = true;
-    const go = pushButton(scene, cx, VIEW.height - 40, { w: 280, h: 56, size: 28, icon: 'play', label: more ? 'NEXT' : 'CONTINUE', tone: 'go', onClick: leave });
+    const extra = prize.action;
+    const go = pushButton(scene, cx + (extra ? 150 : 0), VIEW.height - 40, { w: 280, h: 56, size: 28, icon: 'play', label: more ? 'NEXT' : 'CONTINUE', tone: 'go', onClick: leave });
     go.c.setAlpha(0);
     root.add(go.c);
+    if (extra) {
+      const side = pushButton(scene, cx - 150, VIEW.height - 40, { w: 280, h: 56, size: 28, icon: extra.icon, label: extra.label, tone: 'brass', onClick: () => { if (!leaving) extra.go(); } });
+      root.add(side.c);
+    }
     scene.tweens.add({ targets: go.c, alpha: 1, duration: 200 });
     scene.tweens.add({ targets: go.c, scale: 1.06, duration: 520, delay: 200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     dark.on('pointerup', leave);

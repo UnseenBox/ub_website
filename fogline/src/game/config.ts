@@ -54,4 +54,6 @@ export const BUNKER = {
 export const WAVE_TIMING = {
   /** Seconds of countdown before a wave starts spawning. */
   countdown: 4,
+  /** Seconds after a wave is cleared before the next one is called by itself. */
+  autoStart: 8,
 } as const;

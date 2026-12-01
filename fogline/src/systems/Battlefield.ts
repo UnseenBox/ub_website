@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { BLEED, MAX_SCREEN } from '../game/screen';
 import { addWalls } from '../rendering/Margins';
+import { COVER_TOP, viewTextures } from '../rendering/ViewArt';
+import type { ViewId } from '../data/viewpoints';
 import { LOCATIONS, LocationDef, LocationId } from '../data/locations';
 import { VIEW } from '../game/config';
 import { DEPTH } from '../game/depths';
@@ -22,8 +24,8 @@ function multiply(a: number, b: number): number {
 }
 
 /**
- * Builds the battlefield for a location: sky, clouds, ground, props, fog bands,
- * parapet, frame and grain. Props are placed in world space, scaled and
+ * Builds the battlefield for a location as seen from the place the line is held: sky,
+ * clouds, ground, props, fog bands, the cover in front, what frames the view, and grain. Props are placed in world space, scaled and
  * depth-sorted by distance.
  */
 export class Battlefield {
@@ -37,7 +39,7 @@ export class Battlefield {
   readonly smokeSource: { x: number; y: number };
   readonly location: LocationDef;
 
-  constructor(scene: Phaser.Scene, locationId: LocationId = 'farm') {
+  constructor(scene: Phaser.Scene, locationId: LocationId = 'farm', view: ViewId = 'bunker') {
     const loc = (this.location = LOCATIONS[locationId]);
     scene.add.image(0, 0, 'backdrop').setOrigin(0).setDepth(DEPTH.backdrop).setTint(loc.skyTint);
     this.clouds = scene.add.tileSprite(0, 0, VIEW.width, 190, 'clouds').setOrigin(0).setDepth(DEPTH.clouds + 2).setAlpha(0.95).setTint(loc.skyTint);
@@ -70,11 +72,12 @@ export class Battlefield {
       this.fog.push({ sprite: s, speed: b.speed });
     }
 
-    scene.add.image(0, VIEW.wallTop - 26, 'parapet').setOrigin(0).setDepth(DEPTH.parapet);
+    const art = view === 'bunker' ? null : viewTextures(scene, view);
+    scene.add.image(0, COVER_TOP, art?.cover ?? 'parapet').setOrigin(0).setDepth(DEPTH.parapet);
     this.shutters = scene.add.image(0, VIEW.hudTop, 'shutters').setOrigin(0).setDepth(DEPTH.shutters);
     this.shutterY = this.shutterTarget = VIEW.hudTop + 10;
-    scene.add.image(0, 0, 'frame').setOrigin(0).setDepth(DEPTH.frame);
-    addWalls(scene, DEPTH.frame);
+    scene.add.image(0, 0, art?.frame ?? 'frame').setOrigin(0).setDepth(DEPTH.frame);
+    addWalls(scene, DEPTH.frame, art ?? undefined);
     this.grain = scene.add.tileSprite(-BLEED.x, -BLEED.y, MAX_SCREEN.width, MAX_SCREEN.height, 'grain').setOrigin(0).setDepth(DEPTH.overlay - 1).setAlpha(0.045);
   }
 

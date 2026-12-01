@@ -2,6 +2,7 @@
 // Fog Surge, Last Stand, Field Notes and weapon mastery. Pure functions over the
 // profile and a timestamp, so every rule is unit-tested without Phaser or a clock.
 
+import { viewFor } from '../data/viewpoints';
 import { questById } from '../data/quests';
 import { ENEMIES } from '../data/enemies';
 import { MISSIONS, MissionDef, missionById, plural } from '../data/missions';
@@ -328,7 +329,7 @@ export function surgeMission(p: ProfileData, day: string): MissionDef {
   const hard = mods.filter((m) => m === 'horde' || m === 'fast' || m === 'armoured' || m === 'glass' || m === 'night').length;
   const name = `${pick(r, SURGE_NAMES_A)} ${pick(r, SURGE_NAMES_B)}`;
   return {
-    id: SURGE_ID, mode: 'surge', act: base.act, number: 0, name, location: base.location, place: base.place,
+    id: SURGE_ID, mode: 'surge', act: base.act, number: 0, name, location: base.location, place: base.place, view: viewFor(base),
     objective: { kind: 'hold' },
     waves: surgeWaves(base.waves, mods),
     startCash: base.startCash + 100,
@@ -634,15 +635,16 @@ export function claimContested(p: ProfileData, m: MissionDef, victory: boolean, 
 
 /** A mission was deployed (mutates). */
 export function noteStart(p: ProfileData, missionId: string): void {
-  const s = (p.meta.play[missionId] ??= { starts: 0, wins: 0, fails: 0, seconds: 0 });
+  const s = (p.meta.play[missionId] ??= { starts: 0, wins: 0, fails: 0, seconds: 0, streak: 0 });
   s.starts += 1;
 }
 
 /** A mission ended (mutates). */
 export function noteFinish(p: ProfileData, missionId: string, victory: boolean, seconds: number): void {
-  const s = (p.meta.play[missionId] ??= { starts: 0, wins: 0, fails: 0, seconds: 0 });
+  const s = (p.meta.play[missionId] ??= { starts: 0, wins: 0, fails: 0, seconds: 0, streak: 0 });
   if (victory) s.wins += 1;
   else s.fails += 1;
+  s.streak = victory ? 0 : s.streak + 1;
   s.seconds += Math.max(0, seconds);
 }
 

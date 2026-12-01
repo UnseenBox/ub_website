@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import { audio } from '../audio/AudioManager';
 import { profile } from '../systems/Profile';
-import { slider, toggleFullscreen } from '../ui/widgets';
+import { slider, toggleFullscreen, touchSliders } from '../ui/widgets';
 import { BODY, C, STENCIL, box, portraitTexture, pushButton, text } from '../ui/kit';
 import { icon } from '../ui/icons';
 import { backdrop } from '../rendering/Margins';
 import { VIEW } from './config';
+import { whenLate } from './lateAssets';
 import type { GameScene } from './GameScene';
 import { isTouchDevice } from './touchControls';
 import { CRAZY } from '../portal/flags';
@@ -21,7 +22,10 @@ export class PauseScene extends Phaser.Scene {
     this.input.setDefaultCursor('default');
     backdrop(this, 0x000000, 0.65).setInteractive();
     // CrazyGames supplies full screen itself, so its build has one button fewer.
-    const W = 460, H = CRAZY ? 500 : 560, x0 = (VIEW.width - W) / 2, y0 = (VIEW.height - H) / 2;
+    const touch = isTouchDevice();
+    // A phone has two sensitivity sliders under the volumes.
+    const extra = touch ? 100 : 0;
+    const W = 460, H = (CRAZY ? 500 : 560) + extra, x0 = (VIEW.width - W) / 2, y0 = (VIEW.height - H) / 2;
     box(this, x0, y0, W, H, C.night, C.lineStrong);
     icon(this, 'pause', VIEW.centerX - 96, y0 + 40, 34, C.text);
     text(this, VIEW.centerX + 16, y0 + 40, 'PAUSED', { size: 40, font: STENCIL, color: C.title }).setOrigin(0.5);
@@ -34,6 +38,7 @@ export class PauseScene extends Phaser.Scene {
     slider(this, x0 + 60, y0 + 104, 280, 'MASTER', save.volumes.master, (v) => set('master', v), 5);
     slider(this, x0 + 60, y0 + 154, 280, 'EFFECTS', save.volumes.sfx, (v) => { set('sfx', v); }, 5);
     slider(this, x0 + 60, y0 + 204, 280, 'MUSIC', save.volumes.music, (v) => set('music', v), 5);
+    if (touch) touchSliders(this, x0 + 60, y0 + 254, 280, 50, 5);
 
     // Radio log: the last few lines in full. Everything on screen during play is shortened; this is where the rest is.
     const logW = 640, lx = (VIEW.width - logW) / 2;
@@ -52,9 +57,8 @@ export class PauseScene extends Phaser.Scene {
     logParts.push(pushButton(this, VIEW.centerX, y0 + H - 36, { w: 200, h: 46, icon: 'back', label: 'BACK', onClick: () => logPanel.setVisible(false) }).c);
     const logPanel = this.add.container(0, 0, logParts).setDepth(20).setVisible(false);
 
-    const touch = isTouchDevice();
     const wide = 340;
-    const at = (i: number): number => y0 + 268 + i * 60;
+    const at = (i: number): number => y0 + 268 + extra + i * 60;
     pushButton(this, VIEW.centerX, at(0), { w: wide, h: 52, size: 26, icon: 'play', label: 'RESUME', key: touch ? undefined : 'P', tone: 'go', onClick: () => this.resume() });
     pushButton(this, VIEW.centerX, at(1), { w: wide, h: 48, size: 22, icon: 'radio', label: 'RADIO LOG', tone: 'brass', onClick: () => logPanel.setVisible(true) });
     if (!CRAZY) {
@@ -71,8 +75,11 @@ export class PauseScene extends Phaser.Scene {
     });
     pushButton(this, VIEW.centerX, at(last + 1) - 4, {
       w: wide, h: 44, size: 20, icon: 'home', label: 'QUIT', onClick: () => {
-        this.scene.stop('Game');
-        this.scene.start('Menu');
+        // The title screen's pictures may still be on their way for a first-time player.
+        whenLate(() => {
+          this.scene.stop('Game');
+          this.scene.start('Menu');
+        });
       },
     });
 

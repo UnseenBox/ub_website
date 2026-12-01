@@ -6,11 +6,13 @@ import {
   LOADOUT_SUPPORTS, LOADOUT_WEAPONS, ownedSupports, ownedWeapons, playerWeapon, resolveLoadout,
 } from '../systems/Campaign';
 import { profile } from '../systems/Profile';
-import { WEAPONS, WeaponDef, weaponById } from '../data/weapons';
-import { ITEM_ICON, WEAPON_ICON, icon, iconWidth, type IconName } from '../ui/icons';
+import { WEAPONS, WeaponDef } from '../data/weapons';
+import { gunPicture } from '../ui/gunTile';
+import { ITEM_ICON, icon, iconWidth, type IconName } from '../ui/icons';
 import { BODY, C, STENCIL, box, chip, meter, pushButton, text } from '../ui/kit';
 import { backdrop } from '../rendering/Margins';
 import { VIEW } from './config';
+import type { GameStartData } from './GameScene';
 
 export interface LoadoutData {
   missionId: string;
@@ -18,9 +20,11 @@ export interface LoadoutData {
   deploy: boolean;
   /** Deploy the Veteran version. */
   veteran?: boolean;
+  /** Radio lines from the battle just won, heard as this one opens. */
+  debrief?: GameStartData['debrief'];
 }
 
-/** Pick what to carry: up to three weapons and two support strikes. */
+/** Pick what to carry: up to four of the guns owned, and two support strikes. */
 export class LoadoutScene extends Phaser.Scene {
   private weapons: string[] = [];
   private supports: SupportId[] = [];
@@ -55,13 +59,6 @@ export class LoadoutScene extends Phaser.Scene {
       tone: 'gold', size: 20,
     });
     next.c.setPosition(28 + title.width + 22, 46 - next.h / 2);
-    // Guns the mission lends come on top of the player's choice.
-    let lx = next.c.x + next.w + 12;
-    for (const id of mission.issue.weapons.filter((w) => !ownedWeapons(profile.get()).includes(w))) {
-      const lent = chip(this, { icon: WEAPON_ICON[id], text: `+ ${weaponById(id).shortName}`, tone: 'green', size: 20 });
-      lent.c.setPosition(lx, 46 - lent.h / 2);
-      lx += lent.w + 10;
-    }
     this.msg = text(this, 28, VIEW.height - 44, '', { size: 22, font: STENCIL, color: C.red }).setOrigin(0, 0.5);
     const by = VIEW.height - 46;
     const go = pushButton(this, 0, by, {
@@ -105,8 +102,9 @@ export class LoadoutScene extends Phaser.Scene {
       const def = playerWeapon(p, id);
       const bg = add(box(this, x, y, w, h, on ? C.raised : C.card, on ? C.brass : C.line));
       bg.setInteractive({ useHandCursor: true }).on('pointerdown', () => this.toggleWeapon(id));
-      add(icon(this, WEAPON_ICON[id], x + 62, y + h / 2 - 8, 38, on ? C.text : C.iconTone));
-      add(text(this, x + 62, y + h - 20, def.shortName, { size: 20, font: STENCIL }).setOrigin(0.5));
+      const side = Math.min(112, h - 34);
+      add(gunPicture(this, x + 64, y + side / 2 + 6, side, id)).setAlpha(on ? 1 : 0.6);
+      add(text(this, x + 64, y + h - 14, def.shortName, { size: 18, font: STENCIL }).setOrigin(0.5));
       if (on) add(text(this, x + 12, y + 6, `${this.weapons.indexOf(id) + 1}`, { size: 22, color: C.brass, bold: true }));
       const g = add(this.add.graphics());
       statBars(def).forEach((bar, k) => {
@@ -170,7 +168,7 @@ export class LoadoutScene extends Phaser.Scene {
     });
     if (deploy) {
       audio.play('radio', { volume: 0.6 });
-      this.scene.start('Game', { missionId: this.data_.missionId, veteran: this.data_.veteran });
+      this.scene.start('Game', { missionId: this.data_.missionId, veteran: this.data_.veteran, debrief: this.data_.debrief } satisfies GameStartData);
     } else {
       this.scene.start(this.mode ? 'HQ' : 'Map');
     }

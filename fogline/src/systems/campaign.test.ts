@@ -14,10 +14,11 @@ import { MAX_LEVEL, TRACKS, bunkerHealth, trackCost, upgradedWeapon } from '../d
 import { BUNKER, VIEW } from '../game/config';
 import {
   actOpen, barracksOpen, currentAct, focusUnlocked, starsBeforeAct, toggleSquad, trainRecruit,
-  LOADOUT_WEAPONS, MissionResult, applyResult, buyBunkerUpgrade, buyUpgrade, campaignComplete, isMissionUnlocked,
+  LOADOUT_WEAPONS, MissionResult, applyResult, buyBunkerUpgrade, buyGun, buyUpgrade, campaignComplete, gunsForSale, isMissionUnlocked,
   missionAfter, missionArsenal, needsLoadout, nextMission, nextUnlockHint, ownedWeapons, playerPower, playerWeapon,
-  resolveLoadout, starTotals, starsFor, suppliesFor, threatRating, workshopOpen,
+  resolveLoadout, starTotals, starsFor, suppliesFor, threatRating, workshopOpen, featuredBuy, freshEnemies, nextFight, savingFor, takeInHand, veteranMission, lossFix, applyLossFix, helpFor, HELP_BUNKER,
 } from './Campaign';
+import { noteFinish, noteStart } from './Retention';
 import { rangeFalloff } from './CombatRules';
 import { ObjectiveState } from './ObjectiveState';
 import {
@@ -51,6 +52,13 @@ function wonThrough(n: number): ProfileData {
   return p;
 }
 
+/** The same, with every gun that progress has unlocked bought too. */
+function armed(n: number): ProfileData {
+  const p = wonThrough(n);
+  p.weapons.push(...gunsForSale(p));
+  return p;
+}
+
 describe('mission data', () => {
   it('Acts 1 and 2 have nine missions each, ending with their bosses', () => {
     for (const [act, boss] of [[1, 'colossus'], [2, 'choir']] as const) {
@@ -74,10 +82,6 @@ describe('mission data', () => {
       for (const g of [...m.issue.gear, ...m.firstClear.gear]) expect(gearIds.has(g), g).toBe(true);
       for (const id of [...m.issue.weapons, ...m.firstClear.weapons]) expect(WEAPONS.some((w) => w.id === id), id).toBe(true);
     }
-  });
-
-  it('a weapon a mission awards is lent in that mission first, so it can be tried', () => {
-    for (const m of MISSIONS) for (const w of m.firstClear.weapons) expect(m.issue.weapons).toContain(w);
   });
 
   it('threat rises through the campaign and pay rises through each act', () => {
@@ -126,6 +130,185 @@ describe('mission data', () => {
   });
 });
 
+describe('early prizes', () => {
+  it('every one of the first four missions pays a new item on its first win', () => {
+    for (const m of MISSIONS.slice(0, 4)) {
+      expect(m.firstClear.weapons.length + m.firstClear.gear.length, m.id).toBeGreaterThan(0);
+    }
+    expect(MISSIONS[1].firstClear.gear).toEqual(['mod:double']);
+    expect(MISSIONS[3].firstClear.gear).toEqual(['defense:wall']);
+  });
+
+  it('a save that already won a mission gets the gear that mission pays now', () => {
+    // Won missions 1 to 4 before the blast shutters moved from mission 5 to mission 4.
+    const old = defaultProfile();
+    for (const m of MISSIONS.slice(0, 4)) old.missions[m.id] = { stars: 1, wins: 1, plays: 1, bestKills: 0, veteran: false };
+    old.missions.a1m5 = { stars: 0, wins: 0, plays: 2, bestKills: 0, veteran: false };
+    const p = parseProfile(JSON.stringify(old))!;
+    expect(p.gear).toContain('defense:wall');
+    expect(p.gear).toContain('mod:double');
+    expect(p.gear).not.toContain('mod:ap'); // mission 5 is not won
+  });
+});
+
+describe('what a win leads to', () => {
+  const [m1, m2] = MISSIONS;
+  const finale = MISSIONS.filter((m) => m.act === 1)[8];
+
+  it('names the monsters a mission brings that nothing before it did', () => {
+    expect(freshEnemies(m2)).toEqual(['stalker']);
+    expect(freshEnemies(MISSIONS[3])).toEqual(['brute']);
+    expect(freshEnemies(MISSIONS[4])).toEqual([]);
+    expect(freshEnemies(finale)).toEqual(['colossus']);
+  });
+
+  it('in Act 1 leads straight into the following mission', () => {
+    expect(nextFight(wonThrough(1), m1, true)).toEqual({ mission: m2, straight: true });
+  });
+
+  it('offers nothing after a loss, a replay of an older mission, a Veteran run or a side quest', () => {
+    expect(nextFight(wonThrough(1), m1, false)).toBeNull();
+    expect(nextFight(wonThrough(3), m1, true)).toBeNull();
+    expect(nextFight(wonThrough(1), veteranMission(m1), true)).toBeNull();
+    expect(nextFight(wonThrough(1), { ...m1, mode: 'side' }, true)).toBeNull();
+    // A result that was not saved (test mode) leaves the next mission locked.
+    expect(nextFight(defaultProfile(), m1, true)).toBeNull();
+  });
+
+  it('shows the next act but sends the player to the map for it', () => {
+    const p = wonThrough(9);
+    expect(nextFight(p, finale, true)).toEqual({ mission: missionById('a2m1'), straight: false });
+  });
+
+  it('lets the last battle of an act with an epilogue lead there instead', () => {
+    const end = MISSIONS.filter((m) => m.act === 3)[8];
+    expect(nextFight(wonThrough(MISSIONS.indexOf(end) + 1), end, true)).toBeNull();
+  });
+
+  it('puts the M4 in front of a winner who can pay for it and does not have it', () => {
+    const p = wonThrough(1);
+    expect(featuredBuy(p, m1, true)).toBe('m4');
+    expect(featuredBuy(p, m1, false)).toBeNull();
+    p.supplies = 10;
+    expect(featuredBuy(p, m1, true)).toBeNull();
+    p.supplies = 500;
+    buyGun(p, 'm4');
+    expect(featuredBuy(p, m1, true)).toBeNull();
+    // Nothing before the M4 is unlocked, and nothing outside Act 1 or the campaign.
+    expect(featuredBuy(defaultProfile(), m1, true)).toBeNull();
+    const later = wonThrough(10);
+    later.supplies = 500;
+    expect(featuredBuy(later, MISSIONS[9], true)).toBeNull();
+    const side = wonThrough(1);
+    expect(featuredBuy(side, { ...m1, mode: 'side' }, true)).toBeNull();
+  });
+});
+
+describe('a new gun is felt', () => {
+  it('the gun just bought is in hand at the next battle, once', () => {
+    const p = wonThrough(1);
+    p.supplies = 500;
+    expect(p.inHand).toBeNull();
+    buyGun(p, 'm4');
+    expect(p.inHand).toBe('m4');
+    expect(takeInHand(p, ['service', 'm4'])).toBe('m4');
+    expect(p.inHand).toBeNull();
+    expect(takeInHand(p, ['service', 'm4'])).toBeNull();
+    // A gun that is not on the keys this time stays waiting.
+    p.inHand = 'shotgun';
+    expect(takeInHand(p, ['service', 'm4'])).toBeNull();
+    expect(p.inHand).toBe('shotgun');
+  });
+
+  it('survives the save, and a damaged one', () => {
+    const p = wonThrough(1);
+    p.inHand = 'm4';
+    expect(parseProfile(JSON.stringify(p))!.inHand).toBe('m4');
+    expect(parseProfile(JSON.stringify({ ...p, inHand: 7 }))!.inHand).toBeNull();
+  });
+
+  it('opens the first wave after a gun goes on sale with a crowd to try it on, still mixed', () => {
+    const act1 = MISSIONS.filter((m) => m.act === 1);
+    const after = act1.filter((m, i) => i > 0 && act1[i - 1].firstClear.weapons.length > 0);
+    expect(after.map((m) => m.id)).toEqual(['a1m2', 'a1m4', 'a1m6', 'a1m7']);
+    for (const m of after) {
+      const crowd = m.waves[0].groups.find((g) => g.enemy === 'shambler')!;
+      expect(crowd.count, m.id).toBeGreaterThanOrEqual(14);
+      expect(crowd.interval, m.id).toBeLessThanOrEqual(2);
+    }
+  });
+});
+
+describe('saving up for a gun', () => {
+  it('is empty when everything on sale is within reach, or nothing is on sale', () => {
+    expect(savingFor(defaultProfile())).toBeNull();
+    const p = wonThrough(1);
+    p.supplies = 500;
+    expect(savingFor(p)).toBeNull();
+  });
+
+  it('shows progress toward the cheapest of several it cannot afford', () => {
+    const p = wonThrough(3);
+    p.supplies = 100; // the M4 costs 120, the shotgun 220
+    expect(savingFor(p)).toEqual({ id: 'm4', have: 100, cost: 120 });
+    p.weapons.push('m4');
+    p.supplies = 180;
+    expect(savingFor(p)).toEqual({ id: 'shotgun', have: 180, cost: 220 });
+  });
+});
+
+describe('after a loss', () => {
+  const m3 = MISSIONS[2];
+
+  it('points at the one purchase that closes the gap, when there is a gap and the player can pay', () => {
+    const p = wonThrough(2);
+    expect(playerPower(p)).toBeLessThan(m3.threat);
+    p.supplies = 500;
+    expect(lossFix(p, m3)).toEqual({ kind: 'gun', id: 'm4', cost: 120 });
+    // With the gun bought, a cheap upgrade is next.
+    expect(applyLossFix(p, lossFix(p, m3)!)).toBe(true);
+    const next = lossFix(p, m3)!;
+    expect(['upgrade', 'bunker']).toContain(next.kind);
+    const before = playerPower(p);
+    p.supplies = 5000;
+    applyLossFix(p, lossFix(p, m3)!);
+    expect(playerPower(p)).toBe(before + 1);
+  });
+
+  it('offers nothing when the player is strong enough already, or cannot pay for anything', () => {
+    const strong = wonThrough(2);
+    strong.supplies = 500;
+    expect(lossFix(strong, { ...m3, threat: 5 })).toBeNull();
+    const poor = wonThrough(2);
+    poor.supplies = 3;
+    expect(lossFix(poor, m3)).toBeNull();
+  });
+
+  it('counts losses in a row per mission, a win ending the run', () => {
+    const p = defaultProfile();
+    noteStart(p, 'a1m3');
+    noteFinish(p, 'a1m3', false, 60);
+    noteFinish(p, 'a1m3', false, 60);
+    expect(p.meta.play.a1m3.streak).toBe(2);
+    noteFinish(p, 'a1m3', true, 60);
+    expect(p.meta.play.a1m3.streak).toBe(0);
+    expect(parseProfile(JSON.stringify(p))!.meta.play.a1m3.streak).toBe(0);
+  });
+
+  it('gives the bunker stronger walls from the third try on a mission, never a gun', () => {
+    const p = defaultProfile();
+    expect(helpFor(p, 'a1m3')).toBe(1);
+    noteFinish(p, 'a1m3', false, 60);
+    expect(helpFor(p, 'a1m3')).toBe(1);
+    noteFinish(p, 'a1m3', false, 60);
+    expect(helpFor(p, 'a1m3')).toBe(HELP_BUNKER);
+    expect(helpFor(p, 'a1m4')).toBe(1);
+    expect(HELP_BUNKER).toBeGreaterThan(1);
+    noteFinish(p, 'a1m3', true, 60);
+    expect(helpFor(p, 'a1m3')).toBe(1);
+  });
+});
+
 describe('stars and supplies', () => {
   const m = MISSIONS[0];
 
@@ -165,22 +348,22 @@ describe('campaign progress', () => {
     expect(ownedWeapons(p)).toEqual(['service']);
     expect(p.gear).toEqual(STARTING_GEAR);
     expect(workshopOpen(p)).toBe(false);
-    expect(nextUnlockHint(p)).toContain('Overpressure');
+    expect(nextUnlockHint(p)).toContain('M4');
   });
 
-  it('a first win pays, awards weapons and gear once, and opens the next mission', () => {
-    const p = wonThrough(1);
+  it('a first win pays, unlocks guns and awards gear once, and opens the next mission', () => {
+    const p = wonThrough(2);
     expect(workshopOpen(p)).toBe(true);
     expect(p.gear).toContain('mod:double');
-    const o = applyResult(p, MISSIONS[1], win());
+    const o = applyResult(p, MISSIONS[2], win());
     expect(o.firstClear).toBe(true);
-    expect(o.unlockedWeapons).toEqual(['m4']);
-    expect(ownedWeapons(p)).toEqual(['service', 'm4']);
-    const again = applyResult(p, MISSIONS[1], win({ bunkerFraction: 0.1, headshots: 0 }));
+    expect(o.unlockedWeapons).toEqual(['shotgun']);
+    expect(ownedWeapons(p)).toEqual(['service']);
+    const again = applyResult(p, MISSIONS[2], win({ bunkerFraction: 0.1, headshots: 0 }));
     expect(again.unlockedWeapons).toEqual([]);
-    expect(p.missions.a1m2.stars).toBe(3);
-    expect(p.missions.a1m2.plays).toBe(2);
-    expect(nextMission(p).id).toBe('a1m3');
+    expect(p.missions.a1m3.stars).toBe(3);
+    expect(p.missions.a1m3.plays).toBe(2);
+    expect(nextMission(p).id).toBe('a1m4');
   });
 
   it('a loss counts as a play but opens nothing', () => {
@@ -192,9 +375,10 @@ describe('campaign progress', () => {
     expect(p.missions.a1m1.plays).toBe(1);
   });
 
-  it('winning Act 1 owns the first five guns and every support, and opens Act 2', () => {
+  it('winning Act 1 puts four guns on sale, awards every support, and opens Act 2', () => {
     const p = wonThrough(9);
-    expect(ownedWeapons(p)).toEqual(['service', 'm4', 'shotgun', 'm249', 'm32']);
+    expect(ownedWeapons(p)).toEqual(['service']);
+    expect(gunsForSale(p)).toEqual(['m4', 'shotgun', 'm249', 'm32']);
     for (const sp of SUPPORT) expect(p.gear).toContain(`support:${sp.id}`);
     expect(starTotals(p, 1)).toEqual({ earned: 27, total: 27 });
     expect(missionAfter('a1m9')!.id).toBe('a2m1');
@@ -207,7 +391,7 @@ describe('campaign progress', () => {
     expect(campaignComplete(p)).toBe(true);
     expect(nextUnlockHint(p)).toBeNull();
     expect(missionAfter(MISSIONS[MISSIONS.length - 1].id)).toBeNull();
-    expect(ownedWeapons(p)).toEqual(['service', 'm4', 'shotgun', 'tesla', 'm249', 'm82', 'm32']);
+    expect(gunsForSale(p)).toEqual(['m4', 'shotgun', 'tesla', 'm249', 'm82', 'm32']);
     expect([...p.recruits].sort()).toEqual(['brick', 'dot', 'kestrel', 'mara', 'rook', 'vesna']);
   });
 
@@ -226,12 +410,12 @@ describe('campaign progress', () => {
 
 describe('loadout and arsenal', () => {
   it('no choice is needed until the player owns more than fits', () => {
-    expect(needsLoadout(wonThrough(3))).toBe(false); // M1A + M4, gunship
-    expect(needsLoadout(wonThrough(6))).toBe(true); // four guns
+    expect(needsLoadout(armed(5))).toBe(false); // the service rifle and three bought guns
+    expect(needsLoadout(armed(6))).toBe(true); // five guns, four keys
   });
 
   it('the saved loadout is cleaned up and topped up', () => {
-    const p = wonThrough(8);
+    const p = armed(8);
     p.loadout = { weapons: ['m32', 'bogus', 'm4'], supports: ['nuke'] };
     const lo = resolveLoadout(p);
     expect(lo.weapons).toHaveLength(LOADOUT_WEAPONS);
@@ -242,11 +426,11 @@ describe('loadout and arsenal', () => {
     expect(lo.supports).toHaveLength(2);
   });
 
-  it('a mission adds its lent weapon and gear on top of the loadout', () => {
+  it('a mission adds its lent gear on top of the loadout, but never a gun', () => {
     const p = wonThrough(1);
-    const a = missionArsenal(p, MISSIONS[1]); // Orchard Road lends the M4
-    expect(a.weapons).toEqual(['service', 'm4']);
-    expect(a.lent.has('weapon:m4')).toBe(true);
+    const a = missionArsenal(p, MISSIONS[1]); // the M4 is on sale, not bought
+    expect(a.weapons).toEqual(['service']);
+    expect([...a.lent].filter((id) => id.startsWith('weapon:'))).toEqual([]);
     const radio = missionArsenal(wonThrough(2), MISSIONS[2]); // lends the gunship
     expect(radio.gear.has('support:gunship')).toBe(true);
     expect(radio.lent.has('support:gunship')).toBe(true);
@@ -254,7 +438,7 @@ describe('loadout and arsenal', () => {
   });
 
   it('only gear the player owns or is lent reaches the armory', () => {
-    const p = wonThrough(1);
+    const p = armed(2);
     const a = missionArsenal(p, MISSIONS[1]);
     const weapons = new WeaponManager({ owned: a.weapons, unlockAfterWave: {} });
     const catalog = buildCatalog({
@@ -319,6 +503,7 @@ describe('workshop', () => {
       const rating = threatRating(playerPower(p), m.threat);
       expect(rating, `${m.id}: power ${playerPower(p)} vs threat ${m.threat}`).not.toBe('hard');
       applyResult(p, m, win({ headshots: 0 }));
+      for (const id of gunsForSale(p)) buyGun(p, id);
       for (;;) {
         const options = ownedWeapons(p).flatMap((w) => TRACKS.map((t) => ({ w, t: t.id, cost: trackCost(w, p.workshop[w]?.[t.id] ?? 0) })))
           .filter((o): o is { w: string; t: typeof o.t; cost: number } => o.cost !== null && o.cost <= p.supplies)

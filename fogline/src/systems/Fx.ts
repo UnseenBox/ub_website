@@ -197,9 +197,19 @@ export class Fx {
     t.life = t.max = life;
   }
 
+  /** Words over something in the world: they move and zoom with it. */
   floatText(x: number, y: number, text: string, color: string, size = 22): void {
+    this.words(x, y, text, color, size, true);
+  }
+
+  /** Words for the player at a place on the screen, whatever the camera does. */
+  notice(x: number, y: number, text: string, color: string, size = 22): void {
+    this.words(x, y, text, color, size, false);
+  }
+
+  private words(x: number, y: number, text: string, color: string, size: number, world: boolean): void {
     const t = this.texts.find((p) => p.life <= 0) ?? this.texts[0];
-    t.obj.setText(text).setColor(color).setFontSize(size).setPosition(x, y).setVisible(true).setAlpha(1).setScale(0.6);
+    t.obj.setText(text).setColor(color).setFontSize(size).setPosition(x, y).setVisible(true).setAlpha(1).setScale(0.6).setData('world', world);
     t.life = t.max = 1.1;
   }
 

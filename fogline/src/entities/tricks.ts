@@ -1,6 +1,7 @@
 // What sets each monster apart: the Hound's leaps and pounce, the Stalker's vanishing, the
-// Brute's roar, the Wraith's spell, the Crimson Brute's rush, the Lurker's dive. This is the
-// timing and movement only; what the player sees and hears of it is in systems/GimmickFx.ts.
+// Brute's roar and hurled wreckage, the Wraith's spell, the Crimson Brute's rush, the Lurker's
+// dive, and the frenzies and climbs of the common dead. This is the timing and movement only;
+// what the player sees and hears of it is in systems/GimmickFx.ts.
 
 import { FIELD } from '../game/config';
 import { windowHalfWidth } from '../game/perspective';
@@ -8,7 +9,7 @@ import type { Zombie } from './Zombie';
 
 /** Where a trick has got to. `phase` is '' when nothing is going on. */
 export interface Trick {
-  phase: '' | 'crouch' | 'leap' | 'ready' | 'pounce' | 'flicker' | 'gone' | 'appear' | 'dig' | 'under';
+  phase: '' | 'crouch' | 'leap' | 'ready' | 'pounce' | 'flicker' | 'gone' | 'appear' | 'dig' | 'under' | 'climb' | 'loom' | 'drop';
   /** Seconds into the phase. */
   t: number;
   from: number;
@@ -25,14 +26,23 @@ export interface Trick {
   side: number;
   /** Done once only: the pounce, the rush, the dive. */
   done: boolean;
+  /** Seconds until the next piece of wreckage is heaved. */
+  throwWait: number;
+  /** Seconds at the wire before it climbs; the climb and the frenzy are each tried once. */
+  climbWait: number;
+  climbed: boolean;
+  raged: boolean;
 }
 
 export const newTrick = (): Trick => ({
   phase: '', t: 0, from: 0, to: 0, fromX: 0, toX: 0, wait: 0, left: 0, at: 0, side: 1, done: false,
+  throwWait: 0, climbWait: 0, climbed: false, raged: false,
 });
 
 /** Timings the player has to read, in seconds. */
-export const TELL = { crouch: 0.16, ready: 0.34, pounce: 0.46, flicker: 0.75, appear: 0.6, dig: 0.4 } as const;
+export const TELL = { crouch: 0.16, ready: 0.34, pounce: 0.46, flicker: 0.75, appear: 0.6, dig: 0.4, climb: 0.45, drop: 0.3 } as const;
+/** How far a shot throws a climber back, in metres, and for how long it is dazed. */
+const THROWN = { back: 2.4, dazed: 0.9 } as const;
 /** How high a side leap and a pounce carry a hound, in metres. */
 export const LEAP_HEIGHT = 0.9;
 export const POUNCE_HEIGHT = 1.5;
@@ -57,6 +67,8 @@ export function startTricks(z: Zombie, rng: () => number): void {
     tr.left = s.gloom.casts;
     tr.wait = 0;
   }
+  if (s?.hurl) tr.throwWait = 2 + rng() * 3;
+  if (s?.climb) tr.climbWait = between(s.climb.after[0], s.climb.after[1], rng());
 }
 
 const walking = (z: Zombie): boolean => z.state === 'walk' && z.channelLeft <= 0 && z.staggerLeft <= 0;
@@ -80,6 +92,23 @@ export function runTricks(z: Zombie, dt: number, rng: () => number): boolean {
   if (s.leap) busy = leap(z, dt, rng) || busy;
   if (s.vanish) busy = vanish(z, rng) || busy;
   if (s.dive) busy = dive(z, rng) || busy;
+  if (s.climb) busy = climb(z, dt, rng) || busy;
+  // Badly hurt out in the field, some go into a frenzy.
+  if (s.frenzy && !tr.raged && walking(z) && !busy && z.hp < z.maxHp * s.frenzy.below && z.z > z.stopZ + 3) {
+    tr.raged = true;
+    if (rng() < s.frenzy.chance) {
+      z.frenzied = true;
+      z.action = 'frenzy';
+    }
+  }
+  // Wreckage heaved from mid field.
+  if (s.hurl && walking(z) && !z.goal && z.z <= s.hurl.from && z.z >= s.hurl.to) {
+    tr.throwWait -= dt;
+    if (tr.throwWait <= 0) {
+      tr.throwWait = s.hurl.every;
+      z.windUp('hurl', s.hurl.windup);
+    }
+  }
 
   // The Brute roars where it stands, walking in or already at the wall.
   if (s.roar && z.channelLeft <= 0 && z.staggerLeft <= 0 && z.z <= 48 && (z.state === 'walk' || z.state === 'attack')) {
@@ -271,12 +300,67 @@ function dive(z: Zombie, rng: () => number): boolean {
   return false;
 }
 
+/** At the wire: hauls itself up over the cover, looms there, strikes, and drops back. */
+function climb(z: Zombie, dt: number, rng: () => number): boolean {
+  const c = z.def.special!.climb!;
+  const tr = z.trick;
+  if (tr.phase === '') {
+    if (tr.climbed || z.state !== 'attack' || z.goal || z.channelLeft > 0 || z.staggerLeft > 0) return false;
+    tr.climbWait -= dt;
+    if (tr.climbWait > 0) return false;
+    tr.climbed = true;
+    if (rng() >= c.chance) return false;
+    z.action = 'climb';
+    begin(tr, 'climb');
+    return true;
+  }
+  if (tr.phase === 'climb') {
+    const k = smooth(Math.min(1, tr.t / TELL.climb));
+    z.z = z.stopZ - c.closer * k;
+    z.lift = c.lift * k;
+    if (tr.t >= TELL.climb) {
+      // The warning: it looms with its head up for the whole wind-up.
+      z.windUp('grab', c.seconds);
+      begin(tr, 'loom');
+    }
+    return true;
+  }
+  if (tr.phase === 'loom') {
+    // The blow has landed (or the move was cut off): it lets go and drops back.
+    if (z.channelLeft <= 0) begin(tr, 'drop');
+    return true;
+  }
+  if (tr.phase === 'drop') {
+    const k = Math.min(1, tr.t / TELL.drop);
+    z.z = z.stopZ - c.closer * (1 - k);
+    z.lift = c.lift * (1 - k);
+    if (k >= 1) {
+      z.lift = 0;
+      begin(tr, '');
+    }
+    return true;
+  }
+  return false;
+}
+
+/** Shot off the cover mid climb: flung back into the field, dazed. */
+export function throwBack(z: Zombie): void {
+  const tr = z.trick;
+  begin(tr, '');
+  z.lift = 0;
+  z.z = z.stopZ + THROWN.back;
+  z.state = 'walk';
+  z.stun(THROWN.dazed);
+}
+
 /** Drops any trick in progress, leaving the monster in plain sight where it is. */
 export function breakTricks(z: Zombie): void {
   const tr = z.trick;
   if (tr.phase === '') return;
   if (tr.phase === 'flicker' || tr.phase === 'gone') tr.left = Math.max(0, tr.left - 1);
   if (tr.phase === 'ready' || tr.phase === 'pounce') tr.done = true;
+  // Off the cover and back to where it struck from.
+  if (tr.phase === 'climb' || tr.phase === 'loom' || tr.phase === 'drop') z.z = z.stopZ;
   begin(tr, '');
   tr.wait = Math.max(tr.wait, 1);
   z.hidden = false;

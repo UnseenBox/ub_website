@@ -20,6 +20,8 @@ import { SettingsScene } from './game/SettingsScene';
 import { ShopScene } from './game/ShopScene';
 import { ReviveScene } from './game/ReviveScene';
 import { portal } from './portal/Portal';
+import { telemetry } from './portal/telemetry';
+import { watchVisit } from './portal/watchVisit';
 import { profile } from './systems/Profile';
 
 // Block the context menu and accidental selection/drag anywhere on the page.
@@ -54,7 +56,7 @@ portal.onCloud = (store) => {
   if (menu?.scene.isActive()) menu.scene.restart();
 };
 portal.watchMute((muted) => audio.setHold('platform', muted));
-void portal.init();
+void portal.init().then(() => telemetry.track('sdk_ready', { ms: Math.round(performance.now()), live: portal.live }));
 if (import.meta.env.DEV) (window as unknown as { __foglinePortal: typeof portal }).__foglinePortal = portal;
 
 // The part of the window the player can see, and how much of its edges a notch or a home bar
@@ -151,13 +153,16 @@ function keepFitted(g: Phaser.Game): void {
 }
 
 keepFitted(game);
+watchVisit(game);
 // The page's own title card steps aside once the game is drawing.
 game.events.once(Phaser.Core.Events.POST_RENDER, () => document.getElementById('boot-hint')?.remove());
 if (CRAZY) mouseLock.install(game);
 
 // Every scene is drawn with the design area in the middle of the canvas.
 game.events.on(Phaser.Core.Events.PRE_STEP, () => {
-  for (const scene of game.scene.getScenes(false)) scene.cameras?.main?.setScroll(-SCREEN.mx, -SCREEN.my);
+  for (const scene of game.scene.getScenes(false)) {
+    for (const cam of scene.cameras?.cameras ?? []) cam.setScroll(-SCREEN.mx, -SCREEN.my);
+  }
 });
 
 // Debug/test hooks (used by the automated playtest). The CrazyGames build players get has none.

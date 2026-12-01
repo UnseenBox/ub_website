@@ -4,17 +4,17 @@ import { REPLAY_SHARE, questDone, questsOnMap } from '../systems/Quests';
 import Phaser from 'phaser';
 import { audio } from '../audio/AudioManager';
 import { ACT_NAMES, ACT_STAR_GATE, MISSIONS, MissionDef } from '../data/missions';
-import { weaponById } from '../data/weapons';
-import { MODS } from '../data/upgrades';
-import { recruitById } from '../data/squad';
+import { VIEWS, viewFor } from '../data/viewpoints';
 import { makeCanvas, mulberry32, rand } from '../rendering/CanvasUtil';
 import {
-  actOpen, acts, barracksOpen, currentAct, isMissionUnlocked, isWon, needsLoadout, nextMission, playerPower,
+  actOpen, acts, barracksOpen, currentAct, gunStatus, gunsForSale, isMissionUnlocked, isWon, needsLoadout, nextMission, playerPower,
   starTotals, starsBeforeAct, threatRating, VETERAN, veteranMedals, veteranOpen, workshopOpen,
 } from '../systems/Campaign';
 import { profile } from '../systems/Profile';
+import { telemetry } from '../portal/telemetry';
 import { bonusValue, clipWords, objectiveLabel, wordCount } from '../ui/messages';
-import { ITEM_ICON, WEAPON_ICON, icon, iconWidth, type IconName } from '../ui/icons';
+import { ITEM_ICON, icon, iconWidth, type IconName } from '../ui/icons';
+import { itemCard, prizeCards } from '../ui/rewardCards';
 import {
   BODY, C, MONO, STENCIL, centreRow, chip, flowRow, meter, press, pushButton, radioChip, row, text, type Part,
 } from '../ui/kit';
@@ -167,7 +167,7 @@ export class MapScene extends Phaser.Scene {
     this.add.rectangle(PANEL_X, -BLEED.y, VIEW.width - PANEL_X + BLEED.x, MAX_SCREEN.height, C.panel, 1).setOrigin(0);
     this.add.rectangle(PANEL_X, -BLEED.y, 2, MAX_SCREEN.height, 0x4a4c44).setOrigin(0);
     const nav: { icon: IconName; label: string; go: () => void }[] = [];
-    if (workshopOpen(p)) nav.push({ icon: 'wrench', label: 'WORKSHOP', go: () => this.go('Workshop') });
+    if (workshopOpen(p)) nav.push({ icon: 'cart', label: 'ARMORY', go: () => this.go('Workshop') });
     if (barracksOpen(p)) nav.push({ icon: 'people', label: 'BARRACKS', go: () => this.go('Barracks') });
     if (needsLoadout(p)) nav.push({ icon: 'carbine', label: 'LOADOUT', go: () => this.go('Loadout', { missionId: this.selected.id, deploy: false }) });
     nav.push({ icon: 'home', label: 'MENU', go: () => this.go('Menu') });
@@ -175,6 +175,10 @@ export class MapScene extends Phaser.Scene {
     let nx = VIEW.width - 18 - nav.length * tileW - (nav.length - 1) * gap;
     for (const n of nav) {
       this.navTile(nx + tileW / 2, VIEW.height - 52, tileW, n.icon, n.label, n.go);
+      if (n.label === 'ARMORY' && gunsForSale(p).some((id) => gunStatus(p, id).status === 'ok')) {
+        const dot = this.add.circle(nx + tileW - 8, VIEW.height - 84, 9, C.dot).setStrokeStyle(2, 0x000000).setDepth(12);
+        this.tweens.add({ targets: dot, scale: 1.3, yoyo: true, repeat: -1, duration: 520 });
+      }
       nx += tileW + gap;
     }
     if (hqOpen(p)) this.drawHqButton(p);
@@ -225,7 +229,10 @@ export class MapScene extends Phaser.Scene {
     if (caption.width > w - 6) caption.setScale((w - 6) / caption.width);
     const c = this.add.container(x, y, [bg, icon(this, name, 0, -11, size, C.iconTone), caption]).setSize(w, h).setDepth(10);
     c.setInteractive({ useHandCursor: true });
-    press(c, go, (over) => bg.setStrokeStyle(2, over ? C.brass : C.line));
+    press(c, () => {
+      telemetry.track('button', { screen: 'map', id: label.split(' ')[0] });
+      go();
+    }, (over) => bg.setStrokeStyle(2, over ? C.brass : C.line));
     return c;
   }
 
@@ -378,7 +385,10 @@ export class MapScene extends Phaser.Scene {
     add(text(this, x, y, m.objective.kind === 'boss' ? 'BOSS' : `MISSION ${m.number}`, { size: 14, color: C.brass, bold: true, spacing: 2 }));
     y += 20;
     const name = add(text(this, x, y, m.name.toUpperCase(), { size: 38, font: STENCIL, wrap: w }));
-    y += name.height + 12;
+    y += name.height + 4;
+    // Where this one is fought from.
+    const place = add(text(this, x, y, m.modifiers?.chopper ? 'HELICOPTER DOOR' : VIEWS[viewFor(m)].name, { size: 15, color: C.soft, bold: true, spacing: 2 }));
+    y += place.height + 10;
 
     const objective: IconName = m.objective.kind === 'hold' ? 'shield' : m.objective.kind === 'protect' ? 'mast'
       : m.objective.kind === 'evacuate' ? 'truck' : m.objective.kind === 'nests' ? 'nest' : 'skull';
@@ -402,17 +412,11 @@ export class MapScene extends Phaser.Scene {
     add(text(this, x + w, y + 32, `${m.threat}`, { size: 16, color: 0xff7a5a, bold: true }).setOrigin(1, 0));
     y += 68;
 
-    // What the mission lends and what a first win brings, as item cards.
+    // What a first win brings, as item cards. A gun is put on sale, not handed over.
     const cards: Part[] = [];
-    for (const id of m.issue.weapons) cards.push(this.itemCard(WEAPON_ICON[id], weaponById(id).shortName, 'LENT'));
     if (!isWon(p, m.id)) {
-      for (const id of m.firstClear.weapons) cards.push(this.itemCard(WEAPON_ICON[id], weaponById(id).shortName));
-      for (const g_ of m.firstClear.gear) {
-        const id = g_.split(':')[1];
-        cards.push(this.itemCard(ITEM_ICON[id], MODS.find((mod) => mod.id === id)?.short ?? id.toUpperCase()));
-      }
-      for (const r of m.firstClear.recruits ?? []) cards.push(this.itemCard('people', recruitById(r)!.name.split(' ')[0].toUpperCase()));
-      cards.push(this.itemCard('crate', `+${Math.round(m.supplies * 1.5)}`));
+      cards.push(...prizeCards(this, p, m));
+      cards.push(itemCard(this, 'crate', `+${Math.round(m.supplies * 1.5)}`));
     }
     if (cards.length) y += flowRow(keep(cards), x, y, w, 8) + 14;
     const facts: Part[] = [];
@@ -521,18 +525,6 @@ export class MapScene extends Phaser.Scene {
     add(pushButton(this, mid, by, { w, h: 60, size: 30, icon: done ? 'replay' : 'play', label: done ? 'REPLAY' : 'DEPLOY', tone: 'go', onClick: () => this.deploy() }).c);
   }
 
-  /** One reward or loan: its silhouette and short name; `ribbon` marks a loan. */
-  private itemCard(name: IconName, label: string, ribbon?: string): Part {
-    const t = text(this, 0, 0, label, { size: 15, color: C.brass, bold: true }).setOrigin(0.5);
-    const w = Math.max(96, Math.ceil(t.width + 20)), h = ribbon ? 84 : 70;
-    t.setPosition(w / 2, 54);
-    const bg = this.add.rectangle(0, 0, w, h, C.raised).setOrigin(0).setStrokeStyle(2, ribbon ? C.lineReward : C.brass);
-    const size = iconWidth(name, 1) > 1 ? 30 : 36;
-    const items: Phaser.GameObjects.GameObject[] = [bg, icon(this, name, w / 2, 26, size, name === 'crate' ? C.brass : C.iconTone), t];
-    if (ribbon) items.push(text(this, w / 2, 73, ribbon, { size: 11, color: C.green, bold: true, spacing: 2 }).setOrigin(0.5));
-    return { c: this.add.container(0, 0, items), w, h };
-  }
-
   private report: Phaser.GameObjects.Container | null = null;
 
   /** Playtest table (F9): how each mission is going, to tune threat and rewards. */
@@ -569,6 +561,7 @@ export class MapScene extends Phaser.Scene {
   private deploy(veteran = false): void {
     if (this.card) return;
     const m = this.selected;
+    telemetry.track('button', { screen: 'map', id: 'DEPLOY', mission: m.id });
     audio.unlock();
     audio.play('radio', { volume: 0.6 });
     if (needsLoadout(profile.get())) this.go('Loadout', { missionId: m.id, deploy: true, veteran });

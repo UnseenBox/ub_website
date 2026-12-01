@@ -35,6 +35,8 @@ export interface EnemyDef {
   legSlow?: number;
   /** Metres further out than the rest that it stops to strike: a tall one keeps its head in view. */
   standOff?: number;
+  /** What its blow on the cover looks like. */
+  strike: 'claws' | 'bite' | 'slam' | 'splash';
   special?: {
     /** Spawns these enemies where it dies. */
     burstInto?: { id: string; count: number };
@@ -71,6 +73,16 @@ export interface EnemyDef {
     shatter?: number;
     /** Once, when hurt, it digs under and comes up this much closer (Lurker). */
     dive?: { below: number; seconds: number; closer: number };
+    /** Once, badly hurt, it shrieks and may run flat out; a shot to the legs stops it (Shambler, Lurker). */
+    frenzy?: { below: number; speed: number; chance: number };
+    /**
+     * Once at the wire it may haul itself up over the cover and loom there for `seconds`: a shot
+     * to the head throws it back, or its blow lands `damage` times as hard. `lift` raises it up
+     * the cover (a tall one stoops instead, so its head stays in view).
+     */
+    climb?: { after: [number, number]; seconds: number; closer: number; lift: number; damage: number; chance: number };
+    /** Stops now and then to heave wreckage at the bunker, to be shot out of the air (Brutes). */
+    hurl?: { from: number; to: number; every: number; windup: number; damage: number };
     /** Bursts out of the ground this close to the wire instead of walking in from the fog (Lurker). */
     burrow?: { near: number; far: number };
     /** Leaves a spore cloud where it dies that hides what is behind it (Sporeling). */
@@ -126,15 +138,18 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_shambler',
     groanInterval: [5, 12],
     staggerThreshold: 60,
+    strike: 'claws',
     special: {
       rises: { chance: 0.3, health: 0.45 },
+      frenzy: { below: 0.4, speed: 2.4, chance: 0.4 },
+      climb: { after: [0.6, 2.2], seconds: 1.7, closer: 1.9, lift: 0.3, damage: 3, chance: 0.4 },
     },
     description: 'The bulk of the dead. Slow and relentless, and some get back up unless the head is taken.',
   },
 
   brute: {
     id: 'brute',
-    intel: 'A Brute. Bullets barely mark its hide. Shoot the head, or the belly when it roars.',
+    intel: 'A Brute. Shoot the head, or the belly when it roars. Shoot what it throws, too.',
     name: 'Brute',
     // Taller than a doorframe and twice as wide: a wall of dead flesh.
     height: 3.6,
@@ -156,11 +171,13 @@ export const ENEMIES: Record<string, EnemyDef> = {
     groanInterval: [5, 9],
     // Bullets never stagger it; only a big blast shoves it.
     staggerThreshold: 9999,
+    strike: 'slam',
     special: {
       roar: { first: 3, every: 7, seconds: 2.1, belly: 3 },
+      hurl: { from: 40, to: 15, every: 9, windup: 1.3, damage: 45 },
       stomp: true,
     },
-    description: 'A giant, bloated hulk that takes an army of bullets. Aim for the head; when it rears back to roar, its swollen belly is soft. Armour-piercing rounds and explosives help.',
+    description: 'A giant, bloated hulk that takes an army of bullets and heaves wreckage at you. Aim for the head; when it rears back to roar, its swollen belly is soft. Armour-piercing rounds and explosives help.',
   },
   colossus: {
     id: 'colossus',
@@ -168,13 +185,13 @@ export const ENEMIES: Record<string, EnemyDef> = {
     name: 'The Colossus',
     // Tall enough to dwarf a Brute, short enough that its head (the weak point) stays on screen at its stop line.
     height: 4.4,
-    health: 6500,
+    health: 4200,
     speed: 0.75,
     speedJitter: 0,
     // Hide like armour plate; the head is the way in.
     zoneMultiplier: { head: 1.4, torso: 0.22, legs: 0.18 },
     armoredZones: [],
-    attackDamage: 110,
+    attackDamage: 72,
     attackInterval: 2.6,
     reward: 1500,
     headshotBonus: 0,
@@ -192,7 +209,9 @@ export const ENEMIES: Record<string, EnemyDef> = {
       nukeShare: 0.2,
       tint: 0xc89080,
     },
+    strike: 'slam',
     special: {
+      hurl: { from: 60, to: 15, every: 9, windup: 1.4, damage: 45 },
       stomp: true,
     },
     description: 'The giant that broke the farm line. Body shots barely mark it. Only the head bleeds.',
@@ -217,6 +236,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_carrier',
     groanInterval: [4, 8],
     staggerThreshold: 45,
+    strike: 'splash',
     special: {
       shot: 'acid',
       ranged: { damage: 14, interval: 4.4, stopRange: [24, 32], shots: 3, windup: 0.75 } },
@@ -245,6 +265,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_runner',
     groanInterval: [3, 5],
     staggerThreshold: 1e9,
+    strike: 'claws',
     special: {
       howl: {
         interval: 12, firstDelay: 6, radius: 60, speedMul: 1.4, duration: 5, maxHowls: 99, stopRange: [30, 34],
@@ -282,7 +303,8 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_plated',
     groanInterval: [4, 8],
     staggerThreshold: 9999,
-    special: { burstInto: { id: 'stalker', count: 2 } },
+    strike: 'slam',
+    special: { burstInto: { id: 'stalker', count: 2 }, hurl: { from: 42, to: 14, every: 8, windup: 1.2, damage: 40 } },
     tint: 0x9a7aa0,
     description: 'A mutated Brute. Bursts into two Stalkers when it dies, so kill it far from the wire.',
   },
@@ -307,6 +329,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_plated',
     groanInterval: [2, 4],
     staggerThreshold: 1e9,
+    strike: 'splash',
     // It stops out in the yard and spits fog at the bunker for as long as it lives.
     special: { ranged: { damage: 26, interval: 3.4, stopRange: [33, 35], shots: 9999, windup: 1.0 } },
     boss: {
@@ -340,8 +363,11 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_runner',
     groanInterval: [2, 5],
     staggerThreshold: 50,
+    strike: 'splash',
     special: {
       dive: { below: 0.6, seconds: 1.1, closer: 8 },
+      frenzy: { below: 0.45, speed: 1.9, chance: 0.45 },
+      climb: { after: [0.3, 1.4], seconds: 1.5, closer: 1.9, lift: 0.3, damage: 3, chance: 0.5 },
       burrow: { near: 16, far: 28 } },
     tint: 0x6a7058,
     description: 'Bursts out of the mud close to the wire, skipping the long walk. Watch the near field.',
@@ -367,6 +393,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_plated',
     groanInterval: [2, 4],
     staggerThreshold: 1e9,
+    strike: 'splash',
     special: { ranged: { damage: 22, interval: 3.2, stopRange: [30, 32], shots: 9999, windup: 1.0 } },
     boss: {
       stopZ: 29,
@@ -400,8 +427,9 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_plated',
     groanInterval: [2, 4],
     staggerThreshold: 1e9,
+    strike: 'slam',
     // It stops out in the yard and hurls its slams at the bunker: close, it would fill the screen.
-    special: { ranged: { damage: 34, interval: 3.6, stopRange: [24, 26], shots: 9999, windup: 1.2 } },
+    special: { ranged: { damage: 34, interval: 3.6, stopRange: [27, 28], shots: 9999, windup: 1.2 } },
     boss: {
       stopZ: 26,
       phases: [0.66, 0.33],
@@ -432,6 +460,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_runner',
     groanInterval: [2, 5],
     staggerThreshold: 40,
+    strike: 'claws',
     special: {
       gloom: { from: 42, dim: 0.46, castAt: 15, windup: 1.2, seconds: 3.4, cooldown: 11, casts: 2 },
     },
@@ -457,8 +486,10 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_runner',
     groanInterval: [2, 5],
     staggerThreshold: 50,
+    strike: 'claws',
     special: {
       vanish: { times: 1, at: [19, 30], gone: 1.5, back: [5.8, 7] },
+      climb: { after: [0.4, 1.6], seconds: 1.45, closer: 0.9, lift: -0.55, damage: 2.6, chance: 0.55 },
     },
     description: 'A lanky, pale hunter. It flickers, vanishes, and comes back right in front of you. Be ready where it was heading.',
   },
@@ -483,6 +514,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_plated',
     groanInterval: [3, 6],
     staggerThreshold: 60,
+    strike: 'slam',
     special: {
       rush: { from: 28, windup: 1.0, speed: 4.2 },
       shatter: 0.35,
@@ -510,7 +542,10 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_carrier',
     groanInterval: [4, 8],
     staggerThreshold: 60,
+    strike: 'splash',
     special: {
+      // Its swollen belly goes up when it dies, taking the dead beside it.
+      deathBlast: { radius: 4.5, damage: 260 },
       shot: 'bomb',
       ranged: { damage: 26, interval: 3.2, stopRange: [14, 16], shots: 9999, windup: 1.0 } },
     description: 'A hunched, lumbering spitter. It stops at range and spits; watch the belly swell first.',
@@ -537,6 +572,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_runner',
     groanInterval: [2, 5],
     staggerThreshold: 30,
+    strike: 'bite',
     special: {
       leap: { every: [0.7, 1.4], distance: [2.2, 3.4], seconds: 0.34, pounceAt: 9 },
     },
@@ -562,6 +598,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
     voice: 'groan_runner',
     groanInterval: [3, 6],
     staggerThreshold: 50,
+    strike: 'claws',
     special: {
       disrupt: 2.6,
       howl: { interval: 4, firstDelay: 2, radius: 12, speedMul: 1.6, duration: 4, maxHowls: 3, stopRange: [18, 20] } },

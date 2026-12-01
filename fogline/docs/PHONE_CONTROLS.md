@@ -21,13 +21,14 @@ browser-chrome clipping.
 
 | Control | Where | What it does |
 | --- | --- | --- |
-| Aim | Anywhere on the left half above the HUD | Drag to move the crosshair: it moves with the thumb, at once (relative, 2.2× sensitivity). No aim assistance |
+| Aim | Anywhere on the left half above the HUD | Drag to move the crosshair: it moves with the thumb, at once (relative, 2.2× at the middle sensitivity). No aim assistance |
 | FIRE | Large round button, bottom right (or anywhere on the right half) | Hold to fire; release to stop. A reload ring runs around it |
-| RLD | Round button above-left of FIRE | Reload |
+| RLD | Round button left of FIRE | Reload |
+| ZOOM | Round button above-left of FIRE | Zoom (or scope) in on what is aimed at; tap again to come out |
 | II | Top left | Pause |
 | SHOP | Top left, next to pause | Armory (pauses combat) |
 | DEPLOY | Pill, bottom centre | Appears between waves; starts the next wave |
-| HUD slots | Bottom panel | Tap weapons, ammo mods, support strikes and bunker defences |
+| HUD slots | Bottom panel | Tap a gun's picture, an ammo mod, a support strike or a bunker defence |
 | Tools | Round buttons down the right edge | Special tools won from side quests |
 
 The right half never aims, so the firing thumb cannot disturb the sights. Aim and
@@ -37,9 +38,23 @@ The on-screen controls show on coarse-pointer devices, or after the first touch 
 hybrid laptop, and switch off again when a mouse is moved there. Keyboard hints in
 button labels and banners (`[SPACE]`, `[ENTER]`, ...) are dropped on touch.
 
+## Zoomed aiming (phone and desktop)
+
+While zoomed the sights stay in the middle of the screen and the picture slides under
+them with the thumb or mouse, so the two cannot drift apart (`game/zoomAim.ts`). The
+world is drawn by the main camera, which zooms; the gun, sights and controls by a second
+camera that does not.
+
+## Sensitivity
+
+Settings (title screen) and the pause menu show two sliders on a phone: aim sensitivity
+and zoomed sensitivity, from 0.4× to 2.3× (1.0× is the designed speed). They are saved
+with the profile.
+
 ## Files
 
-- `src/game/touchControls.ts`: layout, hit tests, relative aim maths, `keyHint`.
+- `src/game/touchControls.ts`: layout, hit tests, relative aim and sensitivity maths, `keyHint`.
+- `src/game/zoomAim.ts`: zoomed aiming.
 - `src/ui/TouchUI.ts`: draws the buttons, the AIM hint and the DEPLOY pill.
 - `src/game/GameScene.ts`: routes touch pointers (aim drag, buttons) and picks the crosshair.
 - `src/entities/viewModelPose.ts`: barrel alignment.

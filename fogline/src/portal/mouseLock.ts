@@ -20,6 +20,8 @@ class MouseLock {
   private releasing = false;
   /** Called when the player frees the mouse (Escape, Tab, switching away). */
   onFreed: (() => void) | null = null;
+  /** Told how far the locked mouse moved, in game pixels, even past where its spot can go. */
+  onMove: ((dx: number, dy: number) => void) | null = null;
 
   install(game: Phaser.Game): void {
     if (this.game || typeof document === 'undefined') return;
@@ -30,6 +32,7 @@ class MouseLock {
       const rect = game.canvas.getBoundingClientRect();
       const scale = rect.width > 0 ? game.scale.width / rect.width : 1;
       this.spot = moveSpot(this.spot, e.movementX, e.movementY, scale, game.scale.width, game.scale.height);
+      this.onMove?.(e.movementX * scale, e.movementY * scale);
     }, true);
     const manager = game.input;
     const base = manager.transformPointer;
@@ -66,6 +69,15 @@ class MouseLock {
     } catch {
       /* the mouse stays free */
     }
+  }
+
+  /** Puts the locked pointer at a place on the canvas. */
+  moveTo(x: number, y: number): void {
+    const game = this.game;
+    if (!game || !this.locked) return;
+    this.spot = { x, y };
+    const p = game.input.mousePointer;
+    if (p) Object.assign(p, { x, y });
   }
 
   release(): void {

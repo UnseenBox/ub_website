@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { audio, LoopHandle } from '../audio/AudioManager';
 import { MISSIONS } from '../data/missions';
-import { campaignComplete, nextMission, starTotals, workshopOpen } from '../systems/Campaign';
+import { campaignComplete, completionPercent, gunStatus, gunsForSale, nextMission, starTotals } from '../systems/Campaign';
+import type { ArmoryData } from './WorkshopScene';
 import { defaultProfile, profile } from '../systems/Profile';
 import { hqWaiting } from '../systems/Retention';
 import type { GameStartData } from './GameScene';
@@ -17,7 +18,7 @@ import { MENU_BG_TEXTURE } from './textureKeys';
 import { CRAZY } from '../portal/flags';
 
 /** The size of a menu entry, and the gap between entries. */
-const ENTRY = { x: 690, y: 196, w: 380, h: 64, step: 80 } as const;
+const ENTRY = { x: 690, y: 150, w: 380, h: 60, step: 72 } as const;
 
 interface Entry {
   label: string;
@@ -143,8 +144,13 @@ export class MenuScene extends Phaser.Scene {
         go: () => this.newGame(),
       },
       {
+        label: 'MAP', icon: 'map', tone: C.lineStrong,
+        blurb: () => `The valley as it stands: ${completionPercent(save)}% held.`,
+        go: () => this.openMap(),
+      },
+      {
         label: 'ARMORY', icon: 'cart', tone: C.brass,
-        blurb: () => "Dot's bench: upgrade your weapons and the bunker.",
+        blurb: () => "Dot's armory: buy guns, upgrade them and the bunker.",
         go: () => this.openArmory(),
       },
       {
@@ -154,7 +160,7 @@ export class MenuScene extends Phaser.Scene {
       },
       {
         label: 'STORE', icon: 'crate', tone: C.brass,
-        blurb: () => 'Spend your supplies on upgrades.',
+        blurb: () => 'Spend your supplies on guns and upgrades.',
         go: () => this.openArmory(),
       },
     ];
@@ -172,6 +178,13 @@ export class MenuScene extends Phaser.Scene {
     c.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
     c.on('pointerover', () => this.select(i));
     c.on('pointerdown', () => this.activate(i));
+    // A red dot on the armory while there is a gun the player can afford.
+    const save = profile.get();
+    if (entry.label === 'ARMORY' && gunsForSale(save).some((id) => gunStatus(save, id).status === 'ok')) {
+      const dot = this.add.circle(w - 24, h / 2, 9, C.dot).setStrokeStyle(2, 0x000000);
+      this.tweens.add({ targets: dot, scale: 1.3, yoyo: true, repeat: -1, duration: 520 });
+      c.add(dot);
+    }
     return { c, g, sweep: 0, entry };
   }
 
@@ -295,10 +308,16 @@ export class MenuScene extends Phaser.Scene {
     });
   }
 
+  private openMap(): void {
+    audio.unlock();
+    audio.play('radio', { volume: 0.6 });
+    this.scene.start('Map');
+  }
+
   private openArmory(): void {
     audio.unlock();
     audio.play('radio', { volume: 0.6 });
-    this.scene.start(workshopOpen(profile.get()) ? 'Workshop' : 'Map');
+    this.scene.start('Workshop', { from: 'menu' } satisfies ArmoryData);
   }
 
   private openSettings(): void {

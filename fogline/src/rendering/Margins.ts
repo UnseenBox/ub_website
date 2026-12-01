@@ -40,10 +40,13 @@ function paintConcrete(w: number, h: number, seed: number, dark: [number, number
   return canvas;
 }
 
-/** Walls left and right of the window and a ceiling above it, seen only on screens of another shape. */
-export function addWalls(scene: Phaser.Scene, depth: number): void {
+/**
+ * Walls left and right of the window and a ceiling above it, seen only on screens of another
+ * shape. `art` names another place's side and top pictures instead of the bunker's.
+ */
+export function addWalls(scene: Phaser.Scene, depth: number, art?: { side: string; top: string }): void {
   const { x: bx, y: by } = BLEED;
-  const side = 'wall_side', top = 'wall_top';
+  const side = art?.side ?? 'wall_side', top = art?.top ?? 'wall_top';
   if (!scene.textures.exists(side)) scene.textures.addCanvas(side, paintConcrete(bx, MAX_SCREEN.height, 211, [bx, 0, 0, 0], by + 17));
   if (!scene.textures.exists(top)) scene.textures.addCanvas(top, paintConcrete(MAX_SCREEN.width, by, 223, [0, by, 0, 0]));
   scene.add.image(-bx, 0, top).setOrigin(0, 1).setDepth(depth);

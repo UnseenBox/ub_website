@@ -5,6 +5,9 @@ import { TOUCH_LAYOUT, TouchButton, TouchCircle, TouchPoint, stickHome, touchLay
 
 const STENCIL = '"Saira Stencil One", sans-serif';
 
+/** Where a button's word sits: above or below its picture, or in the middle. */
+const labelDrop = (key: TouchButton): number => (key === 'fire' ? -22 : key === 'zoom' ? 24 : 0);
+
 interface Round {
   g: Phaser.GameObjects.Graphics;
   label: Phaser.GameObjects.Text;
@@ -39,6 +42,7 @@ export class TouchUI {
     }).setOrigin(0.5).setDepth(d).setAlpha(0.75);
     this.add(scene, 'fire', L.fire, 'FIRE', 0xd8452c, 26, d);
     this.add(scene, 'reload', L.reload, 'RLD', 0xc8a040, 13, d);
+    this.add(scene, 'zoom', L.zoom, 'ZOOM', 0x6aa8d8, 11, d);
     this.add(scene, 'pause', L.pause, 'II', 0x7a8a9a, 18, d);
     this.add(scene, 'shop', L.shop, 'SHOP', 0xc8a040, 11, d);
     this.deployG = scene.add.graphics().setDepth(d);
@@ -50,7 +54,7 @@ export class TouchUI {
 
   private add(scene: Phaser.Scene, key: TouchButton, c: TouchCircle, text: string, accent: number, size: number, depth: number): void {
     const g = scene.add.graphics().setDepth(depth);
-    const label = scene.add.text(c.x, key === 'fire' ? c.y - 22 : c.y, text, {
+    const label = scene.add.text(c.x, c.y + labelDrop(key), text, {
       fontFamily: STENCIL, fontSize: `${readable(size)}px`, color: '#f2ead0', stroke: '#000', strokeThickness: 4,
     }).setOrigin(0.5).setDepth(depth + 1);
     this.buttons.set(key, { g, label, c, accent, pressed: false });
@@ -113,7 +117,7 @@ export class TouchUI {
     const layout = touchLayout();
     for (const [key, b] of this.buttons) {
       if (key !== 'deploy') b.c = layout[key];
-      b.label.setPosition(b.c.x, key === 'fire' ? b.c.y - 22 : b.c.y);
+      b.label.setPosition(b.c.x, b.c.y + labelDrop(key));
       this.drawRound(key, b);
     }
     this.drawStick(state.stick);
@@ -194,6 +198,15 @@ export class TouchUI {
       g.fillCircle(x, y + 18, 2.6);
       g.lineBetween(x - 26, y + 18, x - 10, y + 18);
       g.lineBetween(x + 10, y + 18, x + 26, y + 18);
+    }
+    if (key === 'zoom') {
+      // a magnifying glass: plus to zoom in, minus to come out
+      const c = down ? 0xffffff : 0xd8ecff;
+      g.lineStyle(3.4, c, 0.95);
+      g.strokeCircle(x - 3, y - 9, 13);
+      g.lineBetween(x + 6, y, x + 15, y + 9);
+      g.lineBetween(x - 9, y - 9, x + 3, y - 9);
+      if (!down) g.lineBetween(x - 3, y - 15, x - 3, y - 3);
     }
     if (key === 'reload' && this.reloading) {
       g.lineStyle(5, 0xe8d890, 1);

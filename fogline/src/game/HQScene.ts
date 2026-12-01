@@ -15,7 +15,8 @@ import {
 } from '../systems/Retention';
 import { weaponById } from '../data/weapons';
 import type { Contract } from '../systems/MetaState';
-import { WEAPON_ICON, icon, iconWidth, type IconName } from '../ui/icons';
+import { icon, iconWidth, type IconName } from '../ui/icons';
+import { gunPicture } from '../ui/gunTile';
 import {
   BODY, C, STENCIL, box, centreRow, chip, css, dashedRect, meter, pushButton, ring, row, text, type Part,
 } from '../ui/kit';
@@ -47,7 +48,7 @@ function contractIcon(c: Contract): IconName {
     case 'kills': return 'skull';
     case 'headshots': return 'head';
     case 'enemy': return 'skull';
-    case 'weapon': return WEAPON_ICON[c.param!] ?? 'rifle';
+    case 'weapon': return 'carbine'; // drawn as the gun's picture instead
     case 'wins': return 'check';
     case 'objective': return c.param === 'protect' ? 'mast' : c.param === 'evacuate' ? 'truck' : c.param === 'nests' ? 'nest' : c.param === 'boss' ? 'skull' : 'shield';
     case 'stars': return 'star';
@@ -244,6 +245,8 @@ export class HQScene extends Phaser.Scene {
       if (c.kind === 'enemy' && ENEMIES[c.param!]) {
         const figure = add(enemyPortrait(this, ENEMIES[c.param!], 96, 104));
         figure.setPosition(cx, cy + 52);
+      } else if (c.kind === 'weapon') {
+        add(gunPicture(this, cx, cy, 112, c.param!));
       } else {
         const name = contractIcon(c);
         add(icon(this, name, cx, cy, iconWidth(name, 1) > 1 ? 52 : 68, 0xe0d8b8));

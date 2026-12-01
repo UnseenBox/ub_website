@@ -64,6 +64,8 @@ export interface PlayStats {
   wins: number;
   fails: number;
   seconds: number;
+  /** Losses in a row, back to 0 by a win. */
+  streak: number;
 }
 
 export function defaultMeta(): MetaData {
@@ -142,7 +144,7 @@ export function parseMeta(raw: unknown): MetaData {
   };
   for (const [id, raw] of Object.entries(obj(d.play))) {
     const s = obj(raw);
-    m.play[id] = { starts: int(s.starts), wins: int(s.wins), fails: int(s.fails), seconds: Math.max(0, num(s.seconds)) };
+    m.play[id] = { starts: int(s.starts), wins: int(s.wins), fails: int(s.fails), seconds: Math.max(0, num(s.seconds)), streak: int(s.streak) };
   }
   return m;
 }

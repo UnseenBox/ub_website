@@ -6,7 +6,7 @@ import { OBSIDIAN_MEDALS } from '../data/retention';
 import { RECRUITS } from '../data/squad';
 import { weaponById } from '../data/weapons';
 import {
-  MissionResult, VETERAN, applyResult, isActFinale, isMissionUnlocked, missionArsenal, ownedWeapons, veteranMedals,
+  MissionResult, VETERAN, applyResult, gunsForSale, isActFinale, isMissionUnlocked, missionArsenal, ownedWeapons, veteranMedals,
   veteranMission, veteranOpen,
 } from './Campaign';
 import { ProfileData, defaultProfile, parseProfile } from './Profile';
@@ -60,9 +60,10 @@ describe('Act 4: The Fog Returns', () => {
     expect(ENEMIES.bloom.special!.ranged!.stopRange[0]).toBeGreaterThan(ENEMIES.bloom.boss!.stopZ);
   });
 
-  it('pays the Tesla gun and Vesna on the way', () => {
+  it('puts the Tesla gun on sale and brings Vesna on the way', () => {
     const p = wonThrough('a4m6');
-    expect(ownedWeapons(p)).toContain('tesla');
+    expect(gunsForSale(p)).toContain('tesla');
+    expect(ownedWeapons(p)).not.toContain('tesla');
     expect(weaponById('tesla').chain?.jumps).toBeGreaterThan(0);
     expect(p.recruits).toContain('vesna');
     expect(RECRUITS).toHaveLength(6);

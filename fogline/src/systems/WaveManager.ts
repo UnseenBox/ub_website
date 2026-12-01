@@ -35,6 +35,8 @@ export class WaveManager {
   /** 1-based index of the current/last wave. 0 before the first. */
   wave = 0;
   countdownLeft = 0;
+  /** Seconds left before the next wave is called by itself (while one is cleared). */
+  private autoLeft = 0;
   elapsed = 0;
   private groups: PendingGroup[] = [];
   /** Enemies alive on the field (including burst spawns). */
@@ -59,6 +61,10 @@ export class WaveManager {
   }
   get isLastWave(): boolean {
     return this.wave >= this.waves.length;
+  }
+  /** How much of the pause before the next wave is still to run, 1 down to 0. */
+  get autoFraction(): number {
+    return Math.max(0, Math.min(1, this.autoLeft / WAVE_TIMING.autoStart));
   }
   get canStartNext(): boolean {
     return (this.phase === 'idle' || this.phase === 'cleared') && this.wave < this.waves.length;
@@ -91,6 +97,12 @@ export class WaveManager {
   /** Advance time; returns enemies to spawn this tick. */
   update(dt: number): SpawnRequest[] {
     const out: SpawnRequest[] = [];
+    // A player who does not press the button is not left standing in an empty field.
+    if (this.phase === 'cleared') {
+      this.autoLeft -= dt;
+      if (this.autoLeft <= 0) this.startNext();
+      return out;
+    }
     if (this.phase === 'countdown') {
       this.countdownLeft -= dt;
       if (this.countdownLeft <= 0) {
@@ -143,6 +155,7 @@ export class WaveManager {
       this.events.emit('victory', { wave: this.wave });
     } else {
       this.phase = 'cleared';
+      this.autoLeft = WAVE_TIMING.autoStart;
       this.events.emit('cleared', { wave: this.wave, reward });
     }
   }

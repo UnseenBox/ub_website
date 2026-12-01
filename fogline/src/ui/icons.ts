@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { ICONS, type IconName } from './iconPaths';
 
 export type { IconName } from './iconPaths';
-export { ITEM_ICON, WEAPON_ICON } from './iconPaths';
+export { ITEM_ICON } from './iconPaths';
 
 const SS = 2;
 

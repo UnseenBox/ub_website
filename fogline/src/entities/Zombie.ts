@@ -9,14 +9,14 @@ import { PuppetBody } from '../puppet/body';
 import { CREATURES } from '../puppet/index';
 import { clamp01 } from '../puppet/solve';
 import { clawSlash, screechRing, smokeBurst, smokeWisp, spitPuff, stompDust } from '../rendering/monsterFx';
-import { breakTricks, newTrick, runTricks, startTricks, type Trick } from './tricks';
+import { breakTricks, newTrick, runTricks, startTricks, throwBack, type Trick } from './tricks';
 
 /** 'down': knocked over and about to get up again. */
 export type ZombieState = 'emerge' | 'walk' | 'hold' | 'attack' | 'down' | 'dying' | 'dead';
 /** What a monster winds up: a spit or howl, or one of the special moves. */
-export type ChannelKind = 'spit' | 'howl' | 'roar' | 'veil' | 'rush';
+export type ChannelKind = 'spit' | 'howl' | 'roar' | 'veil' | 'rush' | 'hurl' | 'grab';
 /** Something that happened this frame, for the battle to show. */
-export type ZombieAction = 'charge' | ChannelKind | 'leap' | 'vanish' | 'ambush' | 'burrow' | 'stomp' | 'rise';
+export type ZombieAction = 'charge' | ChannelKind | 'leap' | 'vanish' | 'ambush' | 'burrow' | 'stomp' | 'rise' | 'climb' | 'frenzy';
 /** How long a knocked-down body takes to fall, lie and stand. */
 export const DOWN = { fall: 0.5, lie: 1.3, rise: 0.7 } as const;
 type DeathStyle = 'side' | 'back' | 'crumple';
@@ -137,6 +137,8 @@ export class Zombie {
   armourBroken = false;
   /** Running flat out after a rush. */
   rushing = false;
+  /** Badly hurt and running wild, until a leg is hit. */
+  frenzied = false;
   /** The next blow lands twice as hard. */
   heavyBlow = false;
   /** The blow that just landed: how much harder than usual. */
@@ -270,7 +272,7 @@ export class Zombie {
     this.revealLeft = this.stunLeft = this.weakLeft = this.lift = this.squash = this.pop = this.swerve = 0;
     this.veil = 1;
     this.laneX = x;
-    this.armourBroken = this.rushing = this.heavyBlow = this.risen = false;
+    this.armourBroken = this.rushing = this.heavyBlow = this.risen = this.frenzied = false;
     this.strikeMul = 1;
     this.downT = this.windupHurt = this.bodyHurt = 0;
     startTricks(this, rng);
@@ -525,13 +527,20 @@ export class Zombie {
    */
   takeHurt(amount: number, zone: HitZone): 'interrupted' | 'shattered' | null {
     const s = this.def.special;
+    // A head shot flings a climber off the cover.
+    if (this.channelLeft > 0 && this.channelKind === 'grab' && zone === 'head') {
+      this.interrupt();
+      throwBack(this);
+      return 'interrupted';
+    }
     if (this.channelLeft > 0 && this.channelKind) {
       this.windupHurt += amount;
       const share = this.windupHurt / this.maxHp;
       const head = zone === 'head' && !this.def.boss;
       const broken = (this.channelKind === 'howl' && head && !!s?.disrupt)
         || (this.channelKind === 'veil' && (head || share >= 0.2))
-        || (this.channelKind === 'rush' && (head || share >= 0.1));
+        || (this.channelKind === 'rush' && (head || share >= 0.1))
+        || (this.channelKind === 'hurl' && share >= 0.08);
       if (broken) {
         this.interrupt();
         return 'interrupted';
@@ -562,6 +571,7 @@ export class Zombie {
   /** A shot to the legs: the zombie drags itself along more slowly for a few seconds. */
   hurtLegs(): void {
     this.legsHurtLeft = LEG_SLOW.seconds;
+    this.frenzied = false;
   }
 
   /** Returns true when an attack strike lands this frame. */
@@ -625,7 +635,7 @@ export class Zombie {
         if (this.holdCooldown <= 0) this.startChannel();
         break;
       case 'walk': {
-        const rush = this.rushing ? this.def.special?.rush?.speed ?? 1 : 1;
+        const rush = this.rushing ? this.def.special?.rush?.speed ?? 1 : this.frenzied ? this.def.special?.frenzy?.speed ?? 1 : 1;
         const v = this.speed * slow * this.rage * this.hasteMul * rush;
         if (this.channelLeft > 0) break;
         // A boss howls on the move; Spitters and Howlers stop at their distance first.

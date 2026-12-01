@@ -9,10 +9,13 @@ describe('gun tiles', () => {
     for (const w of WEAPONS) {
       for (const [width, height] of [[1280, 720], [1280, 853], [1280, 714]]) {
         const c = gunCrop(w.id, width, height);
-        expect(c.side).toBe(height);
+        // close in on the gun, but never so close that it is a patch of metal
+        expect(c.side).toBeLessThanOrEqual(height);
+        expect(c.side).toBeGreaterThanOrEqual(height * 0.6);
         expect(c.x).toBeGreaterThanOrEqual(0);
         expect(c.x + c.side).toBeLessThanOrEqual(width);
-        expect(c.y).toBe(0);
+        expect(c.y).toBeGreaterThanOrEqual(0);
+        expect(c.y + c.side).toBeLessThanOrEqual(height);
       }
     }
   });

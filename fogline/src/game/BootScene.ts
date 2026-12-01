@@ -16,6 +16,7 @@ import { buildFxTextures } from '../rendering/FxArt';
 import { buildAct3Textures } from '../rendering/Act3Art';
 import { buildAct4Textures } from '../rendering/Act4Art';
 import { portal } from '../portal/Portal';
+import { telemetry } from '../portal/telemetry';
 import { CRAZY } from '../portal/flags';
 import { MISSIONS } from '../data/missions';
 import { completionPercent } from '../systems/Campaign';
@@ -27,6 +28,8 @@ import { FIGURES } from '../rendering/figures';
 import { CREATURES, atlasKey } from '../puppet/index';
 import { profile } from '../systems/Profile';
 import { VIEW } from './config';
+import { type LateImage, deferImages, lateReady, startLate } from './lateAssets';
+import { isTestMode } from './testMode';
 import { MAP_VALLEY_ART, MENU_BG_TEXTURE, MENU_BUTTON_FRAMES, MENU_BUTTONS_TEXTURE } from './textureKeys';
 import { buildValleyMap } from '../rendering/ValleyMap';
 
@@ -53,22 +56,54 @@ export class BootScene extends Phaser.Scene {
     });
   }
 
+  /** Some pictures are put off until play has begun (see lateAssets.ts). */
+  private deferred = false;
+
   preload(): void {
     portal.loadingStart();
+    telemetry.track('loading_start', { ms: Math.round(performance.now()) });
     this.showProgress();
+    // In the CrazyGames build a first-time player needs only the first fight's pictures to start;
+    // the rest come once it has begun. Everywhere else everything loads here, as ever.
+    const defer = CRAZY && !isTestMode();
+    const late: LateImage[] = [];
+    const picture = (key: string, url: string, needed: boolean): void => {
+      if (needed || !defer) this.load.image(key, url);
+      else late.push({ key, url });
+    };
     // Supplied bitmaps; everything else is generated below.
-    this.load.image('view_service_photo', m1aViewUrl);
-    this.load.image('view_m4_photo', m4ViewUrl);
-    this.load.image('view_m249_photo', m249ViewUrl);
-    this.load.image('view_m32_photo', m32ViewUrl);
-    this.load.image('view_shotgun_photo', shotgunViewUrl);
-    this.load.image('view_m82_photo', m82ViewUrl);
-    this.load.image('view_tesla_photo', teslaViewUrl);
-    this.load.image(MENU_BG_TEXTURE, menuBgUrl);
-    this.load.image(MAP_VALLEY_ART, mapValleyUrl);
-    this.load.image(MENU_BUTTONS_TEXTURE, menuButtonsUrl);
+    picture('view_service_photo', m1aViewUrl, true);
+    picture('view_m4_photo', m4ViewUrl, false);
+    picture('view_m249_photo', m249ViewUrl, false);
+    picture('view_m32_photo', m32ViewUrl, false);
+    picture('view_shotgun_photo', shotgunViewUrl, false);
+    picture('view_m82_photo', m82ViewUrl, false);
+    picture('view_tesla_photo', teslaViewUrl, false);
+    picture(MENU_BG_TEXTURE, menuBgUrl, true);
+    picture(MAP_VALLEY_ART, mapValleyUrl, false);
+    picture(MENU_BUTTONS_TEXTURE, menuButtonsUrl, false);
     this.load.image(FIGURES.shambler.texture, zombieSheetUrl);
-    for (const look of Object.keys(CREATURES)) this.load.image(atlasKey(look), puppetAtlases[`../assets/puppets/${look}.webp`]);
+    // The first mission brings the hound and the brood; the rest wait.
+    for (const look of Object.keys(CREATURES)) picture(atlasKey(look), puppetAtlases[`../assets/puppets/${look}.webp`], look === 'hound' || look === 'brood');
+    this.deferred = late.length > 0;
+    deferImages(late, () => this.finishLate(), this.textures);
+  }
+
+  /** What needs the late pictures: the title screen's buttons and the map's painting. */
+  private finishLate(): void {
+    this.defineButtons();
+    buildValleyMap(this);
+  }
+
+  /** Crops the supplied button sheet into five frames. The labels are baked into the art. */
+  private defineButtons(): void {
+    if (!this.textures.exists(MENU_BUTTONS_TEXTURE)) return;
+    const buttons = this.textures.get(MENU_BUTTONS_TEXTURE);
+    buttons.add(MENU_BUTTON_FRAMES.continue, 0, 266, 50, 1002, 168);
+    buttons.add(MENU_BUTTON_FRAMES.newGame, 0, 266, 269, 1002, 157);
+    buttons.add(MENU_BUTTON_FRAMES.armory, 0, 266, 458, 1002, 136);
+    buttons.add(MENU_BUTTON_FRAMES.settings, 0, 263, 630, 1005, 130);
+    buttons.add(MENU_BUTTON_FRAMES.store, 0, 263, 790, 1005, 128);
   }
 
   create(): void {
@@ -77,7 +112,11 @@ export class BootScene extends Phaser.Scene {
     }).setOrigin(0.5);
     // let the loading text render before the heavy synchronous work
     // The fonts are loaded before any text or canvas label is drawn, so none falls back.
-    void Promise.all([loadGameFonts(), portal.settled(SDK_WAIT_MS)]).then(() => this.time.delayedCall(40, () => {
+    void Promise.all([loadGameFonts(), portal.settled(SDK_WAIT_MS)]).then(async () => {
+      // A player with progress goes to the title or the map, which need the late pictures: wait for them.
+      const returning = Object.values(profile.get().missions).some((r) => r.plays > 0);
+      if (returning) await lateReady();
+      this.time.delayedCall(40, () => {
       const t0 = performance.now();
       buildEnvironmentTextures(this);
       buildValleyMap(this);
@@ -94,14 +133,8 @@ export class BootScene extends Phaser.Scene {
         for (const f of Object.values(fig.parts)) figTex.add(f.name, 0, f.x, f.y, f.w, f.h);
       }
 
-      // Crop the supplied button sheet into five frames. The labels are baked
-      // into the art; artButton() draws the slices without any text overlay.
-      const buttons = this.textures.get(MENU_BUTTONS_TEXTURE);
-      buttons.add(MENU_BUTTON_FRAMES.continue, 0, 266, 50, 1002, 168);
-      buttons.add(MENU_BUTTON_FRAMES.newGame, 0, 266, 269, 1002, 157);
-      buttons.add(MENU_BUTTON_FRAMES.armory, 0, 266, 458, 1002, 136);
-      buttons.add(MENU_BUTTON_FRAMES.settings, 0, 263, 630, 1005, 130);
-      buttons.add(MENU_BUTTON_FRAMES.store, 0, 263, 790, 1005, 128);
+      // artButton() draws the button sheet's slices without any text overlay.
+      this.defineButtons();
 
       // Build the audio graph and decode the supplied recordings while the
       // loading screen is up; playback still waits for the first gesture.
@@ -111,10 +144,14 @@ export class BootScene extends Phaser.Scene {
       t.destroy();
       portal.reportCompleted(completionPercent(profile.get()));
       portal.loadingStop();
+      telemetry.track('loading_stop', { ms: Math.round(performance.now()) });
       // On CrazyGames a new player lands straight in the first fight.
       const fresh = !Object.values(profile.get().missions).some((r) => r.plays > 0);
       if (CRAZY && fresh) this.scene.start('Game', { missionId: MISSIONS[0].id });
       else this.scene.start('Menu');
-    }));
+      // The late pictures come once play has begun, so they are not part of getting there.
+      if (this.deferred) window.setTimeout(() => { void startLate(); }, 4000);
+    });
+    });
   }
 }

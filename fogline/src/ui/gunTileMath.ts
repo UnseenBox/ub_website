@@ -1,15 +1,26 @@
 // The sums behind a gun tile (see gunTile.ts), kept free of Phaser so they can be tested.
 
-/** Where the middle of each gun sits across its picture, as a share of the picture's width. */
-const GUN_CENTRE: Record<string, number> = {
-  service: 0.555, m4: 0.6, shotgun: 0.57, tesla: 0.5, m249: 0.59, m82: 0.6, m32: 0.617,
+/**
+ * The square of each gun's picture that shows the gun best: its middle across and down the
+ * picture, and its side as a share of the picture's width. Close enough in to tell the guns
+ * apart in a small square, with the hands at the edges.
+ */
+const FRAME: Record<string, { cx: number; cy: number; side: number }> = {
+  service: { cx: 0.508, cy: 0.417, side: 0.469 },
+  m4: { cx: 0.563, cy: 0.41, side: 0.539 },
+  shotgun: { cx: 0.516, cy: 0.42, side: 0.469 },
+  tesla: { cx: 0.523, cy: 0.41, side: 0.563 },
+  m249: { cx: 0.539, cy: 0.457, side: 0.563 },
+  m82: { cx: 0.57, cy: 0.516, side: 0.563 },
+  m32: { cx: 0.578, cy: 0.457, side: 0.563 },
 };
 
 /** The square of a gun's picture that frames the gun, in the picture's own pixels. */
 export function gunCrop(id: string, width: number, height: number): { x: number; y: number; side: number } {
-  const side = Math.min(width, height);
-  const x = Math.max(0, Math.min(width - side, width * (GUN_CENTRE[id] ?? 0.58) - side / 2));
-  return { x: Math.round(x), y: Math.round((height - side) / 2), side };
+  const f = FRAME[id] ?? { cx: 0.55, cy: 0.45, side: 0.55 };
+  const side = Math.min(width, height, Math.round(width * f.side));
+  const within = (middle: number, size: number): number => Math.round(Math.max(0, Math.min(size - side, middle - side / 2)));
+  return { x: within(width * f.cx, width), y: within(height * f.cy, height), side };
 }
 
 /** Drains the colour from RGBA pixels, for a gun that is still locked. Alpha is left alone. */

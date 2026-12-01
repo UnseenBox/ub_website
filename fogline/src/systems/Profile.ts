@@ -23,6 +23,8 @@ export interface MissionRecord {
 export interface ProfileData {
   version: 2;
   volumes: { master: number; sfx: number; music: number };
+  /** Aim sensitivity on a phone, unzoomed and zoomed: 0 to 1, the middle as designed. */
+  touch: { aim: number; zoom: number };
   /** From older saves. The briefing it recorded is gone. */
   tutorialSeen: boolean;
   bestKills: number;
@@ -40,6 +42,8 @@ export interface ProfileData {
   bunkerLevel: number;
   /** What the player last chose to carry (weapon ids and support ids). */
   loadout: { weapons: string[]; supports: string[] };
+  /** The gun bought last, to be in hand when the next battle opens. */
+  inHand: string | null;
   /** One-time control hints already shown. */
   hints: string[];
   /** Squad members who have joined, their training levels (1–5) and who is posted at the windows. */
@@ -74,6 +78,7 @@ export function defaultProfile(): ProfileData {
   return {
     version: 2,
     volumes: { ...DEFAULT_VOLUMES },
+    touch: { aim: 0.5, zoom: 0.5 },
     tutorialSeen: false,
     bestKills: 0,
     supplies: 0,
@@ -83,6 +88,7 @@ export function defaultProfile(): ProfileData {
     workshop: {},
     bunkerLevel: 0,
     loadout: { weapons: [], supports: [] },
+    inHand: null,
     hints: [],
     recruits: [],
     recruitLevels: {},
@@ -121,6 +127,8 @@ export function parseProfile(raw: string | null): ProfileData | null {
     sfx: clamp01(vol.sfx, DEFAULT_VOLUMES.sfx),
     music: clamp01(vol.music, DEFAULT_VOLUMES.music),
   };
+  const touch = (d.touch ?? {}) as Record<string, unknown>;
+  p.touch = { aim: clamp01(touch.aim, 0.5), zoom: clamp01(touch.zoom, 0.5) };
   p.tutorialSeen = d.tutorialSeen === true;
   p.bestKills = Math.max(0, Math.floor(num(d.bestKills)));
   p.supplies = Math.max(0, Math.floor(num(d.supplies)));
@@ -136,6 +144,7 @@ export function parseProfile(raw: string | null): ProfileData | null {
   for (const r of p.recruits) p.recruitLevels[r] = Math.min(MAX_LEVEL, Math.max(1, Math.floor(num(rl?.[r], 1))));
   const lo = (d.loadout ?? {}) as Record<string, unknown>;
   p.loadout = { weapons: strings(lo.weapons), supports: strings(lo.supports) };
+  p.inHand = typeof d.inHand === 'string' ? d.inHand : null;
   const shop = (d.workshop ?? {}) as Record<string, Record<string, unknown>>;
   if (shop && typeof shop === 'object') {
     for (const [id, lv] of Object.entries(shop)) {
@@ -161,6 +170,11 @@ export function parseProfile(raw: string | null): ProfileData | null {
         veteran: r.veteran === true,
       };
     }
+  }
+  // A won mission's gear is the player's, wherever that mission pays it now.
+  for (const m of MISSIONS) {
+    if (!(p.missions[m.id]?.wins > 0)) continue;
+    for (const g of m.firstClear.gear) if (!p.gear.includes(g)) p.gear.push(g);
   }
   return p;
 }

@@ -4,18 +4,19 @@ import { BUNKER_TRACK, MAX_LEVEL, TRACKS, TrackId, bunkerHealth } from '../data/
 import { WEAPONS, WEAPON_ORDER, WeaponDef, weaponById } from '../data/weapons';
 import {
   ATTACHMENTS, attachmentStatus, attachmentsOpen, buyAttachment, buyBunkerUpgrade, buyUpgrade, bunkerUpgradeStatus, fitAttachment,
-  fittedAttachment, ownedWeapons, playerPower, playerWeapon, upgradeStatus, weaponLevels, weaponUnlockMission,
+  buyGun, fittedAttachment, gunStatus, gunsForSale, playerPower, playerWeapon, upgradeStatus, weaponLevels, weaponUnlockMission,
 } from '../systems/Campaign';
 import { attachmentById } from '../data/attachments';
 import { gainChip } from '../ui/messages';
 import { profile } from '../systems/Profile';
+import { telemetry } from '../portal/telemetry';
 import { SKINS, SkinId } from '../data/retention';
 import { activeSkin, masteryStatus, ownedSkins, setSkin } from '../systems/Retention';
-import { ITEM_ICON, WEAPON_ICON, icon, type IconName } from '../ui/icons';
-import { C, STENCIL, box, chip, css, meter, pushButton, row, text, type Part } from '../ui/kit';
+import { ITEM_ICON, icon, type IconName } from '../ui/icons';
+import { BODY, C, STENCIL, box, centreRow, chip, css, meter, pushButton, row, text, type Part } from '../ui/kit';
 import { backdrop } from '../rendering/Margins';
 import { skinTexture } from '../rendering/SkinArt';
-import { GunTile } from '../ui/gunTile';
+import { GunTile, gunPicture } from '../ui/gunTile';
 import { VIEW } from './config';
 
 const BUNKER = 'bunker';
@@ -50,7 +51,17 @@ function statValue(def: WeaponDef, track: TrackId): string {
 
 type Add = <T extends Phaser.GameObjects.GameObject>(o: T) => T;
 
-/** Dot's Workshop: spend Supplies on permanent weapon and bunker upgrades. */
+export interface ArmoryData {
+  /** The gun to open on. */
+  select?: string;
+  /** Opened from the title screen: BACK returns there. */
+  from?: 'menu';
+}
+
+/**
+ * Dot's armory: spend Supplies on guns that progress has unlocked, and on permanent weapon
+ * and bunker upgrades.
+ */
 export class WorkshopScene extends Phaser.Scene {
   private selected = 'service';
   private dynamic: Phaser.GameObjects.GameObject[] = [];
@@ -61,15 +72,19 @@ export class WorkshopScene extends Phaser.Scene {
     super('Workshop');
   }
 
-  create(): void {
+  create(data?: ArmoryData): void {
     this.input.setDefaultCursor('default');
     this.dynamic = [];
+    // It opens on the gun asked for, or on the first one waiting to be bought.
+    this.selected = data?.select ?? gunsForSale(profile.get())[0] ?? 'service';
     backdrop(this, C.night);
-    const back = pushButton(this, 0, 46, { h: 48, size: 22, icon: 'back', label: 'MAP', onClick: () => this.scene.start('Map') });
+    const home = data?.from === 'menu' ? 'Menu' : 'Map';
+    const leave = (): void => { this.scene.start(home); };
+    const back = pushButton(this, 0, 46, { h: 48, size: 22, icon: 'back', label: home.toUpperCase(), onClick: leave });
     back.c.x = LIST_X + back.w / 2;
-    text(this, LIST_X + back.w + 20, 46, 'WORKSHOP', { size: 34, font: STENCIL, color: C.title }).setOrigin(0, 0.5);
+    text(this, LIST_X + back.w + 20, 46, 'ARMORY', { size: 34, font: STENCIL, color: C.title }).setOrigin(0, 0.5);
     this.msg = text(this, X0 + W / 2, VIEW.height - 28, '', { size: 22, font: STENCIL, color: C.green }).setOrigin(0.5).setDepth(5);
-    this.input.keyboard!.on('keydown-ESC', () => this.scene.start('Map'));
+    this.input.keyboard!.on('keydown-ESC', leave);
     this.draw();
   }
 
@@ -89,12 +104,13 @@ export class WorkshopScene extends Phaser.Scene {
     for (const t of totals) add(t.c);
     row(totals, VIEW.width - 28 - totals.reduce((n, t) => n + t.w, 8), 46);
 
-    // Left: every gun as a picture, grey until it is unlocked, and the bunker.
-    const owned = ownedWeapons(p);
+    // Left: every gun as a picture (grey until it is unlocked, priced until it is bought), and the bunker.
     [...WEAPON_ORDER, BUNKER].forEach((id, i) => {
       const x = LIST_X + (i % 2) * (TILE + TILE_GAP), y = TOP + Math.floor(i / 2) * (TILE + TILE_GAP);
       const bunker = id === BUNKER;
-      const locked = !bunker && !owned.includes(id);
+      const gun = bunker ? null : gunStatus(p, id);
+      const locked = gun?.status === 'locked';
+      const onSale = gun?.status === 'ok' || gun?.status === 'supplies';
       const sel = id === this.selected;
       this.gunTile(add, x, y, TILE, bunker ? null : id, locked, i);
       add(this.add.rectangle(x, y + TILE - 30, TILE, 30, 0x000000, 0.66).setOrigin(0));
@@ -104,6 +120,15 @@ export class WorkshopScene extends Phaser.Scene {
       if (bunker) add(icon(this, 'shield', x + TILE / 2, y + TILE / 2 - 12, 62, C.iconTone));
       if (locked) {
         add(icon(this, 'lock', x + 18, y + 18, 26, C.text));
+      } else if (onSale) {
+        const price = chip(this, { icon: 'crate', iconColor: C.brass, text: `${gun.cost}`, tone: gun.status === 'ok' ? 'gold' : 'muted', size: 18 });
+        add(price.c);
+        price.c.setPosition(x + TILE - price.w - 5, y + 5);
+        if (gun.status === 'ok') {
+          // A gun that can be bought right now calls for attention.
+          const glow = add(this.add.rectangle(x + 3, y + 3, TILE - 6, TILE - 6).setOrigin(0).setStrokeStyle(3, C.brass));
+          this.tweens.add({ targets: glow, alpha: 0.15, duration: 620, yoyo: true, repeat: -1 });
+        }
       } else {
         const lv = bunker ? null : weaponLevels(p, id);
         const filled = lv ? Math.ceil((lv.damage + lv.handling + lv.magazine + lv.reload) / 4) : p.bunkerLevel;
@@ -123,9 +148,64 @@ export class WorkshopScene extends Phaser.Scene {
       });
     });
 
-    if (this.selected === BUNKER) this.drawBunker(add);
-    else if (!owned.includes(this.selected)) this.drawLocked(this.selected, add);
-    else this.drawWeapon(this.selected, add);
+    if (this.selected === BUNKER) {
+      this.drawBunker(add);
+      return;
+    }
+    const { status } = gunStatus(p, this.selected);
+    if (status === 'locked') this.drawLocked(this.selected, add);
+    else if (status === 'owned') this.drawWeapon(this.selected, add);
+    else this.drawForSale(this.selected, add);
+  }
+
+  /** A gun unlocked but not bought: its picture, what it can do, its price and BUY. */
+  private drawForSale(id: string, add: Add): void {
+    const p = profile.get();
+    const def = weaponById(id);
+    const { cost, status } = gunStatus(p, id);
+    add(text(this, X0, TOP - 4, def.name.toUpperCase(), { size: 34, font: STENCIL }));
+    const size = 420, y = TOP + 48;
+    this.gunTile(add, X0, y, size, id, false, 8);
+    add(this.add.rectangle(X0, y, size, size, 0, 0).setOrigin(0).setStrokeStyle(2, C.brass));
+    const x = X0 + size + 22, w = W - size - 22;
+    const about = add(text(this, x, y, def.description, { size: 16, font: BODY, color: C.soft, wrap: w }));
+    const g = add(this.add.graphics());
+    let row_ = y + about.height + 22;
+    for (const t of TRACKS) {
+      add(icon(this, STAT_ICON[t.id], x + 16, row_ + 14, 28, C.iconTone));
+      meter(g, x + 44, row_ + 2, w - 44, 14, barFraction(def, t.id), C.brass);
+      add(text(this, x + 44, row_ + 20, statValue(def, t.id), { size: 14, color: C.soft, bold: true }));
+      row_ += 52;
+    }
+    const ok = status === 'ok';
+    add(pushButton(this, x + w / 2, y + size - 40, {
+      w, h: 74, size: 34, icon: 'crate', iconColor: ok ? C.brass : C.dim, label: `BUY  ${cost}`, tone: ok ? 'buy' : 'off', onClick: () => this.purchase(id),
+    }).c);
+    if (!ok) {
+      add(text(this, x + w / 2, y + size - 92, `${cost - p.supplies} MORE SUPPLIES NEEDED`, { size: 19, font: STENCIL, color: C.red }).setOrigin(0.5));
+    }
+  }
+
+  private purchase(id: string): void {
+    const def = weaponById(id);
+    let result = '';
+    profile.update((d) => { result = buyGun(d, id); });
+    if (result !== 'ok') {
+      audio.play('deny', { volume: 0.6 });
+      this.msg.setText('NOT ENOUGH SUPPLIES').setColor(css(C.red));
+      return;
+    }
+    telemetry.track('buy', { item: id, supplies: profile.get().supplies, screen: 'armory' });
+    audio.play('buy', { volume: 0.8 });
+    audio.play(def.sound.shot, { volume: 0.8 });
+    this.time.delayedCall(380, () => audio.play(def.sound.reload, { volume: 0.7 }));
+    this.msg.setText(`${def.shortName} IS YOURS — IT IS IN YOUR LOADOUT`).setColor(css(C.green));
+    this.selected = id;
+    this.draw();
+    // It flashes into the player's hands.
+    const flash = this.add.rectangle(X0 + W / 2, VIEW.height / 2, W, VIEW.height, 0xfff0c0, 0.75).setBlendMode(Phaser.BlendModes.ADD).setDepth(10);
+    this.tweens.add({ targets: flash, alpha: 0, duration: 420, onComplete: () => flash.destroy() });
+    this.cameras.main.shake(220, 0.006);
   }
 
   /** A gun's square (null for the bunker's), wearing the skin the player has chosen. */
@@ -135,12 +215,13 @@ export class WorkshopScene extends Phaser.Scene {
       const skin = locked ? '' : activeSkin(profile.get(), id);
       gun = { id, source: skinTexture(this, weaponById(id).viewTexture, skin) };
     }
-    const tile = new GunTile(this, x, y, size, gun, locked, seed);
+    // The analog screen look is turned down so each gun can be made out at a glance.
+    const tile = new GunTile(this, x, y, size, gun, locked, seed, 0.45);
     add(tile.c);
     this.tiles.push(tile);
   }
 
-  /** A gun not yet unlocked: its grey picture, and the mission that hands it over. */
+  /** A gun not yet unlocked: its grey picture, the mission that unlocks it and its price. */
   private drawLocked(id: string, add: Add): void {
     add(text(this, X0, TOP - 4, weaponById(id).name.toUpperCase(), { size: 34, font: STENCIL, color: C.muted }));
     const size = 440, x = X0 + (W - size) / 2, y = TOP + 50;
@@ -148,11 +229,12 @@ export class WorkshopScene extends Phaser.Scene {
     add(this.add.rectangle(x, y, size, size, 0, 0).setOrigin(0).setStrokeStyle(2, C.lineStrong));
     add(icon(this, 'lock', x + 40, y + 40, 52, C.text));
     const m = weaponUnlockMission(id);
-    const how = chip(this, {
-      icon: 'lock', text: m ? `WIN ACT ${m.act} · ${m.number}  ${m.name.toUpperCase()}` : 'LOCKED', tone: 'gold', size: 22,
-    });
-    add(how.c);
-    how.c.setPosition(x + size / 2 - how.w / 2, y + size + 16);
+    const how = [
+      chip(this, { icon: 'lock', text: m ? `WIN ACT ${m.act} · ${m.number}  ${m.name.toUpperCase()}` : 'LOCKED', tone: 'gold', size: 22 }),
+      chip(this, { icon: 'crate', iconColor: C.brass, text: `THEN ${gunStatus(profile.get(), id).cost}`, tone: 'muted', size: 22 }),
+    ];
+    for (const part of how) add(part.c);
+    centreRow(how, x + size / 2, y + size + 16 + how[0].h / 2, 10);
   }
 
   override update(time: number): void {
@@ -194,8 +276,7 @@ export class WorkshopScene extends Phaser.Scene {
     const def = playerWeapon(p, id);
     const base = weaponById(id);
     const lv = weaponLevels(p, id);
-    const name = add(text(this, X0, TOP - 4, base.name.toUpperCase(), { size: 34, font: STENCIL }));
-    add(icon(this, WEAPON_ICON[id], X0 + name.width + 60, TOP + 18, 34, C.iconTone));
+    add(text(this, X0, TOP - 4, base.name.toUpperCase(), { size: 34, font: STENCIL }));
 
     TRACKS.forEach((t, i) => {
       const level = lv[t.id];
@@ -292,8 +373,8 @@ export class WorkshopScene extends Phaser.Scene {
       const x = X0 + W - 10 - (swatches.length - i) * (w + 8) + 8;
       const sel = s === wearing;
       const bg = add(box(this, x, y + 8, w, 46, sel ? C.raised : C.tile, sel ? C.brass : C.line));
-      const tone = s ? Phaser.Display.Color.HexStringToColor(SKINS[s].color).color : C.iconTone;
-      add(icon(this, WEAPON_ICON[id], x + w / 2, y + 25, Math.min(24, (w - 8) / 2), tone));
+      // The gun wearing that paint.
+      add(gunPicture(this, x + w / 2, y + 24, 30, id, { source: skinTexture(this, weaponById(id).viewTexture, s) }));
       const label = add(text(this, x + w / 2, y + 44, s ? SKINS[s].name.toUpperCase() : 'FACTORY', { size: 11, color: sel ? C.gold : C.soft, bold: true }).setOrigin(0.5));
       if (label.width > w - 6) label.setScale((w - 6) / label.width);
       bg.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
@@ -324,6 +405,7 @@ export class WorkshopScene extends Phaser.Scene {
       result = action();
     });
     if (result === 'ok') {
+      telemetry.track('buy', { item: label, supplies: profile.get().supplies, screen: 'armory' });
       audio.play('buy', { volume: 0.8 });
       this.msg.setText(`${label} INSTALLED`).setColor(css(C.green));
     } else {

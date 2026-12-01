@@ -15,6 +15,8 @@ export interface TouchPill { x: number; y: number; w: number; h: number }
 export const TOUCH_LAYOUT = {
   fire: { x: 1150, y: 448, r: 78 } as TouchCircle,
   reload: { x: 990, y: 440, r: 40 } as TouchCircle,
+  /** Tapped to zoom in on what is aimed at, tapped again to come out. */
+  zoom: { x: 1062, y: 334, r: 44 } as TouchCircle,
   pause: { x: 46, y: 46, r: 28 } as TouchCircle,
   shop: { x: 120, y: 46, r: 28 } as TouchCircle,
   deploy: { x: 640, y: 528, w: 320, h: 58 } as TouchPill,
@@ -27,9 +29,17 @@ export const STICK = {
   gain: 2.2,
 };
 
+/**
+ * How much faster or slower a sensitivity setting (0 to 1) makes the aim: the middle is the
+ * designed speed, each end a little under half and a little over double.
+ */
+export function touchSpeed(setting: number): number {
+  return Math.pow(2, (setting - 0.5) * 2.4);
+}
+
 export interface TouchPoint { x: number; y: number }
 
-export type TouchButton = 'fire' | 'reload' | 'pause' | 'shop' | 'deploy';
+export type TouchButton = 'fire' | 'reload' | 'zoom' | 'pause' | 'shop' | 'deploy';
 
 /**
  * The buttons on this screen: on a wide one the side buttons sit by the edges, under the
@@ -40,6 +50,7 @@ export function touchLayout(): typeof TOUCH_LAYOUT {
   return {
     fire: { ...L.fire, x: L.fire.x + x },
     reload: { ...L.reload, x: L.reload.x + x },
+    zoom: { ...L.zoom, x: L.zoom.x + x },
     pause: { ...L.pause, x: L.pause.x - x, y: L.pause.y - y },
     shop: { ...L.shop, x: L.shop.x - x, y: L.shop.y - y },
     deploy: L.deploy,
@@ -75,11 +86,15 @@ export function followThumb(base: TouchPoint, thumb: TouchPoint): { base: TouchP
   return { base: { x: base.x + dx * k, y: base.y + dy * k }, knob: thumb };
 }
 
-/** The crosshair after the thumb moved from `from` to `to`, clamped to the battlefield. */
-export function dragAim(cursor: TouchPoint, from: TouchPoint, to: TouchPoint): TouchPoint {
+/**
+ * The crosshair after the thumb moved from `from` to `to`, clamped to the battlefield.
+ * `speed` is the player's sensitivity setting, as `touchSpeed` reads it.
+ */
+export function dragAim(cursor: TouchPoint, from: TouchPoint, to: TouchPoint, speed = 1): TouchPoint {
+  const gain = STICK.gain * speed;
   return {
-    x: clamp(cursor.x + (to.x - from.x) * STICK.gain, 0, VIEW.width),
-    y: clamp(cursor.y + (to.y - from.y) * STICK.gain, 0, VIEW.hudTop),
+    x: clamp(cursor.x + (to.x - from.x) * gain, 0, VIEW.width),
+    y: clamp(cursor.y + (to.y - from.y) * gain, 0, VIEW.hudTop),
   };
 }
 
@@ -97,6 +112,7 @@ export function touchButtonAt(x: number, y: number, deployVisible: boolean): Tou
   const L = touchLayout();
   if (inCircle(L.fire, x, y, 14)) return 'fire';
   if (inCircle(L.reload, x, y, 10)) return 'reload';
+  if (inCircle(L.zoom, x, y, 10)) return 'zoom';
   if (inCircle(L.pause, x, y, 10)) return 'pause';
   if (inCircle(L.shop, x, y, 10)) return 'shop';
   if (deployVisible && inPill(L.deploy, x, y)) return 'deploy';

@@ -2,13 +2,13 @@
 // to play next. Pure functions over the profile and the data files, so they are
 // unit-tested without Phaser.
 
-import { ACT_STAR_GATE, BonusGoal, GearId, MISSIONS, MissionDef, missionIndex } from '../data/missions';
+import { ACT_STAR_GATE, BonusGoal, GearId, MISSIONS, MissionDef, missionIndex, newEnemiesInMissionWave } from '../data/missions';
 import { MAX_RECRUIT_LEVEL, RECRUITS, RecruitId, SQUAD_SLOTS, recruitById, recruitCost } from '../data/squad';
 import { SUPPORT, SupportId } from '../data/upgrades';
 import { MOUNTED_WEAPONS, WEAPONS, WEAPON_ORDER, WeaponDef, weaponById } from '../data/weapons';
 import { ATTACHMENTS, attachmentById } from '../data/attachments';
 import {
-  MAX_LEVEL, TrackId, WeaponLevels, bunkerCost, bunkerHealth, emptyLevels, trackCost, upgradedWeapon,
+  GUN_PRICE, MAX_LEVEL, TRACKS, TrackId, WeaponLevels, bunkerCost, bunkerHealth, emptyLevels, trackCost, upgradedWeapon,
 } from '../data/workshop';
 import type { ProfileData } from './Profile';
 
@@ -41,7 +41,7 @@ export interface MissionOutcome {
   previousStars: number;
   supplies: number;
   firstClear: boolean;
-  /** Weapons and gear that became permanently owned with this result. */
+  /** Guns this result put on sale in the armory, and gear that became the player's with it. */
   unlockedWeapons: string[];
   unlockedGear: GearId[];
   unlockedRecruits: RecruitId[];
@@ -58,7 +58,7 @@ export const FIRST_CLEAR_BONUS = 0.5;
 /** A lost mission still pays this share of its Supplies, scaled by the waves cleared. */
 export const DEFEAT_SHARE = 0.4;
 /** Weapons and supports a loadout carries (lent items come on top). */
-export const LOADOUT_WEAPONS = 3;
+export const LOADOUT_WEAPONS = 4;
 export const LOADOUT_SUPPORTS = 2;
 
 // ------------------------------------------------------------------ stars and Supplies
@@ -206,13 +206,14 @@ export function nextUnlockHint(p: ProfileData): string | null {
     return `Earn ${need} more stars to open Act ${m.act}: replay missions for a better rating`;
   }
   const names = rewardNames(m);
-  return names.length ? `Win ${m.name} to keep: ${names.join(', ')}` : `Win ${m.name} to push on`;
+  return names.length ? `Win ${m.name} to unlock: ${names.join(', ')}` : `Win ${m.name} to push on`;
 }
 
 /** Records a finished mission in the profile (mutates it) and returns what it earned. */
 export function applyResult(p: ProfileData, m: MissionDef, r: MissionResult): MissionOutcome {
   const rec = (p.missions[m.id] ??= { stars: 0, wins: 0, plays: 0, bestKills: 0, veteran: false });
   const previousStars = rec.stars;
+  const lockedBefore = m.firstClear.weapons.filter((w) => !isGunUnlocked(p, w));
   const firstClear = r.victory && rec.wins === 0;
   const stars = starsFor(m.bonus, r);
   const supplies = Math.round(suppliesFor(m, r, stars, firstClear) * (m.veteran ? VETERAN.supplies : 1));
@@ -239,12 +240,8 @@ export function applyResult(p: ProfileData, m: MissionDef, r: MissionResult): Mi
         unlockedRecruits.push(id);
       }
     }
-    for (const w of m.firstClear.weapons) {
-      if (!p.weapons.includes(w)) {
-        p.weapons.push(w);
-        unlockedWeapons.push(w);
-      }
-    }
+    // A win unlocks a gun; the player still has to buy it (see buyGun).
+    unlockedWeapons.push(...lockedBefore);
     for (const g of m.firstClear.gear) {
       if (!p.gear.includes(g)) {
         p.gear.push(g);
@@ -290,7 +287,7 @@ export function veteranMedals(p: ProfileData): number {
 
 // ------------------------------------------------------------------ arsenal and loadout
 
-/** Weapons the player owns: the free starter plus everything earned, in catalogue order. */
+/** Weapons the player owns: the free starter plus everything bought, in catalogue order. */
 export function ownedWeapons(p: ProfileData): string[] {
   return sortWeapons(WEAPONS.filter((w) => w.price === 0 || p.weapons.includes(w.id)).map((w) => w.id));
 }
@@ -300,9 +297,106 @@ export function completionPercent(p: ProfileData): number {
   return Math.round((100 * MISSIONS.filter((m) => isWon(p, m.id)).length) / MISSIONS.length);
 }
 
-/** The mission whose first win hands the player a weapon (undefined for the one they start with). */
+/** The mission whose first win unlocks a weapon (undefined for the one they start with). */
 export function weaponUnlockMission(id: string): MissionDef | undefined {
   return MISSIONS.find((m) => m.firstClear.weapons.includes(id));
+}
+
+// ------------------------------------------------------------------ buying guns
+
+/** A gun can be bought once the mission that unlocks it is won (and stays so once owned). */
+export function isGunUnlocked(p: ProfileData, id: string): boolean {
+  return ownedWeapons(p).includes(id) || MISSIONS.some((m) => m.firstClear.weapons.includes(id) && isWon(p, m.id));
+}
+
+export type GunStatus = 'owned' | 'ok' | 'supplies' | 'locked';
+
+/** Where a gun stands for this player, and its price in Supplies. */
+export function gunStatus(p: ProfileData, id: string): { cost: number; status: GunStatus } {
+  const cost = GUN_PRICE[id] ?? 0;
+  if (ownedWeapons(p).includes(id)) return { cost, status: 'owned' };
+  if (!(id in GUN_PRICE) || !isGunUnlocked(p, id)) return { cost, status: 'locked' };
+  return { cost, status: p.supplies >= cost ? 'ok' : 'supplies' };
+}
+
+/** Unlocked guns the player has not bought yet. */
+export function gunsForSale(p: ProfileData): string[] {
+  return WEAPON_ORDER.filter((id) => ['ok', 'supplies'].includes(gunStatus(p, id).status));
+}
+
+/** The cheapest gun on sale that the player cannot yet pay for, and how much of its price they hold. */
+export function savingFor(p: ProfileData): { id: string; have: number; cost: number } | null {
+  const short = gunsForSale(p).filter((id) => gunStatus(p, id).status === 'supplies').sort((a, b) => gunStatus(p, a).cost - gunStatus(p, b).cost);
+  return short.length ? { id: short[0], have: p.supplies, cost: gunStatus(p, short[0]).cost } : null;
+}
+
+/**
+ * Buys a gun for good (mutates the profile) and puts it in the loadout: in a free key, or in
+ * the service rifle's place, or the last one's. Returns 'ok', or why not.
+ */
+export function buyGun(p: ProfileData, id: string): GunStatus {
+  const { cost, status } = gunStatus(p, id);
+  if (status !== 'ok') return status;
+  const carried = resolveLoadout(p).weapons;
+  p.supplies -= cost;
+  p.weapons.push(id);
+  if (carried.length >= LOADOUT_WEAPONS) {
+    const at = carried.indexOf('service');
+    carried.splice(at >= 0 ? at : carried.length - 1, 1);
+  }
+  p.loadout.weapons = [...carried, id];
+  p.inHand = id;
+  return 'ok';
+}
+
+// ------------------------------------------------------------------ after a loss
+
+/** What to buy so the next try is different. */
+export type LossFix =
+  | { kind: 'gun'; id: string; cost: number }
+  | { kind: 'upgrade'; weapon: string; track: TrackId; cost: number }
+  | { kind: 'bunker'; cost: number };
+
+/**
+ * When a lost mission found the player weaker than it asks, the one purchase they can pay for
+ * that helps: a gun on sale first, else the cheapest upgrade. Null when they are strong enough
+ * (the loss was in the playing) or cannot pay for anything.
+ */
+export function lossFix(p: ProfileData, m: MissionDef): LossFix | null {
+  if (playerPower(p) >= m.threat) return null;
+  const gun = gunsForSale(p).find((id) => gunStatus(p, id).status === 'ok');
+  if (gun) return { kind: 'gun', id: gun, cost: gunStatus(p, gun).cost };
+  const options: LossFix[] = [];
+  for (const weapon of ownedWeapons(p)) {
+    for (const t of TRACKS) {
+      const u = upgradeStatus(p, weapon, t.id);
+      if (u.status === 'ok' && u.cost !== null) options.push({ kind: 'upgrade', weapon, track: t.id, cost: u.cost });
+    }
+  }
+  const b = bunkerUpgradeStatus(p);
+  if (b.status === 'ok' && b.cost !== null) options.push({ kind: 'bunker', cost: b.cost });
+  return options.sort((x, y) => x.cost - y.cost)[0] ?? null;
+}
+
+/** Buys it (mutates the profile). */
+export function applyLossFix(p: ProfileData, fix: LossFix): boolean {
+  const done = fix.kind === 'gun' ? buyGun(p, fix.id) : fix.kind === 'upgrade' ? buyUpgrade(p, fix.weapon, fix.track) : buyBunkerUpgrade(p);
+  return done === 'ok';
+}
+
+/** How much stronger the bunker's walls stand for a mission lost twice running (never a gun). */
+export const HELP_BUNKER = 1.4;
+
+export function helpFor(p: ProfileData, missionId: string): number {
+  return (p.meta.play[missionId]?.streak ?? 0) >= 2 ? HELP_BUNKER : 1;
+}
+
+/** The gun to have in hand as a battle opens, if one was just bought and is on the keys (clears the wait). */
+export function takeInHand(p: ProfileData, slots: string[]): string | null {
+  const id = p.inHand;
+  if (!id || !slots.includes(id)) return null;
+  p.inHand = null;
+  return id;
 }
 
 export function ownedSupports(p: ProfileData): SupportId[] {
@@ -329,7 +423,7 @@ function sortWeapons(ids: string[]): string[] {
   return WEAPON_ORDER.filter((id) => ids.includes(id));
 }
 
-/** Everything a battle offers: the loadout plus what this mission lends. */
+/** Everything a battle offers: the loadout, plus the gear this mission lends. Guns are never lent. */
 export interface Arsenal {
   /** Weapon ids in HUD order (keys 1–4). */
   weapons: string[];
@@ -345,12 +439,6 @@ export function missionArsenal(p: ProfileData, m: MissionDef): Arsenal {
   const lo = resolveLoadout(p);
   const lent = new Set<string>();
   const weapons = [...lo.weapons];
-  for (const w of m.issue.weapons) {
-    if (!weapons.includes(w)) {
-      weapons.push(w);
-      if (!p.weapons.includes(w)) lent.add(`weapon:${w}`);
-    }
-  }
   const gear = new Set<string>();
   for (const g of p.gear) if (!g.startsWith('support:')) gear.add(g);
   for (const s of lo.supports) gear.add(`support:${s}`);
@@ -368,11 +456,44 @@ export function missionArsenal(p: ProfileData, m: MissionDef): Arsenal {
     squad.push({ id, level: p.recruitLevels[id] ?? 1 });
     if (!p.recruits.includes(id)) lent.add(`recruit:${id}`);
   }
-  // A mounted gun (the helicopter door gun) comes first; the rest of the loadout fills the other keys.
+  // A mounted gun (part of the mission, not of the arsenal) comes first; the loadout fills the other keys.
   const mounted = m.issue.weapons.filter((w) => MOUNTED_WEAPONS.includes(w));
   const slots = [...mounted, ...sortWeapons(weapons)].slice(0, 4);
-  // In Kestrel's helicopter there are no side windows: the door gun is the whole defence.
+  // In Kestrel's helicopter there are no side windows: the gunner is the whole defence.
   return { weapons: slots, gear, lent, squad: m.modifiers?.chopper ? [] : squad.slice(0, SQUAD_SLOTS + 1) };
+}
+
+// ------------------------------------------------------------------ after a battle
+
+/** The monsters a mission brings that no battle before it did, in the order they arrive. */
+export function freshEnemies(m: MissionDef): string[] {
+  return m.waves.flatMap((_, i) => newEnemiesInMissionWave(m.id, i + 1));
+}
+
+/** The battle a win leads to: shown on the results, and in Act 1 one tap away. */
+export interface NextFight {
+  mission: MissionDef;
+  /** The way on goes into the battle itself, not by the map. */
+  straight: boolean;
+}
+
+/**
+ * The following mission, when this win has just brought the player to it. Not after a loss,
+ * a replay, a Veteran run or a side battle, nor where an act's epilogue comes first.
+ */
+export function nextFight(p: ProfileData, won: MissionDef, victory: boolean): NextFight | null {
+  if (!victory || won.mode || won.veteran || (isActFinale(won) && won.act >= 3)) return null;
+  const mission = missionAfter(won.id);
+  if (!mission || isWon(p, mission.id) || !isMissionUnlocked(p, mission.id)) return null;
+  return { mission, straight: mission.act === 1 };
+}
+
+/** The first gun worth buying: the results screen puts it in front of an Act 1 winner. */
+export const FIRST_BUY = 'm4';
+
+export function featuredBuy(p: ProfileData, won: MissionDef, victory: boolean): string | null {
+  if (!victory || won.mode || won.act !== 1) return null;
+  return gunStatus(p, FIRST_BUY).status === 'ok' ? FIRST_BUY : null;
 }
 
 // ------------------------------------------------------------------ squad

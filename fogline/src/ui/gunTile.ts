@@ -3,6 +3,7 @@
 // that bends the picture, grain and flicker). Each gun's picture is painted once.
 
 import Phaser from 'phaser';
+import { weaponById } from '../data/weapons';
 import { makeCanvas } from '../rendering/CanvasUtil';
 import { FX, buildScreenFx } from '../rendering/ScreenFx';
 import { WAVE, flickerAt, gunCrop, toGrey, waveAt } from './gunTileMath';
@@ -41,6 +42,17 @@ function gunArt(scene: Phaser.Scene, id: string, source: string, locked: boolean
   return key;
 }
 
+/**
+ * A gun's picture in a small square, still and plain, for lists and cards. Its middle is at
+ * (x, y). Grey while the gun is locked.
+ */
+export function gunPicture(
+  scene: Phaser.Scene, x: number, y: number, size: number, id: string,
+  { locked = false, source = weaponById(id).viewTexture }: { locked?: boolean; source?: string } = {},
+): Phaser.GameObjects.Image {
+  return scene.add.image(x, y, gunArt(scene, id, source, locked)).setDisplaySize(size, size);
+}
+
 export class GunTile {
   /** Everything the tile draws, with its top left corner at the position given. */
   readonly c: Phaser.GameObjects.Container;
@@ -50,10 +62,13 @@ export class GunTile {
   private readonly wave: Phaser.GameObjects.Graphics;
   private readonly flicker: Phaser.GameObjects.Rectangle;
 
-  /** `gun` is null for a tile with no picture, which still has the screen's effect. */
+  /**
+   * `gun` is null for a tile with no picture, which still has the screen's effect. `effect`
+   * turns the analog look down where the picture is small and must be read at a glance.
+   */
   constructor(
     scene: Phaser.Scene, x: number, y: number, private readonly size: number,
-    gun: { id: string; source: string } | null, locked: boolean, private readonly seed: number,
+    gun: { id: string; source: string } | null, locked: boolean, private readonly seed: number, effect = 1,
   ) {
     buildScreenFx(scene);
     const parts: Phaser.GameObjects.GameObject[] = [scene.add.rectangle(0, 0, size, size, 0x23241a).setOrigin(0)];
@@ -66,10 +81,10 @@ export class GunTile {
         parts.push(slice);
       }
     }
-    this.scan = scene.add.tileSprite(0, 0, size, size, FX.scan).setOrigin(0).setAlpha(0.7);
+    this.scan = scene.add.tileSprite(0, 0, size, size, FX.scan).setOrigin(0).setAlpha(0.7 * effect);
     this.wave = scene.add.graphics();
-    this.noise = scene.add.tileSprite(0, 0, size, size, 'grain').setOrigin(0).setAlpha(0.13).setBlendMode(Phaser.BlendModes.ADD);
-    const vignette = scene.add.image(0, 0, FX.vignette).setOrigin(0).setDisplaySize(size, size).setAlpha(0.6);
+    this.noise = scene.add.tileSprite(0, 0, size, size, 'grain').setOrigin(0).setAlpha(0.13 * effect).setBlendMode(Phaser.BlendModes.ADD);
+    const vignette = scene.add.image(0, 0, FX.vignette).setOrigin(0).setDisplaySize(size, size).setAlpha(0.6 * Math.min(1, 0.5 + effect / 2));
     this.flicker = scene.add.rectangle(0, 0, size, size, 0x9ad0ff, 0).setOrigin(0);
     parts.push(this.scan, this.wave, this.noise, vignette, this.flicker);
     this.c = scene.add.container(x, y, parts);

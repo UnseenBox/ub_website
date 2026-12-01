@@ -11,7 +11,8 @@ import { SupportSystem } from '../systems/SupportSystem';
 import { WaveManager } from '../systems/WaveManager';
 import { WeaponManager } from '../systems/WeaponManager';
 import { HUD_AREA, layoutSlots, type HudSlots, type SlotRect } from './hudLayout';
-import { ITEM_ICON, WEAPON_ICON, icon, iconWidth, type IconName } from './icons';
+import { ITEM_ICON, icon, iconWidth, type IconName } from './icons';
+import { GunTile } from './gunTile';
 import {
   C, STENCIL, actionCard, centreRow, chip, css, flowRow, keycap, meter, radioChip, row, text, type Part, type Tone,
 } from './kit';
@@ -22,7 +23,10 @@ import type { EnemyDef } from '../data/enemies';
 interface Slot {
   r: SlotRect;
   frame: Phaser.GameObjects.Graphics;
-  icon: Phaser.GameObjects.Image;
+  /** The item's icon, or a gun's picture. */
+  icon: Phaser.GameObjects.Image | Phaser.GameObjects.Container;
+  /** A gun's picture, redrawn grey while the gun cannot be used. */
+  gun?: { id: string; source: string; tile: GunTile; locked: boolean };
   lock: Phaser.GameObjects.Image;
   top: Phaser.GameObjects.Text;
   bottom: Phaser.GameObjects.Text;
@@ -63,6 +67,8 @@ function setText(t: Phaser.GameObjects.Text, s: string): void {
 }
 
 const HEALTH_WARN = 0xe0b040;
+/** How much of the analog screen look the battle bar's gun pictures keep. */
+const HUD_EFFECT = 0.35;
 /** The widest the cash may be beside the health bar. */
 const CASH_W = 138;
 
@@ -112,6 +118,7 @@ export class HUD {
   private radioBox: Phaser.GameObjects.Container | null = null;
   private radioQueue: { who: string; text: string }[] = [];
   private radioLeft = 0;
+  private cardBar: Phaser.GameObjects.Rectangle | null = null;
   private cashFlash = 0;
   private lastCash = -1;
   private hpLag = 1;
@@ -149,7 +156,7 @@ export class HUD {
 
     this.slots.weapons.forEach((r, i) => {
       const slot = d.weaponSlots.indexOf(guns[i]) + 1;
-      this.weaponSlots.push(this.makeSlot(r, WEAPON_ICON[guns[i]], C.iconTone, String(slot), () => actions.weapon(slot)));
+      this.weaponSlots.push(this.makeGunSlot(r, guns[i], i, String(slot), () => actions.weapon(slot)));
     });
     this.slots.mods.forEach((r, k) => {
       const i = this.offeredMods[k], m = MODS[i];
@@ -205,12 +212,49 @@ export class HUD {
     const bottom = text(s, cx, r.y + r.h - 3, '', { size: 13, color: C.soft, bold: true }).setOrigin(0.5, 1).setDepth(DEPTH.hud + 3);
     const bar = s.add.rectangle(r.x + 2, r.y + r.h - 3, r.w - 4, 4, 0xe0b040).setOrigin(0, 0.5).setDepth(DEPTH.hud + 4).setVisible(false);
     const frame = s.add.graphics().setDepth(DEPTH.hud + 4);
-    // The tap target is the full height of the bar, which matters under a thumb.
-    const hit = s.add.zone(r.x - 3, HUD_AREA.top, r.w + 6, HUD_AREA.height).setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(DEPTH.hud + 5);
+    this.tapArea(r, onClick);
+    return { r, frame, icon: img, lock, top, bottom, bar, state: '' };
+  }
+
+  /** A gun's slot: its picture in a square, its key in the corner and its rounds along the bottom. */
+  private makeGunSlot(r: SlotRect, id: string, seed: number, key: string, onClick: () => void): Slot {
+    const s = this.scene;
+    const cx = r.x + r.w / 2;
+    // The gun as this run carries it, in the skin it wears.
+    const source = this.d.weapons.states.get(id)!.def.viewTexture;
+    const tile = new GunTile(s, r.x, r.y, r.w, { id, source }, false, seed, HUD_EFFECT);
+    tile.c.setDepth(DEPTH.hud + 2);
+    s.add.rectangle(r.x, r.y + r.h - 20, r.w, 20, 0x000000, 0.7).setOrigin(0).setDepth(DEPTH.hud + 3);
+    const lock = icon(s, 'lock', cx, r.y + r.h / 2 - 8, 34, C.text).setDepth(DEPTH.hud + 3).setVisible(false);
+    text(s, r.x + 6, r.y + 2, key, { size: 15, color: C.text, bold: true, shadow: 2 }).setDepth(DEPTH.hud + 3);
+    const top = text(s, r.x + r.w - 5, r.y + 2, '', { size: 13, color: C.text, bold: true, shadow: 2 }).setOrigin(1, 0).setDepth(DEPTH.hud + 3);
+    const bottom = text(s, cx, r.y + r.h - 2, '', { size: 15, color: C.soft, bold: true }).setOrigin(0.5, 1).setDepth(DEPTH.hud + 3);
+    const bar = s.add.rectangle(r.x + 2, r.y + r.h - 3, r.w - 4, 4, 0xe0b040).setOrigin(0, 0.5).setDepth(DEPTH.hud + 4).setVisible(false);
+    const frame = s.add.graphics().setDepth(DEPTH.hud + 4);
+    s.add.rectangle(r.x, r.y, r.w, r.h).setOrigin(0).setStrokeStyle(1, 0x55574a).setDepth(DEPTH.hud + 3);
+    this.tapArea(r, onClick);
+    return { r, frame, icon: tile.c, gun: { id, source, tile, locked: false }, lock, top, bottom, bar, state: '' };
+  }
+
+  /** Redraws a gun's picture in colour or grey. */
+  private paintGun(slot: Slot, locked: boolean): void {
+    const gun = slot.gun!;
+    if (gun.locked === locked) return;
+    const old = gun.tile.c;
+    gun.tile = new GunTile(this.scene, slot.r.x, slot.r.y, slot.r.w, gun, locked, 0, HUD_EFFECT);
+    gun.tile.c.setDepth(old.depth).setData('hud', old.getData('hud'));
+    old.destroy();
+    gun.locked = locked;
+    slot.icon = gun.tile.c;
+  }
+
+  /** The tap target is the full height of the bar, which matters under a thumb. */
+  private tapArea(r: SlotRect, onClick: () => void): void {
+    const hit = this.scene.add.zone(r.x - 3, HUD_AREA.top, r.w + 6, HUD_AREA.height)
+      .setOrigin(0).setInteractive({ useHandCursor: true }).setDepth(DEPTH.hud + 5);
     hit.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (p.leftButtonDown()) onClick();
     });
-    return { r, frame, icon: img, lock, top, bottom, bar, state: '' };
   }
 
   private drawFrame(slot: Slot, color: number, alpha = 1): void {
@@ -435,12 +479,23 @@ export class HUD {
     left.c.setPosition(-13 - left.w / 2, y);
     right.c.setPosition(13 + right.w / 2, y);
     parts.push(left.c, right.c);
+    // A bar under the way on runs down: the next wave comes by itself when it is gone.
+    const barW = right.w, barY = y + right.h / 2 + 12;
+    parts.push(s.add.rectangle(13, barY, barW, 8, C.track).setOrigin(0, 0.5).setStrokeStyle(1, C.lineSoft));
+    this.cardBar = s.add.rectangle(13, barY, barW, 8, C.goLine).setOrigin(0, 0.5);
+    parts.push(this.cardBar);
     this.card = s.add.container(VIEW.centerX, 150, parts).setDepth(DEPTH.banner + 1);
+  }
+
+  /** How much of the pause before the next wave is left, 1 down to 0. */
+  setCardTimer(fraction: number): void {
+    this.cardBar?.setScale(Math.max(0, Math.min(1, fraction)), 1);
   }
 
   private hideCard(): void {
     this.card?.destroy();
     this.card = null;
+    this.cardBar = null;
   }
 
   hideBanner(): void {
@@ -512,8 +567,11 @@ export class HUD {
     this.weaponSlots.forEach((s, i) => {
       const w = weaponById(gunIds[i]);
       const st = weapons.states.get(w.id)!;
-      usable(s, st.owned);
+      this.paintGun(s, !st.owned);
+      usable(s, true);
       s.lock.setVisible(!st.owned && !st.unlocked);
+      // Only the gun in hand has the screen's rolling picture; the rest hold still.
+      if (weapons.current.def.id === w.id) s.gun!.tile.update(this.time);
       setText(s.bottom, st.owned ? (st.reserve === Infinity ? `${st.mag}/∞` : `${st.mag}/${st.reserve}`) : st.unlocked ? `$${w.price}` : '');
       s.bottom.setColor(css(st.owned && st.mag === 0 && st.reserve === 0 ? C.red : st.owned ? C.text : C.gold));
       this.drawFrame(s, weapons.current.def.id === w.id ? C.brass : 0);
@@ -567,7 +625,9 @@ export class HUD {
     const frac = bunker.fraction;
     this.hpLag += (frac - this.hpLag) * Math.min(1, dt * 2.2);
     if (frac > this.hpLag) this.hpLag = frac;
-    const bx = HUD_AREA.status.x + 46, bw = 190, bh = 18, by = HUD_AREA.top + HUD_AREA.height / 2 - bh / 2;
+    const bx = HUD_AREA.status.x + 46, bh = 18, by = HUD_AREA.top + HUD_AREA.height / 2 - bh / 2;
+    // The meter runs up to where the widest cash would start.
+    const bw = VIEW.width - 20 - CASH_W - 12 - bx;
     const g = this.hpBar;
     g.clear();
     g.fillStyle(0x333333, 1).fillRect(bx, by, bw, bh);
