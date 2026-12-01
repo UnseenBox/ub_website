@@ -16,11 +16,23 @@ function gooolPicture(): HTMLImageElement {
   }
   return gooolArt;
 }
-import { nextStarTarget, starHint } from '../progression/Progression';
-import { BONUS_OBJECTIVES, type BonusId } from '../scoring/Bonus';
-import { bonusFor } from '../levels/bonus';
+import { nextGoal, starHint } from '../progression/Progression';
+import { BONUS_OBJECTIVES } from '../scoring/Bonus';
+import { edgePointer, offViewPointers } from './Pointers';
 import arcadeStarUrl from '../assets/ui/arcade-star.png';
 import arcadeCoinUrl from '../assets/ui/arcade-coin.png';
+import { phoneBars } from './phoneLayout';
+import { runPill, targetSegs, type RunPill } from './matchRow';
+
+/** The letters printed on the player's own keys (a French keyboard has A where Q sits), where the browser can say. */
+let layout: ReadonlyMap<string, string> | null = null;
+(navigator as Navigator & { keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } }).keyboard
+  ?.getLayoutMap?.()
+  .then((map) => (layout = map))
+  .catch(() => {
+    /* not allowed in this frame: the card shows the QWERTY letters */
+  });
+const cap = (code: string, fallback: string): string => layout?.get(code)?.toUpperCase() ?? fallback;
 
 /** A finger, not a mouse: no keyboard card, even before the first touch. */
 const COARSE = window.matchMedia('(pointer: coarse)');
@@ -29,6 +41,20 @@ const arcadeStar = new Image();
 arcadeStar.src = arcadeStarUrl;
 const arcadeCoin = new Image();
 arcadeCoin.src = arcadeCoinUrl;
+
+/** The goal card wears the menus' night blue. */
+const CARD = {
+  face: '#12214c',
+  base: '#1c3f8f',
+  frame: '#4573d6',
+  edge: '#060c22',
+  bandTop: '#5b9bff',
+  band: '#2f64d6',
+  bandLow: '#2550ad',
+  ink: '#ffffff',
+  sky: '#9fc2ff',
+  warm: '#ffb199',
+} as const;
 
 const CARD_W = 440;
 const CARD_PAD = 26;
@@ -39,12 +65,45 @@ const NEXT_H = 52;
 const COINS_H = 28;
 /** Extra card height for the XP line, and for the LEVEL UP pill. */
 const XP_H = 24;
-const BONUS_H = 24;
 const LEVELUP_H = 34;
 /** Extra height for the stars-to-the-next-ball line. */
 const BALL_H = 26;
 /** Gap between the alley wall and the duel's scoreboard. */
 const PLAQUE_GAP = 46;
+
+/** The touches row, in units of its own: the room each boot gets, the pill's end padding and its height. */
+const BOOT_STEP = 25;
+const BOOT_PAD = 9;
+const BOOTS_H = 30;
+/** The fewest CSS pixels per unit of its own the row is drawn at, so that a boot stays about 14 pixels long. */
+const BOOT_MIN = 0.65;
+/** Where each stud of a boot starts, from the boot's middle. */
+const STUDS = [-9, -2, 5] as const;
+/** The inside of a boot whose touch is spent. */
+export const BOOT_SPENT = rgba(C.white, 0.14);
+// Made once: the row is drawn on every frame.
+const BOOT_SPENT_EDGE = rgba(C.white, 0.45);
+const BOOTS_DROP = rgba('#000000', 0.3);
+const BOOTS_BODY = rgba('#17223f', 0.92);
+const BOOTS_RIM = rgba(C.white, 0.24);
+
+/** One football boot from the side, toe to the right: solid while its touch is still to come, hollow once spent. */
+function boot(ctx: CanvasRenderingContext2D, x: number, y: number, left: boolean): void {
+  ctx.beginPath();
+  ctx.moveTo(x - 10, y - 8);
+  ctx.lineTo(x - 3, y - 8);
+  ctx.quadraticCurveTo(x - 1, y - 2, x + 4, y - 1.5);
+  ctx.quadraticCurveTo(x + 11, y - 0.5, x + 11, y + 4);
+  ctx.lineTo(x - 10, y + 4);
+  ctx.quadraticCurveTo(x - 12, y - 2, x - 10, y - 8);
+  ctx.closePath();
+  for (let i = 0; i < STUDS.length; i++) ctx.rect(x + STUDS[i], y + 4, 4, 3.5);
+  ctx.strokeStyle = left ? C.navy : BOOT_SPENT_EDGE;
+  ctx.lineWidth = left ? 2.5 : 1.5;
+  ctx.stroke();
+  ctx.fillStyle = left ? C.sun : BOOT_SPENT;
+  ctx.fill();
+}
 
 /**
  * The HUD's glass: a navy pill with a drop below it, a lit rim and a sheen across the top half, so the
@@ -76,6 +135,7 @@ function hudPill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
   ctx.restore();
 }
 
+/** What the pill of a run or a match shows: `left` of its `balls` still lit, and the score. */
 /**
  * Everything written on screen during play, drawn on the canvas in steady world units.
  * Solo play keeps the street bare: just the prompts, the miss call and the goal celebration.
@@ -96,10 +156,13 @@ export class Hud {
     const arenaRight = arena.x + arena.w;
     // Landscape: beside the alley. Portrait: the duel's white board goes above the goal.
     const w = cam.portrait ? Math.min(250, (arena.w / 2 - 8) / u) : 250;
-    const left = cam.portrait ? arena.x : arena.x - PLAQUE_GAP - w * u;
+    // A following camera leaves the arena behind: on a wide screen the left column then hangs from the screen itself,
+    // under the coin pill.
+    const pinned = cam.following && !cam.portrait;
+    const left = pinned ? cam.visible.x + 14 / cam.scale : cam.portrait ? arena.x : arena.x - PLAQUE_GAP - w * u;
     const right = cam.portrait ? arenaRight : arenaRight + PLAQUE_GAP + w * u;
     // On a tall phone there is spare room above the frame: the duel board moves up into it, clear of the goal.
-    const top = cam.portrait ? Math.max(cam.visible.y + 14, arena.y - 475) : arena.y + 14;
+    const top = pinned ? cam.visible.y + 64 / cam.scale - 18 * u : cam.portrait ? Math.max(cam.visible.y + 14, arena.y - 475) : arena.y + 14;
 
     this.column.x = left;
     this.column.y = top + 18 * u;
@@ -121,24 +184,28 @@ export class Hud {
       ctx.restore();
     }
     if (g.state === 'menu') return;
+    if (cam.following && g.shotRule === 'free') this.drawPointers(ctx, g, u);
+    // On a phone the kicks, the run and the star targets are in the control bar (ui/MatchStrip.ts), off the pitch.
+    const bar = phoneBars();
+    if (!bar) this.drawTouches(ctx, g, u);
 
     if (g.tip && (g.state === 'ready' || g.state === 'aiming') && !g.paused) {
       // A hint (six misses in a row) sits under the goal, clear of the controls; scoring tips sit under the kerb.
       if (g.tip.key === 'hint') this.drawHintPill(ctx, g, u, g.tip.text);
       else this.drawTip(ctx, g, u, g.tip.text);
     }
-    // FRENZY: the run's lives, streak and score take the place of the star targets, through the whole run.
-    if (g.frenzy && !g.frenzy.over) {
+    // GOAL RUSH and MATCHDAY: their score takes the place of the star targets, from the first chance to the last.
+    const run = runPill(g);
+    if (run && !bar) {
       const keys = !cam.portrait && !g.input.pointer.touch && !COARSE.matches;
-      this.drawFrenzyRow(ctx, g, u, left, top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0));
+      this.drawRunRow(ctx, g, u, left, top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0), run);
     }
     // What each star needs, in the corner of the screen where nothing else is, and only while aiming.
-    if ((g.state === 'ready' || g.state === 'aiming') && !g.paused && g.shotRule === 'free' && g.level.index >= 0 && !g.duel.active && !g.frenzy) {
+    if ((g.state === 'ready' || g.state === 'aiming') && !g.paused && g.shotRule === 'free' && g.level.index >= 0 && !g.duel.active) {
       const keys = !cam.portrait && !g.input.pointer.touch && !COARSE.matches;
       const colTop = top + 18 * u + (keys ? (40 + this.keyList(g).length * 28) * u : 0);
-      // A lesson has its coach card up there instead: the stars are for later. A match with a bonus objective still shows it.
-      if (!g.guideDef()) this.drawTargets(ctx, g, u, left, colTop);
-      else if (bonusFor(g.level.def.id)) this.drawBonusOnly(ctx, g, u, left, colTop);
+      // A lesson teaches without them: the stars are for later.
+      if (!g.guideDef() && !bar) this.drawTargets(ctx, g, u, left, colTop);
     }
     if (g.state === 'missed') this.drawMiss(ctx, g, u);
     if (g.banner && g.banner.t < g.banner.dur) this.drawBannerText(ctx, g, u);
@@ -147,6 +214,71 @@ export class Hud {
       this.drawCard(ctx, g, u);
       this.drawBanner(ctx, g);
     }
+  }
+
+  /** A small arrow on the edge of the screen for the goal while it is out of view (mates join it later). */
+  private drawPointers(ctx: CanvasRenderingContext2D, g: Game, u: number): void {
+    const { goal } = g.level.def;
+    const view = g.camera.room;
+    const goalArrow = edgePointer({ x: goal.x, y: goal.lineY }, view, 46 * u);
+    if (goalArrow) this.drawArrow(ctx, goalArrow, u, '#ffd23f');
+    // Each teammate a pass can reach now, when he is off the screen: a white arrow to him.
+    const reach = g.level.mates.filter((mate) => g.chance.canReceive(mate.index, g.state)).map((mate) => ({ x: mate.x, y: mate.y }));
+    for (const p of offViewPointers(reach, view, 46 * u)) this.drawArrow(ctx, p, u, '#ffffff');
+  }
+
+  private drawArrow(ctx: CanvasRenderingContext2D, p: { x: number; y: number; angle: number }, u: number, fill: string): void {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    ctx.scale(u, u);
+    ctx.beginPath();
+    ctx.moveTo(20, 0);
+    ctx.lineTo(-12, -15);
+    ctx.lineTo(-12, 15);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 4;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /**
+   * The kicks of a chance as a row of boots: lit while still to come, hollow once spent. Only a chance of more than one
+   * touch has it (so no level without a tier and no duel); the goal card and a replay are left clear.
+   */
+  private drawTouches(ctx: CanvasRenderingContext2D, g: Game, u: number): void {
+    const { touches, touchesLeft } = g.chance;
+    if (touches <= 1 || g.state === 'goal' || g.state === 'replay') return;
+    const cam = g.camera;
+    const { room } = cam;
+    const k = Math.max(Math.min(u, 1.5), BOOT_MIN / cam.scale);
+    const w = touches * BOOT_STEP + BOOT_PAD * 2;
+    // The corner the controls leave free: bottom left above the dock on a phone; on a wide screen bottom right, beside
+    // the pause button, which takes the last 68 CSS pixels.
+    const x = cam.portrait ? room.x + 8 / cam.scale : room.x + room.w - 68 / cam.scale - w * k;
+    const y = room.y + room.h - 10 / cam.scale - BOOTS_H * k;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(k, k);
+    roundRect(ctx, 0, 3, w, BOOTS_H, BOOTS_H / 2);
+    ctx.fillStyle = BOOTS_DROP;
+    ctx.fill();
+    roundRect(ctx, 0, 0, w, BOOTS_H, BOOTS_H / 2);
+    ctx.fillStyle = BOOTS_BODY;
+    ctx.fill();
+    ctx.strokeStyle = BOOTS_RIM;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    for (let i = 0; i < touches; i++) {
+      // A right-to-left reader counts the row from its other end.
+      const slot = rtl ? touches - 1 - i : i;
+      boot(ctx, BOOT_PAD + BOOT_STEP * (slot + 0.5), BOOTS_H / 2, i < touchesLeft);
+    }
+    ctx.restore();
   }
 
   /**
@@ -258,12 +390,12 @@ export class Hud {
   private keyList(g: Game): ReadonlyArray<readonly [string, string]> {
     const parts = g.kickParts();
     return [
-      ['R', 'RETRY'],
+      [cap('KeyR', 'R'), 'RETRY'],
       // P, not Escape: in a browser Escape also leaves fullscreen, so the game leaves it alone.
-      ['P', 'PAUSE'],
-      ['M', g.audio.muted ? 'SOUND IS OFF' : 'SOUND'],
-      ...(parts.air ? ([['F', 'AIR']] as const) : []),
-      ...(parts.bend ? ([['Q E', 'BEND']] as const) : []),
+      [cap('KeyP', 'P'), 'PAUSE'],
+      [cap('KeyM', 'M'), g.audio.muted ? 'SOUND IS OFF' : 'SOUND'],
+      ...(parts.air ? ([[cap('KeyF', 'F'), 'AIR']] as const) : []),
+      ...(parts.bend ? ([[`${cap('KeyQ', 'Q')} ${cap('KeyE', 'E')}`, 'BEND']] as const) : []),
     ];
   }
 
@@ -285,29 +417,6 @@ export class Hud {
     });
   }
 
-  /** On a guided match (its coach card is up) the stars stay away, but the bonus objective still shows, in their place. */
-  private drawBonusOnly(ctx: CanvasRenderingContext2D, g: Game, u: number, left: number, colTop: number): void {
-    const cam = g.camera;
-    const { arena } = g.level.def;
-    const id = bonusFor(g.level.def.id);
-    if (!id) return;
-    const done = g.record.bonus;
-    ctx.save();
-    if (!cam.portrait) {
-      ctx.translate(left, colTop);
-      ctx.scale(u, u);
-      this.drawBonusPill(ctx, 0, 0, id, done, false);
-    } else {
-      // Just under the goal, on the grass: the coach card covers the space above it.
-      ctx.translate(arena.x + arena.w / 2, arena.y + 70);
-      ctx.scale(u, u);
-      this.drawBonusPill(ctx, 0, 0, id, done, true);
-    }
-    ctx.restore();
-    ctx.globalAlpha = 1;
-    ctx.textBaseline = 'alphabetic';
-  }
-
   /**
    * The star targets: `★ GOAL · ★★ 1,400 · ★★★ 2,600`, the stars already won on this level lit.
    * A row above the goal on a phone, a small card in the left column beside the alley otherwise.
@@ -315,28 +424,20 @@ export class Hud {
   private drawTargets(ctx: CanvasRenderingContext2D, g: Game, u: number, left: number, colTop: number): void {
     const cam = g.camera;
     const { arena } = g.level.def;
-    const [two, three] = g.level.def.stars;
-    const earned = g.record.stars;
-    const segs: ReadonlyArray<{ n: number; label: string }> = [
-      { n: 1, label: tr('GOAL') },
-      { n: 2, label: formatScore(two) },
-      { n: 3, label: formatScore(three) },
-    ];
     const STAR = 17;
     const FS = 13;
-    const bonusId = bonusFor(g.level.def.id);
-    const bonusDone = g.record.bonus;
-    // The first star not yet won is the one to play for: its chip is lit.
-    const next = Math.min(3, earned + 1);
     const drawStars = (n: number, x: number, cy: number, on: boolean): void => {
       ctx.globalAlpha = on ? 1 : 0.4;
       for (let k = 0; k < n; k++) ctx.drawImage(arcadeStar, x + k * (STAR - 3), cy - STAR / 2, STAR, STAR);
       ctx.globalAlpha = 1;
     };
+    const segs = targetSegs(g);
     ctx.save();
     if (!cam.portrait) {
       // A card of three rows in the left column.
-      const w = 200;
+      ctx.font = `900 ${FS}px ${FONT}`;
+      // Wide enough for the longest label beside its stars.
+      const w = Math.max(200, ...segs.map((seg) => ctx.measureText(seg.label).width + 3 * (STAR - 3) + 44));
       const rowH = 32;
       const h = rowH * 3 + 14;
       ctx.translate(left, colTop);
@@ -344,8 +445,8 @@ export class Hud {
       hudPill(ctx, 0, 0, w, h, 14);
       segs.forEach((seg, i) => {
         const cy = 7 + rowH * i + rowH / 2;
-        const on = earned >= seg.n;
-        if (seg.n === next && !on) {
+        const on = seg.won;
+        if (seg.next) {
           roundRect(ctx, 6, cy - rowH / 2 + 2, w - 12, rowH - 4, 9);
           ctx.fillStyle = rgba(C.sun, 0.16);
           ctx.fill();
@@ -354,16 +455,15 @@ export class Hud {
           ctx.fillStyle = rgba(C.white, 0.1);
           ctx.fillRect(14, cy - rowH / 2, w - 28, 1.5);
         }
-        drawStars(seg.n, 16, cy, on);
+        drawStars(seg.stars, 16, cy, on);
         text(ctx, seg.label, w - 16, cy + 1, { size: FS, color: on ? C.sun : rgba(C.white, 0.85), align: 'right', baseline: 'middle', weight: 900, spacing: 1 });
       });
-      if (bonusId) this.drawBonusPill(ctx, 0, h + 14, bonusId, bonusDone, false);
     } else {
       // One row, centred above the goal and kept inside the alley's width.
       const GAP = 20;
       const PAD = 18;
       ctx.font = `900 ${FS}px ${FONT}`;
-      const widths = segs.map((seg) => seg.n * (STAR - 3) + 3 + 8 + ctx.measureText(seg.label).width);
+      const widths = segs.map((seg) => seg.stars * (STAR - 3) + 3 + 8 + ctx.measureText(seg.label).width);
       const w = widths.reduce((a, b) => a + b, 0) + GAP * 2 + PAD * 2;
       const h = 38;
       const fit = Math.min(1, (arena.w + 90) / (w * u));
@@ -373,9 +473,9 @@ export class Hud {
       const order = rtl ? [...segs].reverse() : segs;
       let x = -w / 2 + PAD;
       order.forEach((seg, i) => {
-        const on = earned >= seg.n;
+        const on = seg.won;
         const segW = widths[segs.indexOf(seg)];
-        if (seg.n === next && !on) {
+        if (seg.next) {
           roundRect(ctx, x - GAP / 2 + 3, -h / 2 + 5, segW + GAP - 6, h - 10, (h - 10) / 2);
           ctx.fillStyle = rgba(C.sun, 0.16);
           ctx.fill();
@@ -384,71 +484,55 @@ export class Hud {
           ctx.fillStyle = rgba(C.white, 0.14);
           ctx.fillRect(x - GAP / 2 - 0.75, -h / 2 + 10, 1.5, h - 20);
         }
-        drawStars(seg.n, x, 0, on);
-        const sw = seg.n * (STAR - 3) + 3 + 8;
+        drawStars(seg.stars, x, 0, on);
+        const sw = seg.stars * (STAR - 3) + 3 + 8;
         text(ctx, seg.label, x + sw, 1, { size: FS, color: on ? C.sun : rgba(C.white, 0.85), baseline: 'middle', weight: 900, spacing: 1 });
         x += segW + GAP;
       });
-      if (bonusId) this.drawBonusPill(ctx, 0, h / 2 + 14, bonusId, bonusDone, true);
     }
     ctx.restore();
     ctx.globalAlpha = 1;
     ctx.textBaseline = 'alphabetic';
   }
 
-  /** The match's bonus objective, in a small pill under the star targets while aiming (BONUS DONE once it is met). */
-  private drawBonusPill(ctx: CanvasRenderingContext2D, x: number, y: number, id: BonusId, done: boolean, centred: boolean): void {
-    const label = `${tr(done ? 'BONUS DONE' : 'BONUS')}: ${tr(BONUS_OBJECTIVES[id].label)}`;
-    const size = 11;
-    const h = 22;
-    ctx.font = `900 ${size}px ${FONT}`;
-    const w = ctx.measureText(label).width + 22;
-    const left = centred ? x - w / 2 : x;
-    hudPill(ctx, left, y - h / 2, w, h, h / 2);
-    text(ctx, label, left + w / 2, y, { size, color: done ? C.sun : rgba(C.white, 0.9), align: 'center', baseline: 'middle', weight: 900, spacing: 1 });
-  }
-
-  /** FRENZY: the run's lives (balls), streak and score, in one pill where the star targets sit. */
-  private drawFrenzyRow(ctx: CanvasRenderingContext2D, g: Game, u: number, left: number, colTop: number): void {
-    const run = g.frenzy;
-    if (!run) return;
+  /** GOAL RUSH or MATCHDAY: the balls left (lives or tries) and the score, in one pill where the star targets sit. */
+  private drawRunRow(ctx: CanvasRenderingContext2D, g: Game, u: number, left: number, colTop: number, run: RunPill): void {
     const cam = g.camera;
     const { arena } = g.level.def;
     ctx.save();
     if (!cam.portrait) {
       ctx.translate(left, colTop);
       ctx.scale(u, u);
-      this.frenzyPill(ctx, 0, 0, run, false);
+      this.pill(ctx, 0, 0, run, false);
     } else {
       ctx.translate(arena.x + arena.w / 2, Math.max(cam.visible.y + 74 * u, arena.y - 215));
       ctx.scale(u, u);
-      this.frenzyPill(ctx, 0, 0, run, true);
+      this.pill(ctx, 0, 0, run, true);
     }
     ctx.restore();
     ctx.globalAlpha = 1;
     ctx.textBaseline = 'alphabetic';
   }
 
-  private frenzyPill(ctx: CanvasRenderingContext2D, x: number, y: number, run: NonNullable<Game['frenzy']>, centred: boolean): void {
-    const label = `${tr('STREAK {n}', { n: run.streak })}   ${tr('SCORE {n}', { n: run.score })}`;
+  private pill(ctx: CanvasRenderingContext2D, x: number, y: number, run: RunPill, centred: boolean): void {
     const size = 13;
     const h = 34;
     ctx.font = `900 ${size}px ${FONT}`;
-    const livesW = 3 * 18 + 6;
-    const w = livesW + ctx.measureText(label).width + 26;
+    const ballsW = run.balls * 18 + 6;
+    const w = ballsW + ctx.measureText(run.label).width + 26;
     const left = centred ? x - w / 2 : x;
     hudPill(ctx, left, y - h / 2, w, h, h / 2);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < run.balls; i++) {
       const cx = left + 16 + i * 18 + 7;
       ctx.beginPath();
       ctx.arc(cx, y, 7, 0, Math.PI * 2);
-      ctx.fillStyle = i < run.lives ? '#ffffff' : rgba(C.white, 0.22);
+      ctx.fillStyle = i < run.left ? '#ffffff' : rgba(C.white, 0.22);
       ctx.fill();
       ctx.strokeStyle = C.navy;
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    text(ctx, label, left + livesW + 16, y, { size, color: '#ffffff', baseline: 'middle', weight: 900, spacing: 1 });
+    text(ctx, run.label, left + ballsW + 16, y, { size, color: '#ffffff', baseline: 'middle', weight: 900, spacing: 1 });
   }
 
   /** The gentle hint after six misses in a row: one pill under the goal, until the next shot. */
@@ -603,17 +687,15 @@ export class Hud {
     const hasCombo = card.bounces > 0;
     // After a solo goal the card says what the next star needs (or that there is nothing left to win).
     const solo = g.shotRule === 'free' && g.level.index >= 0;
-    const next = solo ? nextStarTarget(g.level.def, g.record.stars) : null;
+    const next = solo ? nextGoal(g.level.def, g.record) : null;
     const coins = solo ? g.goalCoins : 0;
     // STREET LEAGUE: the LP this goal earned, shown beside the coins.
     const lpGain = solo ? g.goalLp : 0;
-    // BONUS OBJECTIVE: the one this match asks for, when this goal met it.
-    const bonus = solo ? g.goalBonus : null;
     const ballGap = solo ? g.ballGap : null;
     // CLUB LEVEL: the XP this goal was worth, and the levels it reached (a LEVEL UP pill on the card).
     const xp = solo ? g.goalXp : 0;
     const levelUps = solo ? g.clubLevels : [];
-    const h = 58 + n * LINE_H + (hasCombo ? 42 : 0) + 164 + (solo ? NEXT_H : 0) + ((coins > 0 || lpGain > 0) ? COINS_H : 0) + (xp > 0 ? XP_H : 0) + (levelUps.length > 0 ? LEVELUP_H : 0) + (ballGap !== null ? BALL_H : 0) + (bonus?.met ? BONUS_H : 0);
+    const h = 58 + n * LINE_H + (hasCombo ? 42 : 0) + 164 + (solo ? NEXT_H : 0) + ((coins > 0 || lpGain > 0) ? COINS_H : 0) + (xp > 0 ? XP_H : 0) + (levelUps.length > 0 ? LEVELUP_H : 0) + (ballGap !== null ? BALL_H : 0);
     // The card is enlarged with the HUD on a small screen, but never wider than the screen, and never so tall
     // that the AGAIN / NEXT buttons under it cover its last lines: a long list of tricks shrinks it to fit.
     const cam = g.camera;
@@ -638,15 +720,15 @@ export class Hud {
 
     // Chunky arcade cabinet: hard green base edge, white face, dark-green frame.
     roundRect(ctx, x + 8, y + 12, CARD_W, h, 22);
-    ctx.fillStyle = rgba(C.greenNight, 0.32);
+    ctx.fillStyle = rgba(CARD.edge, 0.45);
     ctx.fill();
     roundRect(ctx, x, y + 9, CARD_W, h, 22);
-    ctx.fillStyle = C.greenDeep;
+    ctx.fillStyle = CARD.base;
     ctx.fill();
     roundRect(ctx, x, y, CARD_W, h, 22);
-    ctx.fillStyle = C.white;
+    ctx.fillStyle = CARD.face;
     ctx.fill();
-    ctx.strokeStyle = C.greenNight;
+    ctx.strokeStyle = CARD.frame;
     ctx.lineWidth = 5;
     ctx.stroke();
 
@@ -656,9 +738,9 @@ export class Hud {
     roundRect(ctx, x, y, CARD_W, h, 22);
     ctx.clip();
     const band = ctx.createLinearGradient(0, y, 0, y + bandH);
-    band.addColorStop(0, C.greenHi);
-    band.addColorStop(0.45, C.greenGame);
-    band.addColorStop(1, '#12a53e');
+    band.addColorStop(0, CARD.bandTop);
+    band.addColorStop(0.45, CARD.band);
+    band.addColorStop(1, CARD.bandLow);
     ctx.fillStyle = band;
     ctx.fillRect(x, y, CARD_W, bandH);
     ctx.globalAlpha = 0.13;
@@ -671,7 +753,7 @@ export class Hud {
       ctx.stroke();
     }
     ctx.globalAlpha = appear;
-    ctx.strokeStyle = C.greenDeep;
+    ctx.strokeStyle = CARD.base;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(x, y + bandH);
@@ -679,8 +761,8 @@ export class Hud {
     ctx.stroke();
     ctx.restore();
 
-    text(ctx, 'CRAZY SCORE', inner, y + 32, { size: 13, color: '#f4ffe2', spacing: 3 });
-    text(ctx, tr('{n} M', { n: card.metres }), innerR, y + 32, { size: 11.5, color: 'rgba(244, 255, 226, 0.85)', align: 'right', weight: 700, spacing: 1 });
+    text(ctx, 'CRAZY SCORE', inner, y + 32, { size: 13, color: '#ffffff', spacing: 3 });
+    text(ctx, tr('{n} M', { n: card.metres }), innerR, y + 32, { size: 11.5, color: 'rgba(255, 255, 255, 0.85)', align: 'right', weight: 700, spacing: 1 });
 
     for (let i = 0; i < n; i++) {
       const age = cel.lineAge(i);
@@ -689,8 +771,8 @@ export class Hud {
       const slide = (1 - easeOutCubic(a)) * 22;
       const ly = y + 58 + i * LINE_H + 22;
       const line = card.lines[i];
-      text(ctx, line.label, inner - slide, ly, { size: 15, color: C.navy, alpha: a * appear });
-      text(ctx, `+${formatScore(line.points)}`, innerR, ly, { size: 15, color: C.terra, align: 'right', alpha: a * appear });
+      text(ctx, line.label, inner - slide, ly, { size: 15, color: '#ffffff', alpha: a * appear });
+      text(ctx, `+${formatScore(line.points)}`, innerR, ly, { size: 15, color: C.sun, align: 'right', alpha: a * appear });
     }
 
     const tail = clamp01(cel.lineAge(n) / 0.15) * appear;
@@ -698,10 +780,10 @@ export class Hud {
     if (hasCombo && tail > 0) {
       ctx.globalAlpha = tail;
       roundRect(ctx, inner - 8, ty, CARD_W - CARD_PAD * 2 + 16, 30, 9);
-      ctx.fillStyle = rgba(C.greenGame, 0.16);
+      ctx.fillStyle = rgba(CARD.bandTop, 0.22);
       ctx.fill();
-      text(ctx, tr('x{n} CRAZY COMBO', { n: card.combo }), inner + 4, ty + 21, { size: 13, color: C.greenNight, spacing: 1, alpha: tail });
-      text(ctx, `x${card.multiplier.toFixed(2)}`, innerR - 4, ty + 21, { size: 13, color: C.navy, align: 'right', alpha: tail });
+      text(ctx, tr('x{n} CRAZY COMBO', { n: card.combo }), inner + 4, ty + 21, { size: 13, color: '#ffffff', spacing: 1, alpha: tail });
+      text(ctx, `x${card.multiplier.toFixed(2)}`, innerR - 4, ty + 21, { size: 13, color: C.sun, align: 'right', alpha: tail });
     }
     if (hasCombo) ty += 42;
 
@@ -711,7 +793,7 @@ export class Hud {
       ctx.translate(cx, ty + 62);
       const totalPop = 1 + 0.18 * g.juice.scorePulse;
       ctx.scale(totalPop, totalPop);
-      text(ctx, formatScore(cel.shownTotal), 0, 0, { size: 52, color: C.greenDeep, align: 'center', alpha: tail, family: FONT_SHADE });
+      text(ctx, formatScore(cel.shownTotal), 0, 0, { size: 52, color: C.sun, align: 'center', alpha: tail, family: FONT_SHADE });
       ctx.restore();
       // Three arcade stars, each landing with a pop.
       for (let i = 0; i < 3; i++) {
@@ -738,7 +820,7 @@ export class Hud {
       }
       ctx.globalAlpha = 1;
       const sub = card.newBest ? 'NEW BEST' : tr('BEST {n}', { n: formatScore(card.previousBest) });
-      text(ctx, sub, cx, ty + 138, { size: 11, color: card.newBest ? C.terra : rgba(C.navy, 0.5), align: 'center', weight: 700, spacing: 3, alpha: tail });
+      text(ctx, sub, cx, ty + 138, { size: 11, color: card.newBest ? CARD.warm : rgba(CARD.ink, 0.55), align: 'center', weight: 700, spacing: 3, alpha: tail });
       let ny = ty + 168;
       if (coins > 0 || lpGain > 0) {
         // What the goal paid: coins (the first clear, and any star won for the first time), then the league points.
@@ -751,20 +833,14 @@ export class Hud {
           ctx.globalAlpha = tail;
           ctx.drawImage(arcadeCoin, x0, ny - 12, 22, 22);
           ctx.globalAlpha = 1;
-          text(ctx, label, x0 + 30, ny, { size: 14, color: C.terra, baseline: 'middle', weight: 900, alpha: tail });
+          text(ctx, label, x0 + 30, ny, { size: 14, color: C.sun, baseline: 'middle', weight: 900, alpha: tail });
         } else {
-          text(ctx, label, cx, ny, { size: 14, color: C.greenDeep, align: 'center', baseline: 'middle', weight: 900, alpha: tail });
+          text(ctx, label, cx, ny, { size: 14, color: CARD.sky, align: 'center', baseline: 'middle', weight: 900, alpha: tail });
         }
         ny += COINS_H;
       }
-      if (bonus?.met) {
-        // BONUS: the objective was met; its coins show only on the first time.
-        const label = `${tr('BONUS!')} ${tr(BONUS_OBJECTIVES[bonus.id].label)}${bonus.coins > 0 ? ` · ${tr('+{n} COINS', { n: bonus.coins })}` : ''}`;
-        text(ctx, label, cx, ny, { size: 13, color: C.terra, align: 'center', baseline: 'middle', weight: 900, spacing: 0.5, alpha: tail });
-        ny += BONUS_H;
-      }
       if (xp > 0) {
-        text(ctx, tr('+{n} XP', { n: xp }), cx, ny, { size: 13, color: C.greenDeep, align: 'center', baseline: 'middle', weight: 900, spacing: 1, alpha: tail });
+        text(ctx, tr('+{n} XP', { n: xp }), cx, ny, { size: 13, color: CARD.sky, align: 'center', baseline: 'middle', weight: 900, spacing: 1, alpha: tail });
         ny += XP_H;
       }
       if (levelUps.length > 0) {
@@ -773,7 +849,7 @@ export class Hud {
         const pw = ctx.measureText(label).width + 32;
         ctx.globalAlpha = tail;
         roundRect(ctx, cx - pw / 2, ny - 13, pw, 26, 13);
-        ctx.fillStyle = C.greenGame;
+        ctx.fillStyle = CARD.band;
         ctx.fill();
         ctx.globalAlpha = 1;
         text(ctx, label, cx, ny, { size: 14, color: '#ffffff', align: 'center', baseline: 'middle', weight: 900, spacing: 0.5, alpha: tail });
@@ -781,21 +857,21 @@ export class Hud {
       }
       if (solo) {
         if (next) {
-          // `★★ AT 1,400`, then the nudge toward it.
-          const label = tr('AT {n}', { n: formatScore(next.target) });
+          // `★★ AT 1,400`, then the nudge toward it; a task star names its task instead.
+          const label = next.task ? tr(BONUS_OBJECTIVES[next.task].label) : tr('AT {n}', { n: formatScore(next.target ?? 0) });
           ctx.font = `900 14px ${FONT}`;
           const lw = ctx.measureText(label).width;
           const sw = next.star * 14 + 4;
           const x0 = cx - (sw + lw) / 2;
           for (let k = 0; k < next.star; k++) ctx.drawImage(arcadeStar, x0 + k * 14, ny - 10, 18, 18);
-          text(ctx, label, x0 + sw + 6, ny + 1, { size: 14, color: C.navy, baseline: 'middle', weight: 900, alpha: tail });
-          text(ctx, starHint(card), cx, ny + 24, { size: 11, color: C.terra, align: 'center', weight: 700, spacing: 1.5, alpha: tail });
+          text(ctx, label, x0 + sw + 6, ny + 1, { size: 14, color: '#ffffff', baseline: 'middle', weight: 900, alpha: tail });
+          if (!next.task) text(ctx, starHint(card), cx, ny + 24, { size: 11, color: CARD.warm, align: 'center', weight: 700, spacing: 1.5, alpha: tail });
         } else {
-          text(ctx, 'PERFECT MATCH', cx, ny + 8, { size: 16, color: C.terra, align: 'center', weight: 900, spacing: 2, alpha: tail });
+          text(ctx, 'PERFECT MATCH', cx, ny + 8, { size: 16, color: C.sun, align: 'center', weight: 900, spacing: 2, alpha: tail });
         }
         if (ballGap !== null) {
           const by = ny + (next ? 52 : 36);
-          text(ctx, tr(ballGap === 1 ? '1 STAR TO THE NEXT BALL' : '{n} STARS TO THE NEXT BALL', { n: ballGap }), cx, by, { size: 10.5, color: rgba(C.navy, 0.6), align: 'center', weight: 700, spacing: 1.2, alpha: tail });
+          text(ctx, tr(ballGap === 1 ? '1 STAR TO THE NEXT BALL' : '{n} STARS TO THE NEXT BALL', { n: ballGap }), cx, by, { size: 10.5, color: rgba(CARD.ink, 0.6), align: 'center', weight: 700, spacing: 1.2, alpha: tail });
         }
       }
     }

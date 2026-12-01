@@ -1,0 +1,346 @@
+/* A match on a phone: the canvas sits between control bars, so no control covers the pitch, the players or the ball.
+   The body has `match-bars` during solo play and `match-dock` when the kick controls are part of the chance.
+   `:root body.match-bars` outranks the floating-control rules of styles.css. The screen sizes match phoneLayout.ts. */
+
+.match-strip {
+  display: none;
+}
+
+@media (max-aspect-ratio: 4/5) and (max-width: 600px) {
+  :root body.match-bars {
+    --bar-top: calc(62px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    --bar-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    background: #0b1430;
+  }
+
+  :root body.match-bars.match-dock {
+    --bar-bottom: calc(96px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+
+  /* The score row, and an offer (SKIP, the free magnet), each open a row of the top bar instead of sitting on the pitch. */
+  :root body.match-bars:has(.match-strip:not([hidden])) {
+    --bar-top: calc(98px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    --offer-top: calc(98px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  }
+
+  :root body.match-bars:has(.skip-chip:not([hidden])),
+  :root body.match-bars:has(.ability-bar:not([hidden]) .ability-help:not([hidden])) {
+    --bar-top: calc(112px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  }
+
+  :root body.match-bars:has(.match-strip:not([hidden])):has(.skip-chip:not([hidden])),
+  :root body.match-bars:has(.match-strip:not([hidden])):has(.ability-bar:not([hidden]) .ability-help:not([hidden])) {
+    --bar-top: calc(146px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  }
+
+  :root body.match-bars .match-strip:not([hidden]) {
+    position: fixed;
+    top: calc(64px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    right: 6px;
+    left: 6px;
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+    height: 30px;
+  }
+
+  :root body.match-bars #game {
+    height: calc(100% - var(--bar-top) - var(--bar-bottom));
+    margin-top: var(--bar-top);
+  }
+
+  :root body.match-bars .coin-pill {
+    top: calc(14px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    right: auto;
+    left: calc(8px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    gap: 5px;
+    padding: 6px 9px;
+    font-size: 12px;
+  }
+
+  :root body.match-bars .pause-button {
+    top: calc(9px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    right: calc(10px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+    bottom: auto;
+  }
+
+  /* The abilities: three small badges in the middle of the top bar, each with its price on it. */
+  :root body.match-bars .ability-bar {
+    top: calc(5px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    right: auto;
+    bottom: auto;
+    left: 50%;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 0;
+    transform: translateX(-50%);
+  }
+
+  :root body.match-bars .ability-card {
+    gap: 0;
+    width: 48px;
+    min-height: 54px;
+    padding: 0;
+  }
+
+  :root body.match-bars .ability-icon {
+    width: 42px;
+    height: 42px;
+  }
+
+  :root body.match-bars .ability-price {
+    gap: 2px;
+    margin-top: -9px;
+    z-index: 1;
+    padding: 2px 6px 1px 4px;
+    font-size: 10px;
+  }
+
+  :root body.match-bars .ability-price-coin {
+    width: 11px;
+    height: 11px;
+  }
+
+  :root body.match-bars .ability-help {
+    position: fixed;
+    top: var(--offer-top, calc(64px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))));
+    right: calc(10px - 50vw + 50%);
+    bottom: auto;
+    left: auto;
+    transform: none;
+    white-space: nowrap;
+  }
+
+  :root body.match-bars .skip-chip {
+    top: var(--offer-top, calc(64px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))));
+    right: auto;
+    bottom: auto;
+    left: calc(8px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+  }
+
+  /* After a goal the kick controls are gone: the result's buttons take their bar, off the pitch. */
+  :root body.match-bars .result {
+    bottom: calc(10px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  }
+
+  /* The kick controls: one low row across the bottom bar. */
+  :root body.match-bars .kick-dock {
+    bottom: calc(5px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    width: calc(100vw - 12px);
+    max-width: calc(100vw - 12px);
+    height: 86px;
+    padding: 5px 8px;
+    border-radius: 20px;
+    box-shadow: none;
+  }
+
+  :root body.match-bars .kick-modes {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  :root body.match-bars .kick-mode {
+    width: 56px;
+    height: 62px;
+  }
+
+  :root body.match-bars .kick-bend {
+    width: auto;
+    gap: 0;
+  }
+
+  :root body.match-bars .kick-curve {
+    height: 20px;
+  }
+
+  :root body.match-bars .kick-range {
+    height: 34px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+  :root body.match-bars {
+    --bar-left: calc(150px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    --bar-right: calc(68px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+    background: #0b1430;
+  }
+
+  :root body.match-bars.match-dock {
+    --bar-left: calc(178px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+  }
+
+  :root body.match-bars #game {
+    width: calc(100% - var(--bar-left) - var(--bar-right));
+    margin-left: var(--bar-left);
+  }
+
+  :root body.match-bars .coin-pill {
+    left: calc(8px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  :root body.match-bars .pause-button {
+    right: calc(12px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+    bottom: calc(10px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    width: 44px;
+    height: 44px;
+  }
+
+  /* The abilities: a slim column in the right bar, above the pause button. */
+  :root body.match-bars .ability-bar {
+    top: calc(6px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    right: calc(6px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+    gap: 6px;
+    padding: 0;
+    align-items: center;
+    transform: none;
+  }
+
+  :root body.match-bars .ability-card {
+    gap: 0;
+    width: 56px;
+    padding: 0;
+  }
+
+  :root body.match-bars .ability-icon {
+    width: 46px;
+    height: 46px;
+  }
+
+  :root body.match-bars .ability-price {
+    gap: 2px;
+    margin-top: -8px;
+    z-index: 1;
+    padding: 2px 6px 1px 4px;
+    font-size: 10px;
+  }
+
+  :root body.match-bars .ability-price-coin {
+    width: 11px;
+    height: 11px;
+  }
+
+  :root body.match-bars .ability-help {
+    position: fixed;
+    top: auto;
+    right: auto;
+    bottom: calc(10px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+
+  :root body.match-bars .kick-dock {
+    left: calc(6px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    bottom: calc(8px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    width: 166px;
+    gap: 4px;
+    zoom: 1;
+    padding: 6px 8px;
+    border-radius: 18px;
+    box-shadow: none;
+  }
+
+  :root body.match-bars .kick-mode {
+    height: 48px;
+  }
+
+  :root body.match-bars .kick-curve {
+    height: 22px;
+  }
+
+  /* The score row stacks under the coins in the left bar. */
+  :root body.match-bars .match-strip:not([hidden]) {
+    position: fixed;
+    top: calc(52px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    left: calc(6px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    width: 138px;
+  }
+
+  :root body.match-bars.match-dock .match-strip:not([hidden]) {
+    width: 166px;
+  }
+
+  :root body.match-bars .skip-chip {
+    top: calc(168px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    right: auto;
+    bottom: auto;
+    left: calc(8px + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+  }
+}
+
+/* The look of the row: a pill for each star, the one to play for lit, and a pip for each kick left. */
+.match-strip {
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.1;
+}
+
+.ms-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 3px 7px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+
+.ms-seg.is-next {
+  background: rgba(255, 200, 58, 0.18);
+  border-color: rgba(255, 200, 58, 0.6);
+}
+
+.ms-seg.is-won {
+  color: var(--sun);
+}
+
+.ms-stars {
+  flex: none;
+  color: rgba(255, 200, 58, 0.5);
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  letter-spacing: -1px;
+}
+
+.is-next > .ms-stars,
+.is-won > .ms-stars {
+  color: var(--sun);
+}
+
+.ms-label {
+  overflow: hidden;
+}
+
+.ms-pips {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.ms-kicks {
+  padding: 0 4px;
+}
+
+.ms-pip {
+  width: 9px;
+  height: 9px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-radius: 50%;
+}
+
+.ms-pip.is-left {
+  background: #fff;
+  border-color: #fff;
+}

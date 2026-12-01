@@ -163,7 +163,19 @@ export function wireFeedback(g: Game): void {
   });
 
   events.on('MECHANIC', (e) => {
-    sounds.mechanic(e.kind, e.strength);
+    if (e.kind === 'save' && e.human) {
+      sounds.keeperSave(e.strength);
+      popups.spawn('SAVE!', e.x, e.y - 58, 38, C.sun, 0.8);
+      particles.dust(e.x, e.y, 0, 1, 18, C.white);
+      particles.ring(e.x, e.y, 100, C.sun, 0.4);
+      camera.addTrauma(0.55);
+      camera.punchZoom(0.1, e.x, e.y);
+      time.hitStop(0.09);
+      return;
+    }
+    if (e.look === 'drum' && e.kind === 'bumper') sounds.drum(e.strength);
+    else if (e.look === 'mimi' && e.kind === 'tackle') sounds.looseCat(e.strength);
+    else sounds.mechanic(e.kind, e.strength);
     const b = ball.body;
     const s = Math.max(0.4, e.strength);
     switch (e.kind) {
@@ -255,6 +267,14 @@ export function wireFeedback(g: Game): void {
         camera.punchZoom(0.05, e.x, e.y);
         break;
       case 'clink':
+        break;
+      case 'tackle':
+        particles.dust(e.x, e.y, 0, 1, 14, C.stone);
+        camera.addTrauma(0.25);
+        break;
+      case 'hot':
+        // The pass ran past a teammate: say why.
+        popups.spawn('TOO HOT!', e.x, e.y - 56, 30, C.orange, 0.8);
         break;
       case 'burn': {
         // Something stood in the way of a burning ball. It no longer does.

@@ -1,0 +1,123 @@
+/* THE DREAM's cards: the story card of a new stage, and the missions sheet. Drawn in code, night-blue like the hub. */
+.story-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: linear-gradient(180deg, #0b1430 0%, #0f1f45 55%, #12305a 100%);
+  color: #fff;
+  font-family: 'Bungee', 'Lalezar', 'Arial Black', system-ui, sans-serif;
+}
+
+.story-screen[hidden] {
+  display: none;
+}
+
+.story-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 420px;
+  text-align: center;
+}
+
+.story-of {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.story-name {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 400;
+  color: var(--sun);
+}
+
+.story-shirt svg {
+  display: block;
+  width: 140px;
+  height: 140px;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.35));
+}
+
+.story-line {
+  margin: 4px 0;
+  font-family: 'Lalezar', 'Bungee', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.story-title {
+  margin: 0;
+  font-size: 15px;
+  color: var(--sun);
+}
+
+.story-body .world-continue {
+  margin-top: 8px;
+  min-height: 52px;
+  min-width: 180px;
+}
+
+.mission-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  color: #fff;
+}
+
+.mission-row.is-done {
+  border-color: rgba(76, 225, 108, 0.5);
+}
+
+.mission-text {
+  font-size: 14px;
+  color: var(--sun);
+}
+
+.mission-n {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.mission-bar {
+  grid-column: 1 / -1;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.mission-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #ffe680, #ffc83a 55%, #f5a01c);
+  border-radius: 999px;
+}
+
+.mission-row.is-done .mission-fill {
+  background: #4ce16c;
+}
+
+.mission-bonus {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--sun);
+}
+
+.mission-bonus.is-done {
+  color: #4ce16c;
+}

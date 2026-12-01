@@ -1,33 +1,23 @@
 import { ICONS, type IconName } from './GameIcons';
 import starUrl from '../assets/ui/arcade-star.png';
 import coinUrl from '../assets/ui/arcade-coin.png';
-import stadiumsIcon from '../assets/icons/menu-stadiums.webp';
-import ballsIcon from '../assets/icons/menu-balls.webp';
-import leagueIcon from '../assets/icons/menu-league.webp';
-import storeIcon from '../assets/icons/menu-store.webp';
 import { lang, tr, type Lang } from '../core/i18n';
-import { chapterOf } from '../progression/Progression';
 import type { Division, SeasonResult, StandingRow } from '../progression/League';
 import type { Boost } from '../abilities/Cards';
 import { cardOf } from '../abilities/Cards';
-import { UPGRADE_MAX, type UpgradeId } from '../progression/Upgrades';
+import type { UpgradeId } from '../progression/Upgrades';
 import { ABILITY_ICON } from './abilityIcons';
-import { logoSvg } from './Logo';
+import { CareerHub, type HubInfo } from './hub/CareerHub';
+import { Locker, type LockerInfo, type LockerTab } from './locker/Locker';
+import { shirtSvg } from './hub/shirt';
+import './cards.css';
+import type { Kit } from '../../data/clubs';
+import type { Stage } from '../../data/career';
 import { sphereSnapshot } from '../rendering/SphereBall';
 import type { TextureId } from '../ball/Skins';
-
-/** A menu shortcut's picture: the illustration itself, in the square the old icon took. */
-function pictureArt(src: string): HTMLElement {
-  const art = document.createElement('span');
-  art.className = 'menu-shortcut-art menu-shortcut-icon';
-  const img = document.createElement('img');
-  img.className = 'menu-shortcut-picture';
-  img.src = src;
-  img.alt = '';
-  img.draggable = false;
-  art.append(img);
-  return art;
-}
+import type { Gift } from '../progression/Gifts';
+import { LEAGUE_ENABLED } from '../progression/League';
+import type { NextLine } from '../progression/Progression';
 
 export interface SkinTile {
   id: string;
@@ -41,15 +31,19 @@ export interface SkinTile {
 }
 
 export interface OverlayHandlers {
-  play(): void;
   resume(): void;
   restart(): void;
   pause(): void;
   home(): void;
   /** Portals without duels (their server lives elsewhere) hide the tile. */
   canDuel(): boolean;
-  /** FRENZY: start an endless run. */
-  frenzy(): void;
+  /** GOAL RUSH: start a run. */
+  rush(): void;
+  /** MATCHDAY: play today's match. */
+  matchday(): void;
+  /** Today's gift while it is unclaimed. */
+  gift(): GiftInfo | null;
+  claimGift(): void;
   /** A rewarded ad for coins, from the pause menu. */
   reward(): void;
   levels(): void;
@@ -71,8 +65,18 @@ export interface OverlayHandlers {
   stars(): { n: number; max: number };
   /** Everything the main menu shows besides its fixed buttons. */
   menuInfo(): MenuInfo;
-  /** What the store sells and what the player has. */
-  store(): StoreInfo;
+  /** What the career hub shows: the player, the road, the next chance, the tiles. */
+  hubInfo(): HubInfo;
+  /** Today's missions. */
+  missionsInfo(): MissionsInfo;
+  /** PLAY: straight into the next chance. */
+  play(): void;
+  /** What the locker shows: the gear, the travel tickets and the boosts. */
+  lockerInfo(): LockerInfo;
+  /** Buys a stage's travel ticket; false when it cannot. */
+  buyTicket(stage: Stage): boolean;
+  /** Whether the store has opened yet: it waits until World 1 is done. */
+  shopOpen(): boolean;
   /** Buys the next level of an upgrade; false when it cannot. */
   buyUpgrade(id: UpgradeId): boolean;
   /** Buys `count` charges of an ability; false when the coins are short. */
@@ -82,12 +86,6 @@ export interface OverlayHandlers {
   claimSeasonPrize(): void;
 }
 
-/** The store screen: shot upgrades with their level and next price, and abilities to stock up on. */
-export interface StoreInfo {
-  coins: number;
-  upgrades: { id: UpgradeId; name: string; hint: string; level: number; price: number | null }[];
-  abilities: { id: Boost; owned: number; single: number; pack: number }[];
-}
 
 /** STREET LEAGUE as the screen shows it: the division, the days left, the table, the prizes, and the last season's result while unclaimed. */
 export interface LeagueInfo {
@@ -104,9 +102,8 @@ export interface MenuInfo {
   stars: { n: number; max: number };
   coins: number;
   /** The match LET'S PLAY continues at: its number (1-based) and its stadium's name. */
-  continueNumber: number;
-  /** The level Continue goes to is one of the tutorial lessons. */
-  lesson: boolean;
+  /** World and chance, like 1-4. */
+  continueNumber: string;
   continueName: string;
   /** A ball has unlocked that the player has not been told about. */
   newBall: boolean;
@@ -114,11 +111,31 @@ export interface MenuInfo {
   club: { level: number; xp: number; need: number };
   /** STREET LEAGUE: the table, the prizes, and any season result whose prize is unclaimed. */
   league: LeagueInfo;
-  /** FRENZY: whether it is open, and the best streak. */
-  frenzy: { unlocked: boolean; best: number };
+  /** GOAL RUSH: whether it is open (and after which chance it opens), and the most goals in a run. */
+  rush: { unlocked: boolean; after: string; best: number };
+  /** MATCHDAY: the days in a row still held, and whether today's match is done. */
+  matchday: { streak: number; played: boolean };
 }
 
-/** WORLD COMPLETE, as the panel shows it: the world, its stars, its reward, and a preview of the next world. */
+/** WORLD COMPLETE, as the panel shows it: the world, its stars, its reward, and the stadium that comes next. */
+export interface GiftInfo {
+  gift: Gift;
+  tomorrow: Gift;
+}
+
+export interface FullTimeInfo {
+  home: number;
+  away: number;
+  /** English club names; `tr()` translates them. */
+  club: string;
+  tomorrow: string;
+  /** What this match paid: 0 when the day's match had already been played. */
+  coins: number;
+  won: boolean;
+  streak: number;
+  next: NextLine;
+}
+
 export interface WorldInfo {
   world: number;
   /** English; `tr()` translates it. */
@@ -127,9 +144,29 @@ export interface WorldInfo {
   max: number;
   reward: number;
   trophies: number;
-  nextTitle: string | null;
-  /** The next world's theme, as a label (English; `tr()` translates it). */
-  nextTheme: string | null;
+  /** How many worlds there are, so trophies read as "n of all". */
+  worlds: number;
+  /** The ticket to the next stage, or null after the World Final. */
+  nextTicket: { name: string; price: number } | null;
+  /** The World Final is won: the player is the champion. */
+  champion: boolean;
+}
+
+/** A stage's story card: the stage, its kit, the line, and the player's new title. */
+export interface StoryInfo {
+  stage: number;
+  of: number;
+  name: string;
+  title: string;
+  line: string;
+  kit: Kit;
+}
+
+/** Today's missions, as the missions sheet shows them. */
+export interface MissionsInfo {
+  list: { label: string; target: number; progress: number; done: boolean }[];
+  coins: number;
+  bonus: { coins: number; done: boolean };
 }
 
 export interface LevelTile {
@@ -143,21 +180,10 @@ export interface LevelTile {
   unlocked: boolean;
   /** The next star still to win here and the Crazy Score it needs; absent at three stars. */
   next?: { star: number; target: number };
-  /** Set when the chapter's star gate is the only thing keeping this level shut. */
-  gate?: { need: number; have: number };
   /** The level's coin has not been collected yet. */
   coin?: boolean;
   /** The match is its world's boss: a red BOSS badge on the tile. */
   boss?: boolean;
-  /** The match's bonus objective has been met: a medal on the tile. */
-  bonus?: boolean;
-}
-
-/** One chapter's gate, for the header on the map: stars asked, stars had, and whether it blocks. */
-export interface ChapterGate {
-  need: number;
-  have: number;
-  open: boolean;
 }
 
 /** The arcade star sprite used wherever a star shows in the DOM. */
@@ -168,7 +194,6 @@ const starSprite = (): HTMLImageElement => {
   img.draggable = false;
   return img;
 };
-
 
 
 /** The Free Kicks tile's picture: a goal, a wall of three and a ball curling round it. Pure decoration. */
@@ -250,34 +275,32 @@ export class Overlay {
   private readonly levels: HTMLElement;
   private readonly settings: HTMLElement;
   private readonly skins: HTMLElement;
-  private readonly storeScreen: HTMLElement;
   private readonly worldScreen: HTMLElement;
   private readonly worldBody: HTMLElement;
-  private readonly frenzyButton: HTMLButtonElement;
-  private readonly frenzyBest: HTMLElement;
+  private readonly worldHeading: HTMLElement;
+  private readonly hub: CareerHub;
+  /** Where BACK on the balls screen leads. */
+  private skinsFrom: 'menu' | 'store' = 'menu';
+  private readonly runOverHeading: HTMLElement;
   private readonly runOverScreen: HTMLElement;
   private readonly runOverBody: HTMLElement;
+  private readonly lockerScreen: HTMLElement;
+  private readonly storyScreen: HTMLElement;
+  private readonly storyBody: HTMLElement;
+  private readonly missionsScreen: HTMLElement;
+  private readonly missionsBody: HTMLElement;
+  private readonly locker: Locker;
   private readonly leagueScreen: HTMLElement;
   private readonly leagueBody: HTMLElement;
   private readonly resultScreen: HTMLElement;
   private readonly resultBody: HTMLElement;
-  private readonly storeBody: HTMLElement;
-  private readonly storeCoins: HTMLElement;
   private readonly levelBody: HTMLElement;
   private readonly levelProgress: HTMLElement;
   private readonly skinGrid: HTMLElement;
   private readonly skinProgress: HTMLElement;
-  private readonly starCount: HTMLElement;
-  private readonly starText: HTMLElement;
-  private readonly coinText: HTMLElement;
-  private readonly clubLabel: HTMLElement;
-  private readonly clubFill: HTMLElement;
-  private readonly continueLine: HTMLElement;
-  private readonly ballsDot: HTMLElement;
   private readonly sound: HTMLInputElement;
   private readonly music: HTMLInputElement;
   private readonly pauseButton: HTMLButtonElement;
-  private readonly playButton: HTMLButtonElement;
   private readonly result: HTMLElement;
   private readonly nextButton: HTMLButtonElement;
   /** The NEXT MATCH ring's fill, 0 to 1, or -1 when there is no ring. */
@@ -298,94 +321,19 @@ export class Overlay {
     private readonly handlers: OverlayHandlers,
   ) {
     this.menu = el('div', 'screen menu menu-bg');
-
-    const top = el('div', 'menu-top');
-    const gear = button('menu-gear', '', () => this.showSettings());
-    gear.setAttribute('aria-label', tr('SETTINGS'));
-    gear.innerHTML = ICONS.gear;
-    const coinPill = el('p', 'star-count coin-count');
-    const coinIcon = el('span', 'star-count-icon');
-    const coinImg = document.createElement('img');
-    coinImg.src = coinUrl;
-    coinImg.alt = '';
-    coinImg.draggable = false;
-    coinIcon.append(coinImg);
-    this.coinText = el('span', 'star-count-text');
-    coinPill.append(coinIcon, this.coinText);
-    this.starCount = el('p', 'star-count');
-    const starIcon = el('span', 'star-count-icon');
-    starIcon.append(starSprite());
-    this.starText = el('span', 'star-count-text');
-    this.starCount.append(starIcon, this.starText);
-    const topRight = el('div', 'menu-top-right');
-    topRight.append(coinPill, this.starCount);
-    // CLUB LEVEL: a thin bar under the coin and star pills.
-    const clubBar = el('div', 'club-bar');
-    this.clubLabel = el('span', 'club-label');
-    const clubTrack = el('div', 'club-track');
-    this.clubFill = el('span', 'club-fill');
-    clubTrack.append(this.clubFill);
-    clubBar.append(this.clubLabel, clubTrack);
-    const meters = el('div', 'menu-meters');
-    meters.append(topRight, clubBar);
-    top.append(gear, meters);
-
-    const mark = el('h1', 'menu-logo');
-    mark.setAttribute('aria-label', 'Crazy Kora');
-    mark.dir = 'ltr';
-    // The wordmark is drawn as a vector, so it is sharp on every screen.
-    mark.innerHTML = logoSvg('menu-logo-art');
-
-    // The hero action: continue the campaign where the player left off.
-    const hero = el('div', 'menu-actions');
-    const play = button('menu-play', '', handlers.play);
-    play.setAttribute('aria-label', tr('PLAY'));
-    this.playButton = play;
-    // A real button rather than a picture of one: the play sticker, the words, an arrow.
-    const playIcon = el('span', 'menu-play-icon');
-    playIcon.innerHTML = ICONS.play;
-    play.append(playIcon, el('span', 'menu-play-label', "LET'S PLAY"), el('span', 'menu-play-arrow', '➜'));
-    this.continueLine = el('p', 'menu-continue');
-    hero.append(play, this.continueLine);
-
-    // The two shelves: the stadiums (the matches) and the balls.
-    const shortcuts = el('div', 'menu-shortcuts');
-    const stadiums = button('menu-shortcut menu-shortcut-stadiums', '', handlers.levels);
-    stadiums.setAttribute('aria-label', tr('STADIUMS'));
-    const stadiumsArt = pictureArt(stadiumsIcon);
-    stadiums.append(stadiumsArt, el('span', 'menu-shortcut-label', 'STADIUMS'));
-    const ballsButton = button('menu-shortcut menu-shortcut-balls', '', () => this.showSkins());
-    ballsButton.setAttribute('aria-label', tr('BALLS'));
-    const ballsArt = pictureArt(ballsIcon);
-    this.ballsDot = el('span', 'menu-new-dot');
-    this.ballsDot.hidden = true;
-    ballsButton.append(ballsArt, el('span', 'menu-shortcut-label', 'BALLS'), this.ballsDot);
-    const storeButton = button('menu-shortcut menu-shortcut-store', '', () => this.showStore());
-    storeButton.setAttribute('aria-label', tr('STORE'));
-    const storeArt = pictureArt(storeIcon);
-    storeButton.append(storeArt, el('span', 'menu-shortcut-label', 'STORE'));
-    // STREET LEAGUE: the fourth card, with the trophy sticker. On a phone the four go in a 2 x 2 grid.
-    const leagueButton = button('menu-shortcut menu-shortcut-league', '', () => this.showLeague());
-    leagueButton.setAttribute('aria-label', tr('LEAGUE'));
-    const leagueArt = pictureArt(leagueIcon);
-    leagueButton.append(leagueArt, el('span', 'menu-shortcut-label', 'LEAGUE'));
-    shortcuts.append(stadiums, ballsButton, storeButton, leagueButton);
-
-    // A duel against a friend, where the server is reachable.
-    const secondary = el('div', 'menu-secondary');
-    if (handlers.canDuel()) secondary.append(button('menu-duel', 'DUEL A FRIEND', handlers.duel));
-    // FRENZY: the big secondary button, once match 4 has been cleared; its best streak shows under the name.
-    this.frenzyButton = button('menu-frenzy', '', () => handlers.frenzy());
-    this.frenzyBest = el('span', 'menu-frenzy-best', '');
-    this.frenzyButton.append(el('span', 'menu-frenzy-label', 'FRENZY'), this.frenzyBest);
-    this.frenzyButton.hidden = true;
-    secondary.append(this.frenzyButton);
-
-    const menuPanel = el('div', 'menu-panel');
-    menuPanel.append(mark, hero, shortcuts, secondary);
-    const frame = el('div', 'menu-frame');
-    frame.append(top, menuPanel);
-    this.menu.append(frame);
+    // THE DREAM's career hub: the player's card, the road, the main button and the four tiles.
+    this.hub = new CareerHub({
+      play: () => handlers.play(),
+      travel: () => this.showLocker('travel'),
+      map: () => handlers.levels(),
+      rush: () => handlers.rush(),
+      matchday: () => handlers.matchday(),
+      missions: () => this.showMissions(),
+      locker: () => this.showLocker(),
+      settings: () => this.showSettings(),
+      duel: () => handlers.duel(),
+    });
+    this.menu.append(this.hub.el);
     this.settingsFrom = this.menu;
 
     this.pause = el('div', 'screen pause');
@@ -437,15 +385,19 @@ export class Overlay {
     const balls = el('div', 'sheet sheet-wide');
     this.skinProgress = el('p', 'skin-progress');
     this.skinGrid = el('div', 'grid');
-    balls.append(el('h2', 'panel-title', 'BALLS'), this.skinProgress, this.skinGrid, backButton('btn btn-ghost', () => this.showMenu()));
+    balls.append(el('h2', 'panel-title', 'BALLS'), this.skinProgress, this.skinGrid, backButton('btn btn-ghost', () => (this.skinsFrom === 'store' ? this.showLocker() : this.showMenu())));
     this.skins.append(balls);
 
-    this.storeScreen = el('div', 'screen levels store');
-    const storeSheet = el('div', 'sheet sheet-wide store-sheet');
-    this.storeCoins = el('p', 'store-wallet');
-    this.storeBody = el('div', 'store-body');
-    storeSheet.append(el('h2', 'panel-title', 'STORE'), this.storeCoins, this.storeBody, backButton('btn btn-ghost', () => this.showMenu()));
-    this.storeScreen.append(storeSheet);
+    this.lockerScreen = el('div', 'screen levels store');
+    this.locker = new Locker({
+      info: () => this.handlers.lockerInfo(),
+      buyGear: (id) => this.handlers.buyUpgrade(id),
+      buyTicket: (stage) => this.handlers.buyTicket(stage),
+      buyBoosts: (id, count) => this.handlers.buyAbilities(id, count),
+      balls: () => this.showSkins('store'),
+      back: () => this.showMenu(),
+    });
+    this.lockerScreen.append(this.locker.el);
     // STREET LEAGUE: the table, with BACK always under it.
     this.leagueScreen = el('div', 'screen levels league');
     const leagueSheet = el('div', 'sheet sheet-wide league-sheet');
@@ -462,17 +414,29 @@ export class Overlay {
     this.worldScreen = el('div', 'screen levels world');
     const worldSheet = el('div', 'sheet sheet-wide world-sheet');
     this.worldBody = el('div', 'world-body');
-    worldSheet.append(el('h2', 'panel-title', 'WORLD COMPLETE'), this.worldBody);
+    this.worldHeading = el('h2', 'panel-title', 'STAGE COMPLETE');
+    worldSheet.append(this.worldHeading, this.worldBody);
     this.worldScreen.append(worldSheet);
-    // RUN OVER: a FRENZY run has ended: its streak, score, the best streak, and the coins it paid.
+    // RUN OVER: a GOAL RUSH run has ended: its goals, the best run, and the coins it paid.
     this.runOverScreen = el('div', 'screen levels world');
     const runOverSheet = el('div', 'sheet sheet-wide world-sheet');
     this.runOverBody = el('div', 'world-body');
-    runOverSheet.append(el('h2', 'panel-title', 'RUN OVER'), this.runOverBody);
+    this.runOverHeading = el('h2', 'panel-title', 'RUN OVER');
+    runOverSheet.append(this.runOverHeading, this.runOverBody);
     this.runOverScreen.append(runOverSheet);
+    // THE STORY CARD: a new stage begins, with its kit drawn large and the line.
+    this.storyScreen = el('div', 'screen story-screen');
+    this.storyBody = el('div', 'story-body');
+    this.storyScreen.append(this.storyBody);
+    // THE MISSIONS SHEET: today's three, their progress, and the bonus for all three.
+    this.missionsScreen = el('div', 'screen levels world');
+    const missionsSheet = el('div', 'sheet sheet-wide world-sheet');
+    this.missionsBody = el('div', 'world-body');
+    missionsSheet.append(el('h2', 'panel-title', 'MISSIONS'), this.missionsBody);
+    this.missionsScreen.append(missionsSheet);
 
-    root.append(this.menu, this.pause, this.levels, this.settings, this.skins, this.storeScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen);
-    this.screens = [this.menu, this.pause, this.levels, this.settings, this.skins, this.storeScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen];
+    root.append(this.menu, this.pause, this.levels, this.settings, this.skins, this.lockerScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen, this.storyScreen, this.missionsScreen);
+    this.screens = [this.menu, this.pause, this.levels, this.settings, this.skins, this.lockerScreen, this.leagueScreen, this.resultScreen, this.worldScreen, this.runOverScreen, this.storyScreen, this.missionsScreen];
 
     this.pauseButton = button('pause-button', '', handlers.pause);
     this.pauseButton.setAttribute('aria-label', 'Pause');
@@ -512,7 +476,7 @@ export class Overlay {
     for (const s of this.screens) s.hidden = s !== screen;
     this.root.classList.toggle('is-open', screen !== null);
     if (screen) this.result.hidden = true;
-    if (screen === this.menu) this.playButton.focus({ preventScroll: true });
+    if (screen === this.menu) this.hub.focusPlay();
     else screen?.querySelector('button')?.focus({ preventScroll: true });
   }
 
@@ -528,13 +492,20 @@ export class Overlay {
 
   /** True while the stadium list or the balls screen is up: menus, where the match's sound stops. */
   get inMenus(): boolean {
-    return this.root.classList.contains('is-open') && (!this.levels.hidden || !this.skins.hidden || !this.storeScreen.hidden || !this.leagueScreen.hidden || !this.resultScreen.hidden);
+    return this.root.classList.contains('is-open') && (!this.levels.hidden || !this.skins.hidden || !this.lockerScreen.hidden || !this.leagueScreen.hidden || !this.resultScreen.hidden);
   }
 
   showMenu(): void {
     const info = this.refreshMenu();
     // A season that has just ended comes first, until its prize is claimed.
-    this.show(info.league.pending ? this.resultScreen : this.menu);
+    this.show(LEAGUE_ENABLED && info.league.pending ? this.resultScreen : this.menu);
+    // The first visit to the menu on a day brings that day's gift.
+    const gift = this.handlers.gift();
+    if (gift)
+      this.showGift(gift, () => {
+        this.handlers.claimGift();
+        this.showMenu();
+      });
   }
 
   showPause(): void {
@@ -600,21 +571,11 @@ export class Overlay {
   /** Redraws everything the menu shows from the current save. Cheap; called whenever any of it may have changed. */
   refreshMenu(): MenuInfo {
     const info = this.handlers.menuInfo();
-    this.starText.textContent = tr('{n} / {max}', { n: info.stars.n, max: info.stars.max });
-    this.starCount.setAttribute('aria-label', tr('STARS {n} / {max}', { n: info.stars.n, max: info.stars.max }));
-    this.coinText.textContent = String(info.coins);
-    this.coinText.parentElement?.setAttribute('aria-label', tr('{n} COINS', { n: info.coins }));
-    this.continueLine.textContent = `${tr(info.lesson ? 'LESSON {n}' : 'MATCH {n}', { n: info.continueNumber })} · ${tr(info.continueName)}`;
-    this.playButton.setAttribute('aria-label', `${tr('PLAY')}, ${this.continueLine.textContent}`);
-    this.ballsDot.hidden = !info.newBall;
-    const club = info.club;
-    this.clubLabel.textContent = tr('CLUB LV {n}', { n: club.level });
-    this.clubFill.style.width = `${Math.min(100, Math.round((club.xp / club.need) * 100))}%`;
-    this.clubLabel.parentElement?.setAttribute('aria-label', `${tr('CLUB LV {n}', { n: club.level })}, ${club.xp} / ${club.need}`);
-    this.renderLeague(info.league);
-    this.renderResult(info.league.pending);
-    this.frenzyButton.hidden = !info.frenzy.unlocked;
-    this.frenzyBest.textContent = tr('BEST {n}', { n: info.frenzy.best });
+    this.hub.render(this.handlers.hubInfo());
+    if (LEAGUE_ENABLED) {
+      this.renderLeague(info.league);
+      this.renderResult(info.league.pending);
+    }
     return info;
   }
 
@@ -643,94 +604,13 @@ export class Overlay {
     this.showToast(tr('PROGRESS ERASED'), '', () => {}, 2400);
   }
 
-  /** The store: shot upgrades (three levels each) and abilities to stock up on, paid in coins. */
-  private showStore(): void {
-    const info = this.handlers.store();
-    const coinImg = (): HTMLImageElement => {
-      const img = document.createElement('img');
-      img.src = coinUrl;
-      img.alt = '';
-      img.draggable = false;
-      img.className = 'store-coin';
-      return img;
-    };
-    this.storeCoins.replaceChildren(coinImg(), el('span', 'store-wallet-n', String(info.coins)));
-    this.storeCoins.setAttribute('aria-label', tr('{n} COINS', { n: info.coins }));
-
-    // A price button: the coin and the number, or MAX. Short of coins it shakes and says how many more.
-    const priceButton = (cls: string, price: number | null, label: string, buy: () => boolean): HTMLButtonElement => {
-      const b = button(`btn ${cls} store-buy`, '', () => {
-        if (price === null) return;
-        if (buy()) {
-          this.showStore();
-          return;
-        }
-        b.classList.remove('is-short');
-        void b.offsetWidth;
-        b.classList.add('is-short');
-        this.showToast(tr('NEED {n} MORE COINS', { n: price - this.handlers.store().coins }), '', () => {}, 2200);
-      });
-      if (price === null) {
-        b.append(el('span', 'btn-label', 'MAX'));
-        b.disabled = true;
-      } else {
-        if (label) b.append(el('span', 'store-buy-count', label));
-        b.append(coinImg(), el('span', 'btn-label', String(price)));
-        b.classList.toggle('is-dear', price > info.coins);
-      }
-      return b;
-    };
-
-    const row = (art: HTMLElement, title: string, sub: HTMLElement, buys: HTMLElement[]): HTMLElement => {
-      const r = el('div', 'store-row');
-      const words = el('div', 'store-words');
-      words.append(el('span', 'store-name', title), sub);
-      const actions = el('div', 'store-actions');
-      actions.append(...buys);
-      r.append(art, words, actions);
-      return r;
-    };
-
-    const upgrades = info.upgrades.map((u) => {
-      const art = el('span', 'store-art');
-      art.innerHTML = ICONS[u.id];
-      const sub = el('span', 'store-sub');
-      const pips = el('span', 'store-pips');
-      for (let i = 0; i < UPGRADE_MAX; i++) pips.append(el('span', i < u.level ? 'store-pip is-on' : 'store-pip'));
-      sub.append(pips, el('span', 'store-hint', u.hint));
-      return row(art, u.name, sub, [priceButton('btn-primary', u.price, '', () => this.handlers.buyUpgrade(u.id))]);
-    });
-
-    const abilities = info.abilities.map((a) => {
-      const art = el('span', 'store-art store-art-ability');
-      const img = document.createElement('img');
-      img.src = ABILITY_ICON[a.id];
-      img.alt = '';
-      img.draggable = false;
-      art.append(img);
-      const sub = el('span', 'store-sub');
-      sub.append(el('span', a.owned > 0 ? 'store-owned is-some' : 'store-owned', tr('OWNED {n}', { n: a.owned })));
-      return row(art, cardOf(a.id).name, sub, [
-        priceButton('btn-sun', a.single, '×1', () => this.handlers.buyAbilities(a.id, 1)),
-        priceButton('btn-sun', a.pack, '×5', () => this.handlers.buyAbilities(a.id, 5)),
-      ]);
-    });
-
-    this.storeBody.replaceChildren(
-      el('h3', 'chapter-title', 'SHOT UPGRADES'),
-      ...upgrades,
-      el('h3', 'chapter-title', 'ABILITIES'),
-      el('p', 'store-note', 'ONE FOR EACH SHOT. USED BEFORE COINS.'),
-      ...abilities,
-    );
-    this.show(this.storeScreen);
+  /** THE LOCKER: gear, travel tickets, boosts and balls, on the tab asked for. */
+  showLocker(tab: LockerTab = 'gear'): void {
+    this.locker.show(tab);
+    this.show(this.lockerScreen);
   }
 
   /** STREET LEAGUE: the table, from the menu's info as it stands now. */
-  private showLeague(): void {
-    this.refreshMenu();
-    this.show(this.leagueScreen);
-  }
 
   /** STREET LEAGUE: the division, the days left, the table with promotion and relegation, and the prizes. */
   private renderLeague(league: LeagueInfo): void {
@@ -786,19 +666,109 @@ export class Overlay {
     );
   }
 
-  /** RUN OVER: the stats of a FRENZY run, with AGAIN (a new run) and MENU. */
-  showRunOver(stats: { streak: number; score: number; best: number; coins: number; goals: number }, onAgain: () => void, onMenu: () => void): void {
+  /** RUN OVER: the goals of a GOAL RUSH run, with AGAIN (a new run), MENU, and `onExtra` for one more life. */
+  showRunOver(stats: { goals: number; best: number; coins: number; next: NextLine }, onAgain: () => void, onMenu: () => void, onExtra?: () => void): void {
+    this.runOverHeading.textContent = tr('RUN OVER');
+    const leave = (then: () => void) => (): void => {
+      this.show(null);
+      then();
+    };
+    const extra: HTMLElement[] = [];
+    if (onExtra) {
+      // The card stays until the ad has paid: a failed ad leaves the player where they were.
+      const life = button('btn btn-sun run-life', '', onExtra);
+      life.textContent = `${tr('+1 LIFE')} \u25b6`;
+      life.setAttribute('aria-label', `${tr('+1 LIFE')}. ${tr('WATCH AN AD')}`);
+      extra.push(life);
+    }
     this.runOverBody.replaceChildren(
-      el('p', 'world-stars', tr('STREAK {n}', { n: stats.streak })),
-      el('p', 'world-name', tr('SCORE {n}', { n: stats.score })),
-      el('p', 'world-stars', tr('BEST STREAK {n}', { n: stats.best })),
-      el('p', 'world-stars', tr('GOALS {n}', { n: stats.goals })),
+      el('p', 'world-name', tr('GOALS {n}', { n: stats.goals })),
+      el('p', 'world-stars', tr('BEST {n}', { n: stats.best })),
       el('p', 'world-reward', tr('COINS EARNED +{n}', { n: stats.coins })),
-      button('btn btn-primary run-again', 'AGAIN', () => {
-        this.show(null);
-        onAgain();
-      }),
-      button('btn btn-ghost run-menu', 'MENU', () => {
+      this.nextRow(stats.next),
+      ...extra,
+      button('btn btn-primary run-again', 'AGAIN', leave(onAgain)),
+      button('btn btn-ghost run-menu', 'MENU', leave(onMenu)),
+    );
+    this.show(this.runOverScreen);
+  }
+
+  /** STAGE COMPLETE: the trophy, the stage's name, its stars, its reward, and the ticket that comes next. */
+  showWorld(info: WorldInfo, onContinue: () => void): void {
+    this.worldHeading.textContent = tr('STAGE COMPLETE');
+    const trophy = el('div', 'world-trophy');
+    trophy.innerHTML = ICONS.trophy;
+    const next = info.champion
+      ? el('p', 'world-next-label', tr('YOU ARE THE WORLD CHAMPION'))
+      : info.nextTicket
+        ? el('p', 'world-next-label', tr('NEXT: {ticket} · {price}', { ticket: tr(info.nextTicket.name), price: info.nextTicket.price }))
+        : el('p', 'world-next-label', tr('ALL STAGES DONE'));
+    this.worldBody.replaceChildren(
+      trophy,
+      el('p', 'world-name', tr(info.title)),
+      el('p', 'world-stars', tr('STARS {n} / {max}', { n: info.stars, max: info.max })),
+      el('p', 'world-reward', tr('+{n} COINS', { n: info.reward })),
+      next,
+      el('p', 'world-trophies', tr('WORLD TROPHIES {n} / {max}', { n: info.trophies, max: info.worlds })),
+      this.worldContinue(onContinue),
+    );
+    this.show(this.worldScreen);
+  }
+
+  /** THE STORY CARD of a stage: the stage, the kit drawn large, the line, and the player's new title. */
+  showStory(info: StoryInfo, onContinue: () => void): void {
+    this.storyBody.innerHTML = `
+      <p class="story-of">${tr('STAGE {n} / {max}', { n: info.stage, max: info.of })}</p>
+      <h2 class="story-name">${tr(info.name)}</h2>
+      <div class="story-shirt">${shirtSvg(info.kit, 10, 140)}</div>
+      <p class="story-line">${tr(info.line)}</p>
+      <p class="story-title">${tr('YOU ARE NOW: {title}', { title: tr(info.title) })}</p>`;
+    this.storyBody.append(this.worldContinue(onContinue));
+    this.show(this.storyScreen);
+  }
+
+  /** TODAY'S MISSIONS: each one's line and progress, and the bonus for all three. */
+  showMissions(): void {
+    const info = this.handlers.missionsInfo();
+    this.missionsBody.innerHTML = info.list
+      .map(
+        (m) => `<div class="mission-row${m.done ? ' is-done' : ''}">
+          <span class="mission-text">${tr(m.label, { n: m.target })}</span>
+          <span class="mission-bar"><span class="mission-fill" style="width:${Math.min(100, Math.round((m.progress / m.target) * 100))}%"></span></span>
+          <span class="mission-n">${Math.min(m.progress, m.target)} / ${m.target}</span>
+        </div>`,
+      )
+      .join('') + `<p class="mission-bonus${info.bonus.done ? ' is-done' : ''}">${tr('ALL THREE: +{n}', { n: info.bonus.coins })}</p>`;
+    this.missionsBody.append(backButton('btn btn-ghost', () => this.showMenu()));
+    this.show(this.missionsScreen);
+  }
+
+  private worldContinue(onContinue: () => void): HTMLElement {
+    return button('btn btn-primary world-continue', 'CONTINUE', () => {
+      this.show(null);
+      onContinue();
+    });
+  }
+
+  /** FULL TIME: the MATCHDAY scoreboard, what it paid, the streak, and who comes tomorrow. */
+  showMatchday(info: FullTimeInfo, onMenu: () => void, onDouble?: () => void): void {
+    this.runOverHeading.textContent = tr('FULL TIME');
+    const double: HTMLElement[] = [];
+    if (onDouble) {
+      const b = button('btn btn-sun run-life', '', onDouble);
+      b.textContent = `${tr('x2 COINS')} \u25b6`;
+      b.setAttribute('aria-label', `${tr('x2 COINS')}. ${tr('WATCH AN AD')}`);
+      double.push(b);
+    }
+    this.runOverBody.replaceChildren(
+      el('p', 'world-name', `${tr('BOLA FC')} ${info.home} : ${info.away} ${tr(info.club)}`),
+      el('p', 'world-stars', tr(info.won ? 'YOU WIN!' : 'HARD LUCK')),
+      el('p', 'world-reward', info.coins > 0 ? tr('+{n} COINS', { n: info.coins }) : tr('ALREADY PLAYED TODAY')),
+      el('p', 'world-stars', tr('DAY STREAK {n}', { n: info.streak })),
+      el('p', 'world-trophies', tr('TOMORROW: {club}', { club: tr(info.tomorrow) })),
+      this.nextRow(info.next),
+      ...double,
+      button('btn btn-primary run-menu', 'MENU', () => {
         this.show(null);
         onMenu();
       }),
@@ -806,37 +776,65 @@ export class Overlay {
     this.show(this.runOverScreen);
   }
 
-  /** WORLD COMPLETE: the panel for a world just completed, with its stars, its trophy and reward, and the next world. */
-  showWorld(info: WorldInfo, onContinue: () => void): void {
-    const trophy = el('div', 'world-trophy');
-    trophy.innerHTML = ICONS.trophy;
-    const next = el('div', 'world-next');
-    if (info.nextTitle !== null) {
-      next.append(el('span', 'world-next-label', 'NEXT WORLD'), el('span', 'world-next-name', info.nextTitle));
-      if (info.nextTheme !== null) next.append(el('span', 'world-next-theme', info.nextTheme));
-    } else {
-      next.append(el('span', 'world-next-label', 'ALL WORLDS WON'));
-    }
-    this.worldBody.replaceChildren(
-      trophy,
-      el('p', 'world-name', info.title),
-      el('p', 'world-stars', tr('STARS {n} / {max}', { n: info.stars, max: info.max })),
-      el('p', 'world-reward', tr('+{n} COINS', { n: info.reward })),
-      next,
-      el('p', 'world-trophies', tr('WORLD TROPHIES {n} / {max}', { n: info.trophies, max: 8 })),
-      button('btn btn-primary world-continue', 'CONTINUE', () => {
+  /** DAILY GIFT: today's gift to claim, with the one the next visit brings. */
+  showGift(info: GiftInfo, onClaim: () => void): void {
+    this.runOverHeading.textContent = tr('DAILY GIFT');
+    this.runOverBody.replaceChildren(
+      this.giftArt(info.gift),
+      el('p', 'world-name', this.giftName(info.gift)),
+      el('p', 'world-trophies', tr('TOMORROW: {gift}', { gift: this.giftName(info.tomorrow) })),
+      button('btn btn-primary gift-claim', 'CLAIM', () => {
         this.show(null);
-        onContinue();
+        onClaim();
       }),
     );
-    this.show(this.worldScreen);
+    this.show(this.runOverScreen);
   }
 
-  private showSkins(): void {
+  /** The one line under an end screen that says what is still to be had. */
+  private nextRow(next: NextLine): HTMLElement {
+    const text =
+      next.kind === 'ball' ? tr('{n} STARS TO THE NEXT BALL', { n: next.stars }) : next.kind === 'stadium' ? tr('{n} CHANCES TO {name}', { n: next.chances, name: tr(next.name) }) : tr('GIFT TOMORROW: {gift}', { gift: this.giftName(next.gift) });
+    return el('p', 'world-next-line', text);
+  }
+
+  private giftName(gift: Gift): string {
+    if ('coins' in gift) return tr('+{n} COINS', { n: gift.coins });
+    if ('boost' in gift) return `${tr(cardOf(gift.boost).name)} \u00d7${gift.count}`;
+    if ('allBoosts' in gift) return tr('ONE OF EACH BOOST');
+    return tr('BOLA GOLD BALL');
+  }
+
+  private giftArt(gift: Gift): HTMLElement {
+    const art = el('div', 'gift-art');
+    const picture = (url: string): HTMLImageElement => {
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = '';
+      img.draggable = false;
+      return img;
+    };
+    if ('coins' in gift) art.append(picture(coinUrl));
+    else if ('boost' in gift) art.append(picture(ABILITY_ICON[gift.boost]));
+    else if ('allBoosts' in gift) art.append(...(['fire', 'magnet', 'rubber'] as const).map((id) => picture(ABILITY_ICON[id])));
+    else {
+      const img = picture('');
+      const skin = this.handlers.skins().find((k) => k.id === gift.skin);
+      if (skin)
+        void sphereSnapshot(skin.texture, 128).then((url) => {
+          if (url) img.src = url;
+        });
+      art.append(img);
+    }
+    return art;
+  }
+
+  private showSkins(from?: 'menu' | 'store'): void {
+    if (from) this.skinsFrom = from;
     this.handlers.skinsSeen();
     const skins = this.handlers.skins();
     const { n } = this.handlers.stars();
-    const next = skins.filter((s) => !s.open).sort((a, b) => a.need - b.need)[0];
+    const next = skins.filter((s) => !s.open && Number.isFinite(s.need)).sort((a, b) => a.need - b.need)[0];
     this.skinProgress.textContent = next ? tr('STARS {n} / {max}', { n, max: next.need }) + ' → ' + tr(next.name) : tr('STARS {n} / {max}', { n, max: n });
     this.skinGrid.replaceChildren(
       ...skins.map((skin) => {
@@ -845,7 +843,8 @@ export class Overlay {
           this.showSkins();
         });
         b.disabled = !skin.open;
-        b.setAttribute('aria-label', `${tr(skin.name)}, ${skin.open ? tr(skin.selected ? 'SELECTED' : 'UNLOCKED') : tr('{n} STARS', { n: skin.need })}`);
+        const lock = Number.isFinite(skin.need) ? tr('{n} STARS', { n: skin.need }) : tr('DAILY GIFT');
+        b.setAttribute('aria-label', `${tr(skin.name)}, ${skin.open ? tr(skin.selected ? 'SELECTED' : 'UNLOCKED') : lock}`);
         // The real ball in this skin's colours.
         const ball = el('span', 'skin-ball');
         // A still of the painted sphere, made once the picture has loaded.
@@ -857,7 +856,7 @@ export class Overlay {
           if (url) art.src = url;
         });
         ball.append(art);
-        b.append(ball, el('span', 'tile-name', skin.name), el('span', 'skin-need', skin.open ? (skin.selected ? '●' : '') : tr('{n} STARS', { n: skin.need })));
+        b.append(ball, el('span', 'tile-name', skin.name), el('span', 'skin-need', skin.open ? (skin.selected ? '●' : '') : lock));
         return b;
       }),
     );
@@ -868,7 +867,6 @@ export class Overlay {
     tiles: readonly LevelTile[],
     current: number,
     focus?: number,
-    gates: Readonly<Record<number, ChapterGate>> = {},
     worlds: { won: number; total: number } = { won: 0, total: 0 },
   ): void {
     const { n, max } = this.handlers.stars();
@@ -914,9 +912,7 @@ export class Overlay {
       const want = tile.group;
       if (want !== chapter) {
         chapter = want;
-        const num = chapterOf(i);
         const total = chapterTotals.get(want);
-        const gate = gates[num];
         const h = document.createElement('h3');
         h.className = 'chapter-title';
         const name = document.createElement('span');
@@ -930,12 +926,6 @@ export class Overlay {
           h.append(stars);
         }
         this.levelBody.append(h);
-        if (gate && !gate.open) {
-          const note = document.createElement('p');
-          note.className = 'chapter-gate';
-          note.textContent = tr('{n} STARS TO OPEN. YOU HAVE {have}.', { n: gate.need, have: gate.have });
-          this.levelBody.append(note);
-        }
         grid = document.createElement('div');
         grid.className = 'grid';
         this.levelBody.append(grid);
@@ -961,24 +951,11 @@ export class Overlay {
         bestLine.innerHTML = ICONS.lock;
       }
       // A locked match still shows its name (greyed, with the padlock below), so the player can see what is coming.
-      const nameLine = tile.gate ? el('span', 'tile-name tile-gate') : el('span', 'tile-name', tile.name);
-      if (tile.gate) {
-        nameLine.textContent = tr('{n} STARS TO OPEN', { n: tile.gate.need });
-        b.title = tr('YOU HAVE {have} OF {need} STARS', { have: tile.gate.have, need: tile.gate.need });
-        b.setAttribute('aria-label', `${tr(tile.name)}, ${b.title}`);
-      }
-      b.append(el('span', 'tile-number', tile.label), nameLine, stars, bestLine);
+      b.append(el('span', 'tile-number', tile.label), el('span', 'tile-name', tile.name), stars, bestLine);
       if (tile.boss) {
         // The world's last match: a red badge on the tile, whether or not it is open yet.
         b.append(el('span', 'tile-boss', tr('BOSS')));
         b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('BOSS MATCH')}`);
-      }
-      if (tile.unlocked && tile.bonus) {
-        // The bonus objective was met on this match: a medal on the tile.
-        const medal = el('span', 'tile-medal');
-        medal.innerHTML = ICONS.medal;
-        b.append(medal);
-        b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('BONUS')}`);
       }
       if (tile.unlocked && tile.coin) {
         // The alley's coin is still out there.
@@ -992,7 +969,7 @@ export class Overlay {
         b.setAttribute('aria-label', `${b.getAttribute('aria-label')}, ${tr('COIN TO COLLECT')}`);
       }
       if (tile.unlocked && tile.next) {
-        // What the next star needs, so a player blocked by a gate can see where stars are still to be had.
+        // What the next star needs, so the player can see where stars are still to be had.
         const next = el('span', 'tile-next');
         const pips = el('span', 'tile-next-pips');
         for (let s = 0; s < tile.next.star; s++) pips.append(starSprite());
@@ -1004,7 +981,7 @@ export class Overlay {
       buttons.push(b);
     });
     this.show(this.levels);
-    // Bring the level that matters into view: the gate that just stopped NEXT, else where the player is.
+    // Bring the level that matters into view.
     buttons[focus ?? current]?.scrollIntoView({ block: 'center' });
   }
 
@@ -1021,10 +998,10 @@ export class Overlay {
     if (p >= 0) this.nextButton.style.setProperty('--ring', p.toFixed(3));
   }
 
-  setResult(visible: boolean, hasNext: boolean, double = false, frenzy = false): void {
+  setResult(visible: boolean, hasNext: boolean, double = false, oneTry = false): void {
     this.result.hidden = !visible;
-    // In a run a shot is one-off: the card offers the next match only, no AGAIN.
-    this.result.classList.toggle('is-frenzy', frenzy);
+    // In a run a shot is one-off: the card offers the next chance only, no AGAIN.
+    this.result.classList.toggle('is-frenzy', oneTry);
     this.doubleButton.hidden = !(visible && double);
     this.nextButton.textContent = tr(hasNext ? 'NEXT MATCH' : 'STADIUMS');
   }

@@ -1,6 +1,17 @@
+import type { BonusId } from '../scoring/Bonus';
+import type { ClubId } from '../../data/clubs';
+import type { RivalAct } from '../mechanics/Rival';
+
 export interface Point {
   x: number;
   y: number;
+}
+
+/** A player's run: where to, and how fast. */
+export interface RunDef {
+  x: number;
+  y: number;
+  speed: number;
 }
 
 /** The pitch itself: the rectangle the ball can roll on. House walls are built around it. */
@@ -71,7 +82,14 @@ export interface BoundaryDef {
 /** Things in the alley that do more than stand there. Each `type` has one class in
  * src/mechanics and one drawing routine in src/rendering/MechanicArt.ts.
  */
-export type MechanicDef =
+export type MechanicDef = MechanicShape & {
+  /** What it is dressed up as in a chance: the same behaviour in new clothes (see levels/looks). */
+  look?: MechLook;
+};
+
+export type MechLook = 'mimi' | 'invader' | 'mower' | 'camera' | 'drum' | 'sprinkler' | 'rebounder' | 'mud' | 'tunnel';
+
+type MechanicShape =
   /** A stack of tyres: throws the ball back faster than it came. */
   | { type: 'tyre'; x: number; y: number }
   /** An open manhole. The ball drops in and comes out of the other one, same pace, same direction. */
@@ -92,6 +110,18 @@ export type MechanicDef =
   | { type: 'boost'; x: number; y: number; w: number; h: number; angle: number }
   /** Mimi, the neighbourhood cat, guarding the goal. `speed` is how fast she can move. */
   | { type: 'cat'; speed: number }
+  /** A goalkeeper in a kit: `speed` is how fast he moves, `standOff` how far off his line he stands. */
+  | { type: 'keeper'; speed: number; standOff?: number }
+  /**
+   * A rival defender (see Rival.ts): stands, patrols to `to` at `speed`, presses `step` units closer on
+   * every new kick, jumps for a lofted ball or slides at one on the ground.
+   */
+  | { type: 'rival'; x: number; y: number; act?: RivalAct; to?: Point; speed?: number; step?: number }
+  /**
+   * A teammate (see Mate.ts): he takes a pass that reaches him slow and low enough. `run` sends him off once the
+   * first kick is struck. Only a level with a `tier` has teammates.
+   */
+  | { type: 'mate'; x: number; y: number; run?: RunDef }
   /** A round pinball bumper: kicks the ball away hard with a flash and a ring. */
   | { type: 'bumper'; x: number; y: number }
   /** A spinning bar that turns around its centre. `w` is its length, `speed` radians per second. */
@@ -105,16 +135,22 @@ export type MechanicDef =
  * at the top of the screen shows the move as a picture.
  */
 export interface GuideDef {
-  move: 'straight' | 'bend' | 'air' | 'bank' | 'free' | 'coin' | 'fire' | 'magnet' | 'rubber';
-  /** Lessons in one series share the progress pips on the coach card; the first five (the tutorial) have none. */
-  series?: string;
+  move: 'straight' | 'pass' | 'bend' | 'air' | 'bank' | 'free' | 'coin' | 'fire' | 'magnet' | 'rubber';
   /** An ability lesson: this boost is already on the ball (for free) and a ghost shows what it does. */
   boost?: 'fire' | 'magnet' | 'rubber';
-  /** Which free-kick controls the lesson shows. */
-  controls: { air: boolean; bend: boolean };
   /** The shot the ghost shows: angle in degrees (-90 is straight up), pull power 0 to 1, and how it is struck. */
   show: { angle: number; power: number; air: boolean; bend: number };
+  /** The second shot of a passing lesson, from the receiver's feet. */
+  then?: { angle: number; power: number; air: boolean; bend: number };
 }
+
+/** Pitch size: 1 fits one screen, 2 to 5 are bigger and the camera follows the ball (see data/levels/pitch.ts). */
+export type Tier = 1 | 2 | 3 | 4 | 5;
+
+/** The career stage a chance belongs to, 1 (the neighbourhood) to 5 (the World Final). */
+export type Stage = 1 | 2 | 3 | 4 | 5;
+/** Where a chance is played: the street, the dirt ground, a stadium, an arena or the final. */
+export type Venue = 'street' | 'dirt' | 'stadium' | 'arena' | 'final';
 
 export type Theme = 'street' | 'pitch' | 'stadium' | 'beach' | 'court' | 'clay' | 'roof' | 'snow' | 'sunset' | 'night';
 
@@ -147,6 +183,20 @@ export interface LevelDefinition {
   coin?: Point;
   /** Crazy Score needed for the second and third star. Any goal earns the first. */
   stars: readonly [number, number];
+  /** A chance's crazy task. With one, each star is its own goal: a goal, a Crazy Score of `stars[0]`, and this. */
+  task?: BonusId;
   /** The last match of a world: its BOSS MATCH (set on the campaign by data/levels/matches.ts, see progression/Worlds). */
   boss?: boolean;
+  /** Which pitch size the level is built on. Left out for the old campaign streets. */
+  tier?: Tier;
+  /** The career stage the chance belongs to (see data/career.ts). */
+  stage?: Stage;
+  /** Where the chance is played. */
+  venue?: Venue;
+  /** The club the level's defenders play for. Left out: DERB LIONS. */
+  rival?: ClubId;
+  /** The run the starter, the player on the ball, makes once the first kick is struck. Needs a `tier`. */
+  starterRun?: RunDef;
+  /** The kicks the chance allows, the shot included, never more than 5. Left out: one more than its mates. Needs a `tier`. */
+  touches?: number;
 }

@@ -1,3 +1,6 @@
+import type { BonusId } from '../scoring/Bonus';
+import { stageOfIndex, stageStart } from '../../data/career';
+import type { Gift } from './Gifts';
 /**
  * The rules of progress, with no browser, canvas or save file in sight: which levels are open,
  * what a goal pays, how many stars there are. Game, Overlay and the shell all ask here, so the
@@ -7,12 +10,18 @@
 /** The part of a level record the rules read. */
 export interface ProgressRecord {
   goals: number;
+  /** Skipped when stuck: the next level opens all the same. */
+  skipped?: boolean;
   stars: number;
 }
 
 /** The part of the save the rules read. */
 export interface ProgressSave {
   levels: Record<string, ProgressRecord | undefined>;
+  /** A player of the old campaign starts with the second world open. */
+  veteran?: boolean;
+  /** The travel tickets bought: the stage each one takes the player into (stage 1 needs none). */
+  tickets?: readonly number[];
 }
 
 /** The part of a level definition the rules read. */
@@ -20,19 +29,13 @@ export interface ProgressLevel {
   id: string;
 }
 
-/**
- * The chapters are the worlds of the campaign (`world` in `data/levels/campaign.ts`): the first holds the
- * tutorial and matches 2 and 3, then one for each world of the campaign, five or six matches each.
- */
+/** The chapters are the worlds of the campaign, one stadium each: twelve chances in each of the first two, ten in each career stage after. */
 export const CHAPTERS: ReadonlyArray<{ until: number; title: string }> = [
-  { until: 10, title: 'OPENING SEASON' },
-  { until: 15, title: 'GROUND RULES' },
-  { until: 21, title: 'STREET OBJECTS' },
-  { until: 27, title: 'KEEPERS AND MOVERS' },
-  { until: 32, title: 'WEATHER' },
-  { until: 37, title: 'AFTER DARK' },
-  { until: 42, title: 'ROOFTOPS AND HARBOUR' },
-  { until: Number.POSITIVE_INFINITY, title: 'BIG MATCHES' },
+  { until: 12, title: 'THE HOUMA GROUND' },
+  { until: 24, title: 'TOWN GROUND' },
+  { until: 34, title: 'THE CITY STADIUM' },
+  { until: 44, title: 'THE NATIONAL TEAM' },
+  { until: 54, title: 'THE WORLD FINAL' },
 ];
 
 /** The chapter a level (0-based index) belongs to, counted from 1. */
@@ -47,71 +50,34 @@ export const chapterTitle = (chapter: number): string => CHAPTERS[Math.max(1, Ma
 /** Index of the first level of a chapter (1-based). */
 export const chapterStart = (chapter: number): number => (chapter <= 1 ? 0 : CHAPTERS[Math.min(chapter, CHAPTERS.length) - 2].until);
 
-const goalsOf = (save: ProgressSave, id: string): number => save.levels[id]?.goals ?? 0;
+/** A veteran of the old campaign may start anywhere up to the first chance of the second world. */
+const VETERAN_OPEN = 12;
 
 /**
- * Stars needed to open each chapter, indexed by chapter number (1-based; index 0 is unused). Chapter 1 is free,
- * chapter 2 asks for 6, and every chapter after asks for 8 more, so a world of about five matches needs roughly
- * 1.6 stars a match. Chapter 8 (BIG MATCHES) asks for 54.
- */
-export const CHAPTER_GATES: readonly number[] = [0, 0, 6, 14, 22, 30, 38, 46, 54];
-
-/** Stars won in the houmas alone: Free Kicks does not open chapters. */
-export function classicStars(save: ProgressSave): number {
-  let sum = 0;
-  for (const rec of Object.values(save.levels)) sum += rec?.stars ?? 0;
-  return sum;
-}
-
-/** Stars the first level of a chapter asks for. Chapters past the table keep the last figure. */
-export const chapterGate = (chapter: number): number => CHAPTER_GATES[Math.max(0, Math.min(CHAPTER_GATES.length - 1, chapter))];
-
-/** Index range [from, to) of a chapter's levels in a list of `count` levels. */
-function chapterRange(chapter: number, count: number): [number, number] {
-  return [chapterStart(chapter), chapter >= CHAPTERS.length ? count : Math.min(count, chapterStart(chapter + 1))];
-}
-
-export interface GateStatus {
-  /** Stars the chapter asks for. */
-  need: number;
-  /** Stars won so far in the houmas. */
-  have: number;
-  /** The gate no longer blocks: enough stars, or a level here was already scored on. */
-  open: boolean;
-}
-
-/** Whether a chapter's gate is met. A chapter where any level has a goal stays open forever (grandfathering). */
-export function gateStatus(save: ProgressSave, levels: readonly ProgressLevel[], chapter: number): GateStatus {
-  const need = chapterGate(chapter);
-  const have = classicStars(save);
-  if (have >= need) return { need, have, open: true };
-  const [from, to] = chapterRange(chapter, levels.length);
-  for (let i = from; i < to; i++) if (goalsOf(save, levels[i].id) > 0) return { need, have, open: true };
-  return { need, have, open: false };
-}
-
-/**
- * A level is open once the one before it has been scored on. The first level of chapter 2 and
- * on also needs the chapter's star gate.
+ * A level is open once the one before it has been scored on or skipped. No stars gate anything; a veteran of the old
+ * campaign also has everything up to the second world open.
  */
 export function isLevelUnlocked(save: ProgressSave, levels: readonly ProgressLevel[], index: number): boolean {
   if (index === 0) return true;
-  if (goalsOf(save, levels[index - 1].id) <= 0) return false;
-  const chapter = chapterOf(index);
-  if (index === chapterStart(chapter)) return gateStatus(save, levels, chapter).open;
-  return true;
+  if (save.veteran && index <= VETERAN_OPEN) return true;
+  // The first chance of a stage from the second on also needs that stage's ticket.
+  const stage = stageOfIndex(index);
+  if (stage > 1 && index === stageStart(stage) && !(save.tickets ?? []).includes(stage)) return false;
+  const before = save.levels[levels[index - 1].id];
+  return (before?.goals ?? 0) > 0 || before?.skipped === true;
 }
 
-/** True when the only thing between the player and this level is its chapter's star gate. */
-export function isGateBlocked(save: ProgressSave, levels: readonly ProgressLevel[], index: number): boolean {
-  if (index <= 0 || goalsOf(save, levels[index - 1].id) <= 0) return false;
-  const chapter = chapterOf(index);
-  return index === chapterStart(chapter) && !gateStatus(save, levels, chapter).open;
+/** Where a level sits in the campaign, as the player reads it: world and chance, `2-7`. */
+export function levelNumber(index: number): string {
+  const world = chapterOf(index);
+  return `${world}-${index - chapterStart(world) + 1}`;
 }
 
-/** Stars across the whole career: every houma, plus whatever Free Kicks has earned. */
+/** Stars across the whole career, plus whatever Free Kicks has earned. */
 export function totalStars(save: ProgressSave, fkStars = 0): number {
-  return classicStars(save) + fkStars;
+  let sum = 0;
+  for (const rec of Object.values(save.levels)) sum += rec?.stars ?? 0;
+  return sum + fkStars;
 }
 
 /** Economy. Coins come from progress, never from replaying a level you have already beaten. */
@@ -124,12 +90,20 @@ export const STAR_COINS = 10;
 export const LEVEL_COIN_VALUE = 10;
 
 /**
+ * What a level pays, by kind. The tutorial lessons keep the original numbers; after them, matches pay more
+ * for every star and for the first clear, and a goal is worth more XP to the club.
+ */
+export const LESSON_REWARD = { starCoins: STAR_COINS, firstClearMin: FIRST_CLEAR_MIN_COINS, firstClearDivisor: FIRST_CLEAR_SCORE_DIVISOR, xpDivisor: 50 } as const;
+export const MATCH_REWARD = { starCoins: 20, firstClearMin: 25, firstClearDivisor: 60, xpDivisor: 30 } as const;
+
+/**
  * What a solo goal pays. `oldStars` is how many stars have already been paid for on this level
  * (`paidStars` in the save), `newStars` the best now. A replay that wins nothing new pays nothing.
  */
-export function coinsForGoal(input: { firstClear: boolean; oldStars: number; newStars: number; total: number }): number {
-  const clear = input.firstClear ? Math.max(FIRST_CLEAR_MIN_COINS, Math.round(input.total / FIRST_CLEAR_SCORE_DIVISOR)) : 0;
-  return clear + STAR_COINS * Math.max(0, input.newStars - input.oldStars);
+export function coinsForGoal(input: { firstClear: boolean; oldStars: number; newStars: number; total: number; match?: boolean }): number {
+  const r = input.match ? MATCH_REWARD : LESSON_REWARD;
+  const clear = input.firstClear ? Math.max(r.firstClearMin, Math.round(input.total / r.firstClearDivisor)) : 0;
+  return clear + r.starCoins * Math.max(0, input.newStars - input.oldStars);
 }
 
 /** The two thresholds a level sets for its second and third star (`stars` in level data). */
@@ -153,6 +127,21 @@ export function nextStarTarget(level: StarTargets, earned: number): NextStar | n
   return earned >= 2 ? { star: 3, target: level.stars[1] } : { star: 2, target: level.stars[0] };
 }
 
+/** The next star of any level: a score to beat, or the level's task. */
+export interface NextGoal {
+  star: 2 | 3;
+  target?: number;
+  task?: BonusId;
+}
+
+/** `nextStarTarget` for a level with a task too: there each star is its own goal, kept in the record's mask. */
+export function nextGoal(level: StarTargets & { task?: BonusId }, record: { stars: number; mask: number }): NextGoal | null {
+  if (!level.task) return nextStarTarget(level, record.stars);
+  if (!(record.mask & 2)) return { star: 2, target: level.stars[0] };
+  if (!(record.mask & 4)) return { star: 3, task: level.task };
+  return null;
+}
+
 /** What a goal did, for choosing the nudge toward a better one. */
 export interface GoalFacts {
   bounces: number;
@@ -167,12 +156,21 @@ export function starHint(goal: GoalFacts): string {
   return 'GO CRAZIER';
 }
 
-/** Onboarding: the boost shop stays hidden until the ability lessons are done (0-based level index: the first match after them). */
-export const BOOST_INTRO_LEVEL = 8;
+/** Onboarding: the boost shop stays hidden until World 1 is done (0-based level index of 2-1). */
+export const BOOST_INTRO_LEVEL = 12;
+
+/** The store and the boosts bar stay hidden until World 1 is done: the first ten minutes are only football. */
+export const shopOpen = (save: ProgressSave, levels: readonly ProgressLevel[]): boolean => {
+  // Open once the stage before the second is cleared: the boss scored or skipped. A ticket is not needed to shop.
+  if (save.veteran) return true;
+  const boss = levels[BOOST_INTRO_LEVEL - 1];
+  const rec = boss ? save.levels[boss.id] : undefined;
+  return (rec?.goals ?? 0) > 0 || rec?.skipped === true;
+};
 /** The free MAGNET handed over with the boost introduction. */
 export const BOOST_INTRO_FREE_MAGNETS = 1;
-/** The houma where the scoring tip about banks is shown, before its first shot (0-based). */
-export const BANK_TIP_LEVEL = 1;
+/** The level where the scoring tip about banks is shown, before its first shot (0-based: 1-5, OFF THE BOARDS). */
+export const BANK_TIP_LEVEL = 4;
 
 /** Keys of the one-time tips kept in `save.tips`. */
 export type TipKey = 'bank' | 'labels' | 'chain';
@@ -191,7 +189,7 @@ export function unseenSkins<T extends UnlockableSkin>(total: number, skins: read
 /** Stars still missing for the next locked ball, or null when every ball is open. */
 export function starsToNextSkin(total: number, skins: readonly UnlockableSkin[]): number | null {
   let best: number | null = null;
-  for (const s of skins) if (s.need > total && (best === null || s.need < best)) best = s.need;
+  for (const s of skins) if (Number.isFinite(s.need) && s.need > total && (best === null || s.need < best)) best = s.need;
   return best === null ? null : best - total;
 }
 
@@ -202,30 +200,33 @@ export const PAUSE_REWARD_ENABLED = false;
 
 export const isStuck = (misses: number): boolean => misses >= STUCK_MISSES;
 
-/** The part of a level definition the numbering reads. */
-export interface NumberedLevel {
-  guide?: { series?: string };
+/** Misses on one chance before the SKIP chip appears: the game never holds a player back. */
+export const SKIP_MISSES = 8;
+
+/** The first skip ever costs nothing; later ones cost an ad, and where there are no ads they stay free. */
+export function skipIsFree(levels: Record<string, Partial<ProgressRecord> | undefined>, ads: boolean): boolean {
+  return !ads || !Object.values(levels).some((r) => r?.skipped === true);
 }
 
-/** Where a level sits in the stadium: the tutorial lessons are MATCH 1, every other level is the next match. */
-export interface MatchInfo {
-  /** 1-based match number. */
-  match: number;
-  /** 1-based lesson number inside the tutorial, or null for a match of its own. */
-  lesson: number | null;
+
+/** The one line under every end screen: the nearest thing still to be had. */
+export type NextLine = { kind: 'ball'; stars: number } | { kind: 'stadium'; chances: number; name: string } | { kind: 'gift'; gift: Gift };
+
+export function nextLine(o: { ball: number | null; stadium: { chances: number; name: string } | null; gift: Gift }): NextLine {
+  if (o.ball !== null) return { kind: 'ball', stars: o.ball };
+  return o.stadium ? { kind: 'stadium', ...o.stadium } : { kind: 'gift', gift: o.gift };
 }
 
-/** The tutorial is the five moves and the three abilities; every other level with a guide is a match of its own. */
-const isLesson = (l: NumberedLevel | undefined): boolean => !!l?.guide && (!l.guide.series || l.guide.series === 'abilities');
+/** Chances still to be scored (or skipped) in the world of level `index`, or null in the last world: no stadium follows. */
+export function chancesLeft(save: ProgressSave, levels: readonly ProgressLevel[], index: number): number | null {
+  const world = chapterOf(index);
+  if (world >= CHAPTERS.length) return null;
+  return levels.slice(chapterStart(world), CHAPTERS[world - 1].until).filter((l) => !((save.levels[l.id]?.goals ?? 0) > 0 || save.levels[l.id]?.skipped)).length;
+}
 
-export function matchInfo(levels: readonly NumberedLevel[], index: number): MatchInfo {
-  if (isLesson(levels[index])) {
-    let lesson = 0;
-    for (let i = 0; i <= index; i++) if (isLesson(levels[i])) lesson++;
-    return { match: 1, lesson };
-  }
-  // The tutorial counts as match 1, so the first other level is match 2.
-  let match = isLesson(levels[0]) ? 1 : 0;
-  for (let i = 0; i <= index; i++) if (!isLesson(levels[i])) match++;
-  return { match, lesson: null };
+/** How far through the career a player is: the chances scored or skipped, in whole percent, 100 only when all are. */
+export function completedPercent(records: Readonly<Record<string, { goals?: number; skipped?: boolean } | undefined>>, levels: readonly { id: string }[]): number {
+  if (levels.length === 0) return 0;
+  const done = levels.filter((l) => (records[l.id]?.goals ?? 0) > 0 || records[l.id]?.skipped).length;
+  return Math.floor((done / levels.length) * 100);
 }

@@ -7,6 +7,7 @@ import texToxic from '../assets/balls/tex-toxic.webp?url';
 import texStar from '../assets/balls/tex-star.webp?url';
 import texIce from '../assets/balls/tex-ice.webp?url';
 import texSkull from '../assets/balls/tex-skull.webp?url';
+import texGold from '../assets/balls/tex-gold.webp?url';
 
 const URLS: Readonly<Record<TextureId, string>> = {
   hex: texHex,
@@ -17,6 +18,7 @@ const URLS: Readonly<Record<TextureId, string>> = {
   star: texStar,
   ice: texIce,
   skull: texSkull,
+  gold: texGold,
 };
 
 /** How many times the picture goes round the ball, and how many times from pole to pole. */

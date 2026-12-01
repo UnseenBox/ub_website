@@ -1,36 +1,40 @@
 import type { Boost } from '../abilities/Cards';
 import { BOOST_COSTS } from '../abilities/Cards';
-import { abilityPrice, aimScale, curlScale, nextPrice, noUpgrades, powerScale, UPGRADES, type UpgradeId } from '../progression/Upgrades';
+import { abilityPrice, aimScale, curlScale, gearNeedsStage, nextPrice, noUpgrades, powerScale, UPGRADE_MAX, UPGRADES, type UpgradeId } from '../progression/Upgrades';
 import { CLUB_START, ballIsOpen, gainXp, nextLockedBall, xpForScore, xpToNext, type LevelReward } from '../progression/Club';
 import { addLeagueLp, claimLeague as claimPrize, freshLeague, lpForGoal, pendingResult, prizeFor, seasonClock, settleLeague, standings } from '../progression/League';
-import { bonusFor } from '../levels/bonus';
-import { hintText } from '../levels/hints';
-import { FRENZY_COIN_PER_GOAL, frenzyPool, frenzyUnlocked, livesAfterGoal, newFrenzyRun, type FrenzyRun } from '../progression/Frenzy';
-import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, WORLD_REWARD, nextWorld, worldOf, worldRange, worldStars, worldTitle, worldThemeName } from '../progression/Worlds';
-import { BONUS_COINS, bonusMet, type BonusId } from '../scoring/Bonus';
+import { RUSH, newRushRun, rushContinue, rushDifficulty, rushGoal, rushMiss, rushSeed, rushUnlocked, type RushRun } from '../progression/Rush';
+import { generateChance } from '../levels/generate';
+import { awayGoals, dayKey, hash, liveStreak, matchGoal, matchMiss, matchdayFor, newMatch, nextDay, settleMatchday, type MatchRun } from '../progression/Daily';
+import { advanceMissions, bonusCoins, ensureMissions, missionCoins, missionLabel, type MissionEvent, type MissionGate } from '../progression/Missions';
+import { STAGES, stageDef, stageOfIndex, stageStart, teamKit, type Stage } from '../../data/career';
+import { buyTicket, careerNext, dreamRoad, playerTitle, storyDue, ticketState } from '../progression/Career';
+import { CLUBS } from '../../data/clubs';
+import { claimGift, giftForMenu, giftToday, giftTomorrow } from '../progression/Gifts';
+import { LEAGUE_ENABLED } from '../progression/League';
+import { BOSS_COIN_MULTIPLIER, WORLD_COUNT, nextWorld, worldOf, worldStars } from '../progression/Worlds';
+import { bonusMet } from '../scoring/Bonus';
 import { AudioManager } from '../audio/AudioManager';
 import { SKINS, skinOf, type Skin } from '../ball/Skins';
 import { saveLang, tr } from './i18n';
 import bgMusicUrl from '../../assets/sfx/bg music.mp3?url';
 import clickSfxUrl from '../../assets/sfx/click.mp3?url';
 import dropSfxUrl from '../../assets/sfx/drop.mp3?url';
-import fireAbilitySfxUrl from '../../assets/sfx/hrissa ability.mp3?url';
 import funnyMeowSfxUrl from '../../assets/sfx/funny Meow.mp3?url';
 import glassBreakSfxUrl from '../../assets/sfx/glass_break.mp3?url';
 import glassTapSfxUrl from '../../assets/sfx/glass tap.mp3?url';
 import goalSfxUrl from '../../assets/sfx/GOAL.mp3?url';
-import magnetAbilitySfxUrl from '../../assets/sfx/magnet ability.mp3?url';
 import kickBallSfxUrl from '../../assets/sfx/kick the Ball.mp3?url';
 import metalSfxUrl from '../../assets/sfx/metal.mp3?url';
 import plankSfxUrl from '../../assets/sfx/planquw.mp3?url';
 import powerUpSfxUrl from '../../assets/sfx/power up.mp3?url';
-import rubberAbilitySfxUrl from '../../assets/sfx/rubber ability.mp3?url';
 import stoneSfxUrl from '../../assets/sfx/rock.mp3?url';
 import tinSfxUrl from '../../assets/sfx/tin.mp3?url';
 import whistleSfxUrl from '../../assets/sfx/whistle.mp3?url';
 import woodSfxUrl from '../../assets/sfx/wood.mp3?url';
 import sfxIndex from '../assets/sfx.json';
-import sfxUrl from '../assets/sfx.wav?url';
+import sfxUrl from '../assets/sfx.mp3?url';
+import { loadAudioAfterPlayStarts } from '../audio/lateAudio';
 import { SoundLibrary } from '../audio/SoundLibrary';
 import { Ball } from '../ball/Ball';
 import { BallTrail } from '../ball/BallTrail';
@@ -45,54 +49,70 @@ import { classifyMiss, type MissKind } from '../goal/GoalDetector';
 import { GoalNet } from '../goal/GoalNet';
 import { InputManager } from '../input/InputManager';
 import { Level } from '../levels/Level';
-import { PAUSE_REWARD_ENABLED, STUCK_MISSES, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, BOOST_INTRO_LEVEL, LEVEL_COIN_VALUE, chapterOf, coinsForGoal, gateStatus, isGateBlocked, isLevelUnlocked, matchInfo, nextStarTarget, totalStars, type TipKey } from '../progression/Progression';
+import { MATCH_REWARD, PAUSE_REWARD_ENABLED, STUCK_MISSES, SKIP_MISSES, shopOpen, skipIsFree, starsToNextSkin, BOOST_INTRO_FREE_MAGNETS, LEVEL_COIN_VALUE, chancesLeft, chapterOf, coinsForGoal, completedPercent, isLevelUnlocked, nextGoal, nextLine, totalStars, type NextGoal, type NextLine, type TipKey, levelNumber } from '../progression/Progression';
 import type { LevelDefinition } from '../levels/LevelDefinition';
-import type { MechEventKind, MechSink } from '../mechanics/Mechanic';
+import type { MechEvent, MechEventKind, MechSink } from '../mechanics/Mechanic';
 import { ParticleSystem } from '../particles/ParticleSystem';
 import { Popups } from '../particles/Popups';
 import { FIXED_DT, type ContactListener } from '../physics/PhysicsWorld';
 import type { RigidBody } from '../physics/RigidBody';
 import { aimOffset } from '../rendering/AimArt';
-import { saveSession, loadSession, type SessionScreen } from './session';
+import { ChanceState, RECEIVE_HOLD, chanceFacts, isLive, kickSpot, mateOnLine, nextKick, openMates, receivePass, touchesFor, type Strike } from './Chance';
+import { saveSession, loadSession, firstScreen, type SessionScreen } from './session';
 import { analytics, wireAnalytics } from '../analytics/Analytics';
-import { Camera } from '../rendering/Camera';
+import { PITCH } from '../../data/levels/pitch';
+import { Camera, type Follow } from '../rendering/Camera';
+import { focusFor } from '../rendering/focus';
 import { Renderer } from '../rendering/Renderer';
-import { SaveManager, freshLevelRecord, type LevelRecord } from '../save/SaveManager';
-import { scoreShot } from '../scoring/ScoreSystem';
+import { SaveManager, freshLevelRecord, hasScored, type LevelRecord } from '../save/SaveManager';
+import { scoreShot, starCount, starMask } from '../scoring/ScoreSystem';
 import { STREET_LABELS } from '../scoring/StyleRecognizer';
 import { ShotAnalyzer } from '../scoring/ShotAnalyzer';
+import { MAX_FLIGHT, STILL_SECONDS, STILL_SPEED } from './flightRules';
+import { endCardUp, retryAction, type RetryAction, type RetryMode } from './retryRules';
 import { Hud } from '../ui/HUD';
 import { AbilityBar } from '../ui/AbilityBar';
 import { KickControls } from '../ui/KickControls';
-import { GuideCard, type GuideInfo } from '../ui/GuideCard';
+import { SkipChip } from '../ui/SkipChip';
+import { controlsShown } from '../ui/controlsShown';
+import { phoneBars, soloPads } from '../ui/phoneLayout';
+import { MatchStrip } from '../ui/MatchStrip';
+import { matchRow } from '../ui/matchRow';
 import { GUIDE_ASSIST_MISSES, guideAssist, guideNeed, guideShot, snapBend, type GuideNeed } from './Guide';
 import type { GuideDef } from '../levels/LevelDefinition';
 import { airSpeed, KICK, launchVz, type ShotType } from '../physics/Flight';
+import { MATE } from '../mechanics/Mate';
 import { traceShot, type Trace } from '../levels/sweep';
-import { portal, isCrazyGames } from '../portal/Portal';
+import { portal, isPortal, isY8 } from '../portal/Portal';
 import { forgetStands } from '../rendering/StadiumArt';
-import { Overlay, setUiClick, type LeagueInfo, type MenuInfo, type StoreInfo, type WorldInfo } from '../ui/Overlay';
+import type { HubInfo } from '../ui/hub/CareerHub';
+import { Overlay, type GiftInfo, setUiClick, type LeagueInfo, type MenuInfo, type MissionsInfo, type WorldInfo } from '../ui/Overlay';
+import type { LockerInfo } from '../ui/locker/Locker';
 import { EventBus, type GameEvents } from './EventBus';
 import { GameLoop } from './GameLoop';
 import type { GameState } from './GameState';
 import { Time } from './Time';
 
+/** The world area a following camera holds: wide windows get the landscape box, phones the portrait one. */
+const FOLLOW_VIEW = { landscape: { w: 1500, h: 1150 }, portrait: { w: 880, h: 1150 } };
+/** The follow camera may show this much beyond the pitch: left, right and bottom, then the top (the goal net). */
+const FOLLOW_MARGIN = { side: 140, top: 260 };
+/** The slow slide from the far end of the pitch to the kicker at the start of a match. */
+const PAN_SECONDS = 1.1;
+/** Where that slide starts: near the goal. */
+const PAN_FROM = { x: 800, y: 300 };
+/** The tier-1 pitch every pull is measured against, so one finger pull is one kick on every tier. */
+const PULL_ARENA = { w: PITCH[1].w, h: PITCH[1].h };
+
 /** Coins for watching a rewarded ad on a portal. The shop stays the coin-free alternative. */
 const REWARD_COINS = 30;
-/** A ball slower than this for STILL_SECONDS is over. */
 const BEND_STEPS = [-1, -0.5, 0, 0.5, 1] as const;
-const STILL_SPEED = 4;
-const STILL_SECONDS = 0.1;
-/** No shot is allowed to run longer than this, whatever the street does to it. */
-const MAX_FLIGHT = 9;
 /** How long the miss label holds before the ball is put back, by how close it was. */
 // A miss hands the ball back after this long on its own (a press retries at once, at any time).
 const MISS_HOLD = 0.3;
 const NEAR_MISS_HOLD = 0.35;
 /** A first clear moves on to the next match by itself after this long, unless AGAIN or pause stops it. */
 const AUTO_ADVANCE_SECONDS = 4;
-/** Misses in a row on one match before a gentle hint pill (what the sweep says scores there). */
-const HINT_MISSES = 6;
 /** Drag on a ball that is over the line: the net takes the pace off it. */
 const NET_DRAG = 5.5;
 /** Points kept of a shot's path, one every few physics steps. */
@@ -124,6 +144,9 @@ export class ShotPath {
  * What the street did during a shot that a replay should show again, in the order they are
  * numbered when stored. Sand and soft clinks are left out: they are only noise.
  */
+/** The level list shows only a score to beat; a task is shown in the level itself. */
+const scoreTarget = (goal: NextGoal | null): { star: 2 | 3; target: number } | undefined => (goal?.target === undefined ? undefined : { star: goal.star, target: goal.target });
+
 export const REPLAY_KINDS: readonly MechEventKind[] = ['boing', 'bumper', 'spin', 'wind', 'pipe', 'smash', 'bell', 'save', 'scooter', 'burn', 'magnet'];
 const MAX_EVENT_NUMBERS = 160;
 
@@ -213,7 +236,7 @@ export class Game {
   readonly popups = new Popups();
   /** The running spectacle: flash, speed lines, live combo, trick callout, goal rush. */
   readonly juice = new Juice();
-  readonly save = new SaveManager();
+  readonly save = new SaveManager(portal.progressStore());
   readonly shot = new ShotController();
   readonly analyzer = new ShotAnalyzer();
   readonly celebration = new GoalCelebration();
@@ -230,16 +253,20 @@ export class Game {
   /** The lesson's own dotted path (the shot the ghost hand is about to make). */
   readonly guidePreview: TrajectoryPreview;
 
-  /** These three are replaced whenever a level loads. */
+  /** These four are replaced whenever a level loads. */
   level: Level;
   net: GoalNet;
   record: LevelRecord;
+  /** The kicks of the chance in hand: how many are left, who is on the ball, the passes so far. */
+  chance: ChanceState;
 
   state: GameState = 'menu';
   /** Real seconds spent in the current state. */
   stateT = 0;
   /** Where the player was, for the per-tab resume after a reload; mirrors what is on screen. */
   private sessionScreen: SessionScreen = 'menu';
+  /** A brand-new player, whose first match is waiting for startFirstMatch(). */
+  private firstMatchDue = false;
   /** True while the pause card or the level list is up over a level. */
   paused = false;
   missKind: MissKind = 'miss';
@@ -276,7 +303,6 @@ export class Game {
   coinY = 0;
   /** The coin cannot be collected now: already taken once, ever, or this is a duel street. */
   coinTaken = false;
-  /** Kora Coins the last solo goal paid (first clear and new stars), shown on the result card. */
   goalCoins = 0;
   /** CLUB LEVEL on the goal card: the XP this goal was worth, the levels it reached, and the coins those paid. */
   goalXp = 0;
@@ -285,25 +311,36 @@ export class Game {
   /** STREET LEAGUE: the LP this goal earned, for the goal card. */
   goalLp = 0;
   /** BONUS OBJECTIVE: the match's objective, whether this goal met it, and the coins it paid (once). */
-  goalBonus: { id: BonusId; met: boolean; coins: number } | null = null;
   /** Seconds the NEXT MATCH ring has filled on a first clear, or -1 when it is not running. */
   advanceT = -1;
   /** WORLDS: the world a boss match has just completed, whose panel is due after the celebration. */
   pendingWorld: WorldInfo | null = null;
-  /** FRENZY: the run in progress, or null on the campaign. */
-  frenzy: FrenzyRun | null = null;
+  /** GOAL RUSH: the run in progress, or null on the campaign. */
+  rush: RushRun | null = null;
+  /** The RUN OVER card has been put up for this run. */
+  private rushCardUp = false;
+  /** MATCHDAY: the match being played, or null. */
+  matchday: MatchRun | null = null;
+  /** The last miss used up the chance: the next one (or full time) follows. */
+  private matchMovedOn = false;
+  /** The full-time card has been put up for this match. */
+  private matchCardUp = false;
+  /** Development: pretend it is another day (`__cg.today('2026-12-01')`). */
+  todayOverride: string | null = null;
   /** The last solo goal was the level's first clear, and its coins have been doubled by an ad. */
   private goalFirstClear = false;
   private goalDoubled = false;
   /** Misses on this houma since it loaded or was last scored: the "stuck" offer counts them. */
   private missStreak = 0;
   private stuckAnnounced = false;
+  private skipAnnounced = false;
   /** Stars missing for the next ball, as of the last solo goal (the result card shows it). */
   ballGap: number | null = null;
   readonly duel: DuelController;
   readonly abilities: AbilityBar;
   readonly kickControls: KickControls;
-  readonly guideCard: GuideCard;
+  readonly skipChip: SkipChip;
+  readonly matchStrip: MatchStrip;
   /** The lesson has set the controls for the player after missed shots. */
   private guideAssisted = false;
   /** An ability lesson: the boost on the ball is the lesson's own, free, and put back after every shot. */
@@ -322,6 +359,8 @@ export class Game {
   private stillFor = 0;
   private flightFor = 0;
   private pathTick = 0;
+  /** Where the latest kick was struck from, and how: a pass is measured against it. */
+  private strike: Strike = { x: 0, y: 0, air: false };
   private buttonsUp = false;
   /** Set once per shot as the ball closes on the goal mouth: starts the goal-cam slow motion. */
   private goalCine = false;
@@ -339,6 +378,7 @@ export class Game {
     this.skin = skinOf(this.save.data.skin);
     const start = this.furthestUnlocked();
     this.level = new Level(levels[start], start);
+    this.chance = new ChanceState(touchesFor(this.level.def));
     this.net = new GoalNet(this.level.goal);
     this.record = this.save.level(this.level.def.id);
     this.placeCoin(this.level);
@@ -356,8 +396,6 @@ export class Game {
     // CrazyGames' own mute switch takes priority over the player's in-game toggle.
     portal.watchMute((muted) => this.audio.setPlatformMuted(muted));
     this.audio.loadSheet(sfxUrl, sfxIndex);
-    // Crowd cheering as background music (loops on the music bus).
-    this.audio.loadMusic(bgMusicUrl);
     // New recordings replace the old sheet sounds (clips take priority in AudioManager.play).
     this.audio.loadClip('goal', goalSfxUrl);
     this.audio.loadClip('meow', funnyMeowSfxUrl);
@@ -371,12 +409,18 @@ export class Game {
     this.audio.loadClip('tin', tinSfxUrl);
     this.audio.loadClip('whistle', whistleSfxUrl);
     this.audio.loadClip('wood', woodSfxUrl);
-    // Ability (boost) sounds.
-    this.audio.loadClip('boost_fire', fireAbilitySfxUrl);
-    this.audio.loadClip('boost_magnet', magnetAbilitySfxUrl);
-    this.audio.loadClip('boost_rubber', rubberAbilitySfxUrl);
+    // Heard at the first pull and in the store, so it cannot wait with the ability sounds.
     this.audio.loadClip('power_up', powerUpSfxUrl);
     this.audio.loadClip('kick_ball', kickBallSfxUrl);
+    // The rest waits until play has started, to keep the download before the first match small.
+    loadAudioAfterPlayStarts({
+      onFirstPlay: (run) => portal.onFirstGameplayStart(run),
+      onGoal: (run) => this.events.on('GOAL_SCORED', run),
+      // Crowd cheering as background music (loops on the music bus).
+      music: () => this.audio.loadMusic(bgMusicUrl),
+      // The ability (boost) sounds.
+      clip: (name, url) => this.audio.loadClip(name, url),
+    });
     setUiClick(() => this.sounds.click());
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.camera.shakeScale = 0.3;
@@ -385,15 +429,14 @@ export class Game {
     }
 
     this.overlay = new Overlay(overlayRoot, {
-      play: () => this.play(),
       resume: () => this.setPaused(false),
       restart: () => {
         this.setPaused(false);
-        this.resetShot();
+        this.restartShot();
       },
       pause: () => this.setPaused(true),
       home: () => this.returnToMenu(),
-      canDuel: () => !isCrazyGames,
+      canDuel: () => !isPortal,
       reward: () => this.watchReward(),
       volumes: () => ({ sound: this.save.data.sound, music: this.save.data.music }),
       setSound: (v) => this.setVolumes(v, this.save.data.music),
@@ -412,8 +455,16 @@ export class Game {
       stars: () => ({ n: this.totalStars(), max: this.maxStars() }),
       menuInfo: () => this.menuInfo(),
       claimSeasonPrize: () => this.claimSeasonPrize(),
-      frenzy: () => this.startFrenzy(),
-      store: () => this.storeInfo(),
+      play: () => this.play(),
+      hubInfo: () => this.hubInfo(),
+      missionsInfo: () => this.missionsInfo(),
+      gift: () => this.giftInfo(true),
+      claimGift: () => this.claimDailyGift(),
+      rush: () => this.startRush(),
+      matchday: () => this.startMatchday(),
+      lockerInfo: () => this.lockerInfo(),
+      buyTicket: (stage) => this.purchaseTicket(stage),
+      shopOpen: () => shopOpen(this.save.data, this.levels),
       buyUpgrade: (id) => this.buyUpgrade(id),
       buyAbilities: (id, count) => this.buyAbilities(id, count),
       resetProgress: () => this.resetProgress(),
@@ -426,6 +477,7 @@ export class Game {
       duel: () => this.duel.open(),
     });
     this.overlay.showMenu();
+    this.reportProgress();
     this.abilities = new AbilityBar({
       wallet: () => this.save.data.coins,
       armed: () => this.armedBoost,
@@ -450,8 +502,9 @@ export class Game {
       },
       tick: () => this.sounds.ui(),
     });
-    this.guideCard = new GuideCard({ info: () => this.guideInfo(), skip: () => this.skipTutorial() });
-    this.overlay.addFloating(this.abilities.walletEl, this.abilities.el, this.kickControls.el, this.guideCard.el);
+    this.skipChip = new SkipChip({ offer: () => this.skipOffer(), claim: () => this.claimSkip() });
+    this.matchStrip = new MatchStrip(() => matchRow(this));
+    this.overlay.addFloating(this.abilities.walletEl, this.abilities.el, this.kickControls.el, this.skipChip.el, this.matchStrip.el);
     this.duel = new DuelController(this, this.overlay, canvas.parentElement ?? document.body);
 
     wireFeedback(this);
@@ -463,12 +516,17 @@ export class Game {
     new ResizeObserver(() => this.renderer.resize()).observe(canvas);
     this.renderer.resize();
     // A hidden tab is a break: freeze play wherever it is, in every build.
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden && !this.paused && this.state !== 'menu' && (this.state === 'ready' || this.state === 'aiming' || this.state === 'flight' || this.state === 'replay')) {
+    const pauseForAbsence = (): void => {
+      if (!this.paused && this.state !== 'menu' && (this.state === 'ready' || this.state === 'aiming' || this.state === 'flight' || this.state === 'received' || this.state === 'replay')) {
         // The CrazyGames SDK already tracks focus loss on its own; this pause is ours alone to report.
         this.setPaused(true, false);
       }
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) pauseForAbsence();
     });
+    // Y8 also wants play paused when focus leaves the frame (the player clicked the page around it).
+    if (isY8) window.addEventListener('blur', pauseForAbsence);
     window.addEventListener('pagehide', () => {
       // A reload is imminent; skip the pause card and land back in the level instead.
       this.remember(this.sessionScreen === 'pause' ? 'game' : this.sessionScreen);
@@ -491,15 +549,19 @@ export class Game {
   /**
    * A reload starts the page again; bring the player back to the alley they were on
    * (or the houma list) instead of dumping them on the title card. Fresh visits
-   * carry no per-tab session, so they still land on the menu.
+   * carry no per-tab session: they land on the menu, or, for a player who has never
+   * scored, go on into the first match (see startFirstMatch).
    */
   private restoreSession(): void {
     const snapshot = loadSession();
-    if (!snapshot || snapshot.screen === 'menu') {
+    const first = firstScreen(snapshot, hasScored(this.save.data));
+    if (!snapshot || first === 'play' || first === 'menu') {
+      // No play() from here, even for a new player: boot has not reported loading as finished yet.
+      this.firstMatchDue = first === 'play';
       this.remember('menu');
       return;
     }
-    if (snapshot.screen === 'levels') {
+    if (first === 'levels') {
       this.openLevels();
       return;
     }
@@ -516,6 +578,16 @@ export class Game {
     this.abilities.refresh(BOOST_COSTS);
     this.remember('game');
     this.onLevelEntered();
+  }
+
+  /**
+   * Boot calls this once loading has been reported as finished: a brand-new player leaves the title card without a
+   * click. Does nothing for anyone else, or when something else has taken the screen since (a duel invite's lobby).
+   */
+  startFirstMatch(): void {
+    if (!this.firstMatchDue) return;
+    this.firstMatchDue = false;
+    if (this.state === 'menu' && this.overlay.menuVisible()) this.play();
   }
 
   /** Chooses a ball (from the balls screen or the new-ball toast). */
@@ -560,6 +632,15 @@ export class Game {
     return starsToNextSkin(this.totalStars(), SKINS.filter((s) => !this.save.data.grantedSkins.includes(s.id)));
   }
 
+  /** The "next" line of an end screen: a ball, else the next stadium, else tomorrow's gift. */
+  private nextTease(withStadium = true): NextLine {
+    const at = this.furthestUnlocked();
+    const left = withStadium ? chancesLeft(this.save.data, this.levels, at) : null;
+    const world = nextWorld(worldOf(at));
+    const stadium = left && world ? { chances: left, name: stageDef(world as Stage).name } : null;
+    return nextLine({ ball: this.starsToNextBall(), stadium, gift: giftTomorrow(this.save.data.gifts, this.today()) });
+  }
+
   /** Stars won in the houmas alone: what opens chapters. */
   classicStars(): number {
     return totalStars(this.save.data);
@@ -588,13 +669,13 @@ export class Game {
     return {
       stars: { n: this.totalStars(), max: this.maxStars() },
       coins: this.save.data.coins,
-      continueNumber: matchInfo(this.levels, at)[matchInfo(this.levels, at).lesson ? 'lesson' : 'match'] ?? at + 1,
-      lesson: matchInfo(this.levels, at).lesson !== null,
+      continueNumber: levelNumber(at),
       continueName: this.levels[at]?.name ?? '',
       newBall: this.unseenBalls().length > 0,
       club: { level: this.save.data.club.level, xp: this.save.data.club.xp, need: xpToNext(this.save.data.club.level) },
       league: this.leagueInfo(),
-      frenzy: { unlocked: frenzyUnlocked((id) => this.save.data.levels[id]?.goals ?? 0), best: this.save.data.frenzyBest },
+      rush: { unlocked: rushUnlocked(this.save.data, this.levels), after: levelNumber(this.levels.findIndex((l) => l.id === RUSH.unlockId)), best: this.save.data.rushBest },
+      matchday: { streak: liveStreak(this.save.data.daily, this.today()), played: this.save.data.daily.lastDay === this.today() },
     };
   }
 
@@ -621,8 +702,11 @@ export class Game {
     data.league = freshLeague(new Date());
     data.worlds = [];
     this.pendingWorld = null;
-    data.frenzyBest = 0;
-    this.frenzy = null;
+    data.rushBest = 0;
+    data.daily = { lastDay: '', streak: 0 };
+    data.gifts = { lastDay: '', claimed: 0 };
+    this.rush = null;
+    this.matchday = null;
     this.skin = skinOf('tex-hex');
     this.save.save();
     // Back to the title card, not into a match: a live match under the menu leaves the in-match controls
@@ -636,6 +720,11 @@ export class Game {
     this.save.data.sound = sound;
     this.save.data.music = music;
     this.save.save();
+  }
+
+  /** Tells the portal how far through the career the player is. */
+  private reportProgress(): void {
+    portal.reportProgress(completedPercent(this.save.data.levels, this.levels));
   }
 
   /** A level is open once the one before it has been scored on. */
@@ -658,14 +747,40 @@ export class Game {
     // Solo: the level is fitted between a strip for the coach card and the coins above it and a strip for the
     // controls below it, so nothing on a phone is drawn over the pitch. A duel keeps its own framing.
     const solo = this.shotRule === 'free';
+    const tier = this.level.def.tier;
+    if (solo && tier && PITCH[tier].follow) {
+      const follow: Follow = {
+        bounds: { x: arena.x - FOLLOW_MARGIN.side, y: arena.y - FOLLOW_MARGIN.top, w: arena.w + FOLLOW_MARGIN.side * 2, h: arena.h + FOLLOW_MARGIN.top + FOLLOW_MARGIN.side },
+        ...FOLLOW_VIEW,
+      };
+      const pull = { landscape: { w: PULL_ARENA.w + 560, h: PULL_ARENA.h + 150 }, portrait: { w: PULL_ARENA.w + 110, h: PULL_ARENA.h + 120 } };
+      this.camera.setFollow(follow, (height) => soloPads(height, phoneBars()), pull);
+      this.aimFollowCamera();
+      this.camera.snap();
+      return;
+    }
+    this.camera.setFollow(null);
     this.camera.setFrames(
       // Wide screens: solo play frames just the pitch, the goal net above it and the near boards below, so the
       // pitch fills the height of a desktop window; the controls and the score live in the room either side.
       solo ? { cx, cy: arena.y - 100 + (arena.h + 150) / 2, w: arena.w + 560, h: arena.h + 150 } : { cx, cy: arena.y - 170 + (arena.h + 244) / 2, w: arena.w + 660, h: arena.h + 244 },
       // The frame is the pitch with the goal net above it and the near boards below, nothing more.
       solo ? { cx, cy: arena.y - 95 + (arena.h + 120) / 2, w: arena.w + 110, h: arena.h + 120 } : { cx, cy: arena.y - 390 + tall / 2, w: arena.w + 110, h: tall },
-      solo ? (height) => ({ top: Math.max(100, height * 0.15), bottom: Math.max(158, height * 0.24) }) : undefined,
+      solo ? (height) => soloPads(height, phoneBars()) : undefined,
     );
+  }
+
+  /** Tells a following camera where to look this frame. */
+  private aimFollowCamera(): void {
+    const b = this.ball.body;
+    const { goal } = this.level.def;
+    const at = focusFor(this.state, kickSpot(this.level, this.chance), { x: this.ball.renderX, y: this.ball.renderY, vx: b.vx, vy: b.vy }, { x: goal.x, y: goal.lineY }, this.camera.visible.h);
+    this.camera.focus(at.x, at.y);
+  }
+
+  /** The teammate the aim line lights up (his place in `level.mates`), or -1. */
+  get aimedMate(): number {
+    return mateOnLine(this.level.mates, this.chance, this.state, this.preview);
   }
 
   /** The boost to draw on the ball right now: the one armed while waiting, the one in play once struck. */
@@ -695,6 +810,11 @@ export class Game {
       this.disarm();
       this.save.save();
     }
+    portal.context(levelNumber(index));
+    this.reportProgress();
+    // A chance of the career ends any run or match that was going.
+    this.rush = null;
+    this.matchday = null;
     this.shotRule = 'free';
     this.onShotEnd = null;
     this.clearDuelState();
@@ -708,10 +828,22 @@ export class Game {
    * saved, and it allows exactly one shot.
    */
   loadCustom(def: LevelDefinition): void {
+    this.rush = null;
+    this.matchday = null;
     this.shotRule = 'single';
     this.clearDuelState();
     this.duelLook = null;
     // Index -1: not a numbered alley, so no tutorial and no "next".
+    this.install(new Level(def, -1), freshLevelRecord());
+  }
+
+  /** Any definition as a solo match outside the campaign (no save, no next): GOAL RUSH, and development. */
+  loadTrial(def: LevelDefinition): void {
+    this.shotRule = 'free';
+    this.onShotEnd = null;
+    this.clearDuelState();
+    this.duelScore = null;
+    this.duelLook = null;
     this.install(new Level(def, -1), freshLevelRecord());
   }
 
@@ -721,11 +853,14 @@ export class Game {
     this.audio.restartMusic();
     this.paused = false;
     this.level = level;
+    // Before the camera is framed: it asks the chance where the kick is.
+    this.chance = new ChanceState(touchesFor(level.def));
     this.net = new GoalNet(this.level.goal);
     this.record = record;
     this.placeCoin(level);
     this.missStreak = 0;
     this.stuckAnnounced = false;
+    this.skipAnnounced = false;
     this.shotTaken = false;
     this.lastScore = 0;
     this.lastPath.clear();
@@ -740,6 +875,12 @@ export class Game {
     this.guideAssisted = false;
     this.guideKey = '';
     this.buildDemo();
+    // A new match on a big pitch opens with a slow slide from the goal down to the kicker.
+    if (this.camera.following) {
+      this.aimFollowCamera();
+      if (this.shotRule === 'free' && record.attempts === 0) this.camera.pan(PAN_FROM.x, PAN_FROM.y, PAN_SECONDS);
+      else this.camera.snap();
+    }
     if (this.guideDef()) {
       this.kick.type = 'ground';
       this.kick.bend = 0;
@@ -804,54 +945,14 @@ export class Game {
     return def ? guideNeed(def, this.kick) : null;
   }
 
-  /** What the coach card shows, or null while something else is over the screen. */
-  private guideInfo(): GuideInfo | null {
-    const def = this.guideDef();
-    if (!def || !this.controlsAllowed() || this.duel.active) return null;
-    if (this.state === 'menu' || this.state === 'goal' || this.state === 'replay') return null;
-    const series = def.series ?? 'tutorial';
-    const lessons = this.levels.filter((l) => l.guide && (l.guide.series ?? 'tutorial') === series);
-    return {
-      move: def.move,
-      step: lessons.indexOf(this.level.def) + 1,
-      total: lessons.length,
-      need: this.guideNeedNow(),
-      boost: def.boost,
-      skippable: matchInfo(this.levels, this.level.index).lesson !== null,
-    };
-  }
-
-  /**
-   * Skips the tutorial: every lesson counts as played (a goal and one star, so the stars are still there to
-   * win) and the first real match starts. The lessons stay in the stadium list for anyone who wants them.
-   */
-  private skipTutorial(): void {
-    let first = -1;
-    this.levels.forEach((def, i) => {
-      if (matchInfo(this.levels, i).lesson === null) {
-        if (first < 0) first = i;
-        return;
-      }
-      const rec = this.save.level(def.id);
-      if (rec.goals === 0) rec.goals = 1;
-      // A skipped lesson counts as won with one star. It is marked as paid, so that star never pays coins later.
-      rec.stars = Math.max(rec.stars, 1);
-      rec.paidStars = Math.max(rec.paidStars, 1);
-    });
-    if (first < 0) return;
-    this.save.save();
-    this.sounds.ui();
-    this.loadLevel(first);
-  }
-
   /** The shot the ghost hand and the dotted path show right now, or null (nothing to show yet, or the player is on their own). */
   guideGhost(): { angle: number; power: number } | null {
     const def = this.guideDef();
     if (!def || this.guideNeedNow() !== null) return null;
     // The last lesson lets the player choose; it only shows a shot once it has had to help.
     if (def.move === 'free' && !this.guideAssisted) return null;
-    const s = guideShot(def, this.kick);
-    return { angle: s.angle, power: s.power };
+    const s = guideShot(def, this.kick, this.chance.passes.length);
+    return s && { angle: s.angle, power: s.power };
   }
 
   /** Lesson housekeeping, once a frame: help after misses, and keep the dotted path in step with the controls. */
@@ -871,23 +972,36 @@ export class Game {
     const ghost = this.guideGhost();
     // An ability lesson shows the ghost's two flights instead of the dotted path.
     if (!ghost || this.state !== 'ready' || def.boost) return;
-    const key = `${this.level.index}|${this.kick.type}|${this.kick.bend}|${ghost.angle}|${ghost.power}`;
+    const key = `${this.level.index}|${this.chance.passes.length}|${this.kick.type}|${this.kick.bend}|${ghost.angle}|${ghost.power}`;
     if (key === this.guideKey) return;
     this.guideKey = key;
-    const s = guideShot(def, this.kick);
+    const s = guideShot(def, this.kick, this.chance.passes.length)!;
     const a = (s.angle * Math.PI) / 180;
     const speed = s.air ? airSpeed(s.power) : speedForPower(s.power);
     this.guidePreview.compute(this.level, this.ball.body, Math.cos(a), Math.sin(a), speed, s.power, null, { air: s.air, bend: s.bend }, true);
+    // A passing lesson's first line ends where the teammate takes the ball, not wherever it would roll without them.
+    if (def.then && this.chance.passes.length === 0) {
+      const others = this.level.mates.filter((mate) => mate.index !== this.chance.kicker);
+      this.guidePreview.stopAt((x, y, t, z, v) => z <= MATE.maxHeight && v <= MATE.maxSpeed && others.some((mate) => Math.hypot(mate.positionAt(t).x - x, mate.positionAt(t).y - y) <= MATE.control));
+    }
   }
 
-  /** Which free-kick controls to show: a lesson shows only the one it teaches. */
-  kickParts(): { air: boolean; bend: boolean } {
-    return this.guideDef()?.controls ?? { air: true, bend: true };
+  /** Which free-kick controls to show: what has been taught, and the one this chance is teaching. */
+  kickParts(): { air: boolean; bend: boolean; reveal: 'bend' | 'air' | null } {
+    // The generated chances may need any shot, so their modes show every control.
+    if (this.rush || this.matchday) return { air: true, bend: true, reveal: null };
+    return controlsShown(this.save.data.taught, this.guideDef() ?? undefined);
+  }
+
+  /** A lesson's move, once scored with (or skipped past), is learnt: its control stays for good. */
+  private learn(guide: GuideDef | null): void {
+    const move = guide?.move;
+    if (move === 'bend' || move === 'air' || move === 'pass') this.save.data.taught[move] = true;
   }
 
   /** The free-kick controls: solo play, ball waiting or being aimed, nothing over the screen. */
   /**
-   * The in-match controls (the kick, the abilities and their coin pill, the pause button, the coach card) show
+   * The in-match controls (the kick, the abilities and their coin pill, the pause button, the SKIP chip) show
    * only in a match with nothing over it: a match state, not paused, and no screen of the overlay up (menu,
    * stadiums, balls, store, settings, pause, league, world, run over).
    */
@@ -950,20 +1064,59 @@ export class Game {
     return this.shotRule === 'free' && !this.level.def.guide && !this.duel.active;
   }
 
-  /** Everything the store screen shows. */
-  private storeInfo(): StoreInfo {
-    const ups = this.save.data.upgrades;
+  /** Everything the locker shows: the gear and its next level, the travel tickets, and the boosts. */
+  private lockerInfo(): LockerInfo {
+    const data = this.save.data;
+    const furthest = stageOfIndex(this.furthestUnlocked());
+    const save = { levels: data.levels, veteran: data.veteran, tickets: data.tickets };
     return {
-      coins: this.save.data.coins,
-      upgrades: UPGRADES.map((u) => ({ id: u.id, name: u.name, hint: u.hint, level: ups[u.id], price: nextPrice(u.id, ups[u.id]) })),
-      abilities: (['fire', 'magnet', 'rubber'] as const).map((id) => ({ id, owned: this.save.data.freeBoosts[id] ?? 0, single: abilityPrice(id, 1), pack: abilityPrice(id, 5) })),
+      coins: data.coins,
+      gear: UPGRADES.map((u) => {
+        const level = data.upgrades[u.id];
+        const price = nextPrice(u.id, level);
+        const need = price !== null ? gearNeedsStage(level + 1) : null;
+        return {
+          id: u.id,
+          name: u.name,
+          level,
+          max: UPGRADE_MAX,
+          now: u.levels[level],
+          next: price !== null ? u.levels[level + 1] : null,
+          hint: u.hint,
+          price,
+          needs: need !== null && furthest < need ? stageDef(need).name : null,
+        };
+      }),
+      travel: STAGES.slice(1).map((def) => ({
+        stage: def.stage,
+        destination: def.name,
+        ticket: def.ticket!.name,
+        price: def.ticket!.price,
+        state: ticketState(save, this.levels, def.stage),
+        after: stageDef((def.stage - 1) as Stage).name,
+      })),
+      boosts: {
+        open: shopOpen(data, this.levels),
+        items: (['fire', 'magnet', 'rubber'] as const).map((id) => ({ id, owned: data.freeBoosts[id] ?? 0, single: abilityPrice(id, 1), pack: abilityPrice(id, 5) })),
+      },
     };
+  }
+
+  /** Buys a stage's travel ticket with the coins. False when it is owned, not yet for sale, or the coins are short. */
+  private purchaseTicket(stage: Stage): boolean {
+    if (!buyTicket(this.save.data, this.levels, stage)) return false;
+    this.save.save();
+    this.sounds.card(true);
+    this.overlay.refreshMenu();
+    return true;
   }
 
   /** Buys the next level of a shot upgrade. False when it is maxed or the coins are short. */
   private buyUpgrade(id: UpgradeId): boolean {
-    const price = nextPrice(id, this.save.data.upgrades[id]);
-    if (price === null || this.save.data.coins < price) return false;
+    const level = this.save.data.upgrades[id];
+    const price = nextPrice(id, level);
+    // Level k is sold only once the career has reached stage k.
+    if (price === null || stageOfIndex(this.furthestUnlocked()) < gearNeedsStage(level + 1) || this.save.data.coins < price) return false;
     this.save.data.coins -= price;
     this.save.data.upgrades[id] += 1;
     this.save.save();
@@ -990,8 +1143,11 @@ export class Game {
     return (
       this.controlsAllowed() &&
       this.shotRule === 'free' &&
-      // The boost column is introduced at houma 6; before that it would only be clutter.
+      // A boost rides on the first kick of a chance only.
+      this.chance.fresh &&
+      // The boost column opens with World 2; before that it would only be clutter.
       this.save.data.boostIntro &&
+      shopOpen(this.save.data, this.levels) &&
       // An ability lesson has its boost already on the ball.
       !this.guideDef()?.boost &&
       !this.duelScore &&
@@ -1059,7 +1215,7 @@ export class Game {
   private onLevelEntered(): void {
     if (this.shotRule !== 'free' || this.level.index < 0 || this.paused) return;
     this.events.emit('LEVEL_STARTED', { level: this.level.index + 1, chapter: chapterOf(this.level.index) });
-    if (this.level.index >= BOOST_INTRO_LEVEL && !this.save.data.boostIntro) {
+    if (shopOpen(this.save.data, this.levels) && !this.save.data.boostIntro) {
       // The lessons have shown what each ability does: the shop opens, with one MAGNET on the house.
       this.save.data.boostIntro = true;
       this.save.data.freeBoosts.magnet = (this.save.data.freeBoosts.magnet ?? 0) + BOOST_INTRO_FREE_MAGNETS;
@@ -1084,7 +1240,8 @@ export class Game {
   /** Back to the title card, on the furthest solo houma reached. */
   returnToMenu(): void {
     portal.gameplayStop();
-    this.frenzy = null;
+    this.rush = null;
+    this.matchday = null;
     // Silence first, so loading the menu's backdrop stadium does not start its crowd for a moment.
     this.soundInMatch = false;
     this.audio.setMusicOn(false);
@@ -1121,6 +1278,8 @@ export class Game {
    */
   setPaused(paused: boolean, reportToPortal = true): void {
     if (this.state === 'menu' || paused === this.paused) return;
+    // An end card is the last word on its run or match: the pause key cannot cover it.
+    if (paused && endCardUp(this.rush, this.matchday)) return;
     this.paused = paused;
     if (paused) {
       // Pause stops the countdown to the next match.
@@ -1174,6 +1333,37 @@ export class Game {
     );
   }
 
+  /** SKIP, after many misses on a chance never scored: it asks an ad once the first free one is spent. */
+  private skipOffer(): { ad: boolean } | null {
+    if (this.shotRule !== 'free' || this.rush || this.matchday || this.duel.active || !this.controlsAllowed()) return null;
+    // Between attempts only, so the misses counted are whole ones.
+    if (this.state !== 'ready' || !this.chance.fresh) return null;
+    const index = this.level.index;
+    if (index < 0 || index + 1 >= this.levels.length || this.record.goals > 0 || this.record.attempts < SKIP_MISSES) return null;
+    const free = skipIsFree(this.save.data.levels, portal.ads);
+    if (!free && portal.rewardCooldown() > 0) return null;
+    if (!free && !this.skipAnnounced) {
+      this.skipAnnounced = true;
+      this.events.emit('AD_OFFERED', { kind: 'skip' });
+    }
+    return { ad: !free };
+  }
+
+  private claimSkip(): void {
+    const offer = this.skipOffer();
+    if (!offer) return;
+    const next = this.level.index + 1;
+    const skip = (): void => {
+      // A lesson skipped has still been shown: without its control the chances after it could not be played.
+      this.learn(this.guideDef());
+      this.record.skipped = true;
+      this.save.save();
+      this.selectLevel(next);
+    };
+    if (!offer.ad) skip();
+    else portal.rewarded(this, skip, (granted) => this.events.emit('AD_DONE', { kind: 'skip', granted }));
+  }
+
   /** "x2 COINS" on the result card of a first clear that paid coins, once. */
   private doubleOffer(): boolean {
     return this.goalFirstClear && !this.goalDoubled && this.goalCoins > 0 && this.rewardReady();
@@ -1221,24 +1411,19 @@ export class Game {
     }
   }
 
-  /** `focus` scrolls the map to that level: the first locked one when a chapter gate stopped NEXT. */
+  /** `focus` scrolls the map to that level. */
   openLevels(focus?: number): void {
     this.sounds.ui();
     if (this.state === 'aiming') this.cancelAim();
     if (this.state !== 'menu') this.paused = true;
     portal.gameplayStop();
-    const gates: Record<number, { need: number; have: number; open: boolean }> = {};
-    for (let c = 2; c <= 9; c++) gates[c] = gateStatus(this.save.data, this.levels, c);
     this.overlay.showLevels(
       this.levels.map((def, i) => {
         const rec = this.save.level(def.id);
-        const gate = isGateBlocked(this.save.data, this.levels, i) ? gateStatus(this.save.data, this.levels, chapterOf(i)) : undefined;
-        const m = matchInfo(this.levels, i);
-        return { name: def.name, group: m.lesson ? 'TUTORIAL' : (def.world ?? 'OPENING SEASON'), label: m.lesson ? `1.${m.lesson}` : String(m.match).padStart(2, '0'), hint: def.hint, stars: rec.stars, best: rec.best, unlocked: this.isUnlocked(i), next: nextStarTarget(def, rec.stars) ?? undefined, gate, coin: !rec.coin, bonus: rec.bonus, boss: def.boss === true };
+        return { name: def.name, group: def.world ?? '', label: levelNumber(i), hint: def.hint, stars: rec.stars, best: rec.best, unlocked: this.isUnlocked(i), next: scoreTarget(nextGoal(def, rec)), coin: !rec.coin, boss: def.boss === true };
       }),
       this.level.index,
       focus,
-      gates,
       { won: this.save.data.worlds.length, total: WORLD_COUNT },
     );
     this.abilities.refresh(BOOST_COSTS);
@@ -1269,6 +1454,7 @@ export class Game {
     portal.gameplayStart();
     this.remember('game');
     this.onLevelEntered();
+    this.maybeStory(index);
   }
 
   /** True when a midgame ad cannot interrupt a shot, a moving ball or a celebration still landing. */
@@ -1280,8 +1466,12 @@ export class Game {
   /** Between houmas: the portal may take a midgame break first, then the next street loads. */
   nextLevel(): void {
     this.audio.stop('goal');
-    if (this.frenzy) {
-      this.frenzyNextShot();
+    if (this.rush) {
+      this.rushNextChance();
+      return;
+    }
+    if (this.matchday) {
+      this.matchdayOnward();
       return;
     }
     if (this.level.index + 1 >= this.levels.length) {
@@ -1290,9 +1480,6 @@ export class Game {
     }
     const next = this.level.index + 1;
     if (!this.isUnlocked(next)) {
-      // The chapter's star gate is shut: show the map at the gate instead of a locked level.
-      const gate = gateStatus(this.save.data, this.levels, chapterOf(next));
-      this.events.emit('LEVEL_GATE_BLOCKED', { level: next + 1, need: gate.need, have: gate.have });
       this.openLevels(next);
       return;
     }
@@ -1317,6 +1504,8 @@ export class Game {
   /** Shoots without the pointer. Used by tests and, later, by replays. */
   fire(dirX: number, dirY: number, power: number): void {
     if (this.state === 'menu') this.play();
+    // No kick during the hold after a pass: the next one is not offered yet.
+    if (this.state === 'received') return;
     if (this.state !== 'ready') this.resetShot();
     const len = Math.hypot(dirX, dirY) || 1;
     const b = this.ball.body;
@@ -1362,14 +1551,29 @@ export class Game {
     }
     this.updateGuide();
     this.overlay.setControlsAllowed(this.controlsAllowed());
+    this.syncLayout();
+    this.matchStrip.refresh();
     this.kickControls.refresh();
-    this.guideCard.refresh();
+    this.skipChip.refresh();
     input.endFrame();
+  }
+
+  /** On a phone a solo match is drawn between control bars (ui/phone.css): these body classes switch them on. */
+  private syncLayout(): void {
+    const bars = this.shotRule === 'free' && this.state !== 'menu' && !this.duel.active;
+    const parts = this.kickParts();
+    document.body.classList.toggle('match-bars', bars);
+    document.body.classList.toggle('match-dock', bars && (parts.air || parts.bend));
   }
 
   private handlePointer(realDt: number): void {
     const p = this.input.pointer;
     if (p.pressed) {
+      // A touch during the opening slide only skips it: the pull starts with the next one.
+      if (this.camera.panning) {
+        this.camera.skipPan();
+        return;
+      }
       // A tap on the pitch after a miss is "go again": it resets and starts the next pull at once. After a goal
       // only the AGAIN and NEXT MATCH buttons act, so a tap anywhere else must not replay the match.
       if (this.state === 'missed') this.retryShot();
@@ -1379,7 +1583,7 @@ export class Game {
 
     // The pull is measured on screen and converted at the resting scale, so a camera that is
     // still easing out of a zoom cannot change how far the player has dragged.
-    const scale = this.camera.scale;
+    const scale = this.camera.pullScale;
     const stepped = this.shot.update((p.x - this.input.pressX) / scale, (p.y - this.input.pressY) / scale, realDt);
     if (stepped) this.events.emit('AIM_STEP', { step: this.shot.step });
     this.sounds.pull(this.shot.power, realDt);
@@ -1451,7 +1655,10 @@ export class Game {
     this.stillFor = 0;
     this.flightFor = 0;
     this.goalCine = false;
-    if (!this.frenzy) this.record.attempts++;
+    this.strike = { x: b.x, y: b.y, air: kick.air };
+    // An attempt is a whole chance: only its first kick counts one.
+    if (this.chance.fresh && !this.rush && !this.matchday) this.record.attempts++;
+    this.chance.kicked();
     this.save.save();
     this.setState('flight');
     this.events.emit('BALL_LAUNCHED', { x: b.x, y: b.y, dirX: shot.dirX, dirY: shot.dirY, power: shot.power, speed });
@@ -1471,12 +1678,14 @@ export class Game {
     const ball = this.ball;
     const goal = this.level.goal;
     // The street keeps moving whether or not a ball is in play.
-    const live = this.state === 'flight' || this.state === 'goal';
+    const live = isLive(this.state);
     if (live) ball.savePrev();
+    openMates(this.level.mates, this.chance, this.state === 'goal');
     this.level.step(ball.body, FIXED_DT, live, this.onContact, this.onMechanic);
+    // A teammate may have taken the ball in that step: then there is no goal or miss left to look for.
     if (this.state !== 'flight') return;
 
-    this.analyzer.track(ball.body, FIXED_DT, goal);
+    this.analyzer.track(ball.body, FIXED_DT, goal, this.level.keeper?.body ?? null);
     this.flightFor += FIXED_DT;
     // A coin punched out of the air: the wallet grows, the CRAZY SCORE stays pure.
     if (!this.coinTaken) {
@@ -1540,11 +1749,16 @@ export class Game {
 
   private readonly onContact: ContactListener = (_body, other, c, impact) => {
     const bounce = this.state === 'flight' ? this.analyzer.registerContact(other.surface, other.id, impact) : 0;
+    if (this.state === 'flight' && other.surface === 'rival') this.chance.touchRival();
     this.events.emit('BALL_COLLIDED', { x: c.px, y: c.py, nx: c.nx, ny: c.ny, impact, surface: other.surface, bodyId: other.id, bounce });
     if (other.surface === 'post' && bounce > 0) this.events.emit('BALL_HIT_POST', { x: c.px, y: c.py, impact });
   };
 
   private readonly onMechanic: MechSink = (e) => {
+    if (e.kind === 'control') {
+      this.takePass(e);
+      return;
+    }
     if (this.state === 'flight') this.analyzer.registerMechanic(e.kind);
     const code = REPLAY_KINDS.indexOf(e.kind);
     if (code >= 0 && this.state === 'flight' && this.shotEvents.length < MAX_EVENT_NUMBERS) this.shotEvents.push(this.path.count, code, Math.round(e.x), Math.round(e.y));
@@ -1559,8 +1773,34 @@ export class Game {
     this.events.emit('MECHANIC', e);
   };
 
+  /**
+   * A teammate says he has the ball. The first time in a kick, that is the pass: the kick is over, neither a miss nor
+   * a new attempt, and the ball is held at his feet for a beat. Anything after that is ignored.
+   */
+  private takePass(e: MechEvent): void {
+    if (this.state !== 'flight' || !receivePass(this.chance, this.level.mates, e, this.strike, this.analyzer.bounces)) return;
+    this.analyzer.registerMechanic(e.kind);
+    const b = this.ball.body;
+    b.angVel = 0;
+    this.path.push(b.x, b.y);
+    this.trail.clear();
+    // A pass played near the goal has the goal-cam on it: let go, and follow the man.
+    this.time.clear();
+    this.camera.zoomOut();
+    this.setState('received');
+    this.events.emit('MECHANIC', e);
+  }
+
+  /** The hold after a pass is over: the ball is at the receiver's feet and the chance's next kick is offered. */
+  private offerNextKick(): void {
+    nextKick(this.level, this.ball, this.chance);
+    this.flightBoost = null;
+    this.setState('ready');
+  }
+
   /** STREET LEAGUE: a solo goal earns LP for the week's table, up to the daily cap for its match. */
   private awardLeague(newStars: number): void {
+    if (!LEAGUE_ENABLED) return;
     this.openLeagueWeek();
     const r = addLeagueLp(this.save.data.league, new Date(), this.level.def.id, lpForGoal(newStars));
     this.save.data.league = r.league;
@@ -1598,76 +1838,294 @@ export class Game {
     this.save.save();
   }
 
-  /** FRENZY: an endless run of random cleared matches, one shot each, with three lives. */
-  startFrenzy(): void {
-    if (!frenzyUnlocked((id) => this.save.data.levels[id]?.goals ?? 0)) return;
+  /** The story card of a stage, the first time its first chance is played. It shows over the chance, which waits beneath it. */
+  private maybeStory(index: number): void {
+    if (this.shotRule !== 'free' || this.rush || this.matchday) return;
+    const stage = stageOfIndex(index);
+    if (!storyDue(this.save.data, stage, index === stageStart(stage))) return;
+    const def = stageDef(stage);
+    if (!def.story) return;
+    this.save.data.story.push(stage);
+    this.save.save();
+    this.overlay.showStory({ stage, of: STAGES.length, name: def.name, title: def.title, line: def.story, kit: def.kit }, () => {});
+  }
+
+  /** Today's missions as the missions sheet shows them, and the coins each one pays at this stage. */
+  private missionsInfo(): MissionsInfo {
+    const stage = stageOfIndex(this.furthestUnlocked());
+    const state = ensureMissions(this.save.data.missions, this.today(), stage, this.missionGate());
+    return {
+      list: state.list.map((m) => ({ label: missionLabel(m.id), target: m.target, progress: m.progress, done: m.done })),
+      coins: missionCoins(stage),
+      bonus: { coins: bonusCoins(stage), done: state.bonus },
+    };
+  }
+
+  /** What the career hub shows now: the player, the road, the next chance or ticket, and the tiles. */
+  private hubInfo(): HubInfo {
+    const data = this.save.data;
+    const furthest = this.furthestUnlocked();
+    const stage = stageOfIndex(furthest);
+    const save = { levels: data.levels, veteran: data.veteran, tickets: data.tickets };
+    const next = careerNext(save, this.levels, furthest);
+    const today = this.today();
+    const missions = data.missions && data.missions.day === today ? data.missions : null;
+    const lockerNews =
+      this.unseenBalls().length > 0 ||
+      UPGRADES.some((u) => {
+        const price = nextPrice(u.id, data.upgrades[u.id]);
+        return price !== null && price <= data.coins && stage >= gearNeedsStage(data.upgrades[u.id] + 1);
+      });
+    return {
+      coins: data.coins,
+      level: { n: data.club.level, xp: data.club.xp, need: xpToNext(data.club.level) },
+      stage,
+      stageName: stageDef(stage).name,
+      title: playerTitle(save, this.levels, furthest),
+      kit: teamKit(stage),
+      road: dreamRoad(save, this.levels, furthest).map((r) => ({ stage: r.stage, name: stageDef(r.stage).name, state: r.state })),
+      progress: {
+        done: this.levels.slice(stageStart(stage), stageStart(stage) + stageDef(stage).chances).filter((l) => (data.levels[l.id]?.goals ?? 0) > 0 || data.levels[l.id]?.skipped).length,
+        total: stageDef(stage).chances,
+      },
+      next:
+        next.kind === 'play'
+          ? { kind: 'play', number: levelNumber(next.index), name: this.levels[next.index]?.name ?? '' }
+          : { kind: 'travel', ticket: next.ticket, price: next.price, short: Math.max(0, next.price - data.coins) },
+      rush: { unlocked: rushUnlocked(data, this.levels), after: levelNumber(this.levels.findIndex((l) => l.id === RUSH.unlockId)), best: data.rushBest },
+      matchday: { streak: liveStreak(data.daily, today), played: data.daily.lastDay === today },
+      missions: { done: missions ? missions.list.filter((m) => m.done).length : 0, total: 3 },
+      lockerNews,
+      duel: !isPortal,
+    };
+  }
+
+  /** What the missions can see of the career: what is learnt and unlocked, and what is left to play and to win. */
+  private missionGate(): MissionGate {
+    const data = this.save.data;
+    const left = this.levels.filter((l) => !((data.levels[l.id]?.goals ?? 0) > 0 || data.levels[l.id]?.skipped === true)).length;
+    return {
+      bend: data.taught.bend,
+      air: data.taught.air,
+      pass: data.taught.pass,
+      rush: rushUnlocked(data, this.levels),
+      chancesLeft: left,
+      starsLeft: Math.max(0, this.maxStars() - this.totalStars()),
+    };
+  }
+
+  /** Moves today's missions on for one event, and pays what the event finished. */
+  private missionEvent(event: MissionEvent): void {
+    const data = this.save.data;
+    const day = this.today();
+    const stage: Stage = stageOfIndex(this.furthestUnlocked());
+    const result = advanceMissions(ensureMissions(data.missions, day, stage, this.missionGate()), event);
+    data.missions = result.state;
+    if (result.done.length > 0) {
+      const coins = missionCoins(stage) * result.done.length;
+      data.coins += coins;
+      this.overlay.showToast(tr('MISSION DONE +{n}', { n: coins }), '', () => {}, 2400);
+    }
+    if (result.bonus) {
+      const coins = bonusCoins(stage);
+      data.coins += coins;
+      // From the second stage the day's bonus also brings one charge of an ability.
+      if (stage > 1) {
+        const boost = (['fire', 'magnet', 'rubber'] as const)[hash(day) % 3];
+        data.freeBoosts[boost] = (data.freeBoosts[boost] ?? 0) + 1;
+      }
+      this.overlay.showToast(tr('ALL MISSIONS DONE +{n}', { n: coins }), '', () => {}, 2400);
+    }
+    this.save.save();
+    this.abilities.refresh(BOOST_COSTS);
+  }
+
+  /** GOAL RUSH: chances that never run out, one try each, three lives. */
+  startRush(): void {
+    if (!rushUnlocked(this.save.data, this.levels)) return;
     this.audio.unlock();
     this.sounds.ui();
     this.overlay.hide();
     this.paused = false;
-    this.frenzy = newFrenzyRun();
+    this.rush = newRushRun(Math.floor(Math.random() * 1e9));
+    this.rushCardUp = false;
     portal.gameplayStart();
     this.remember('game');
-    this.frenzyNextShot();
+    this.rushNextChance();
   }
 
-  /** The next match of the run, picked at random from the matches already cleared, ready for its one shot. */
-  private frenzyNextShot(): void {
-    const run = this.frenzy;
+  /** The run's next chance, ready for its one try. */
+  private rushNextChance(): void {
+    const run = this.rush;
     if (!run || run.over) return;
-    const cleared = this.levels
-      .map((_, i) => i)
-      .filter((i) => matchInfo(this.levels, i).lesson === null && (this.save.data.levels[this.levels[i].id]?.goals ?? 0) > 0);
-    const pool = frenzyPool(cleared, (i) => chapterOf(i), run.goals);
-    if (pool.length === 0) return;
-    const index = pool[Math.floor(Math.random() * pool.length)];
     this.overlay.hide();
-    this.loadLevel(index);
+    this.loadTrial(generateChance(rushSeed(run), rushDifficulty(run.goals)));
   }
 
-  /** A goal in a run: the streak, the score, two coins, a bonus life every five goals, and the best streak kept. */
-  private frenzyScored(total: number): void {
-    const run = this.frenzy;
+  /** A goal in a run: its coins at once, and the most goals in a run kept. */
+  private rushScored(): void {
+    const run = this.rush;
     if (!run) return;
-    run.goals++;
-    run.streak++;
-    run.bestStreak = Math.max(run.bestStreak, run.streak);
-    run.score += total;
-    run.lives = livesAfterGoal(run.lives, run.goals);
-    run.coins += FRENZY_COIN_PER_GOAL;
-    this.goalCoins = FRENZY_COIN_PER_GOAL;
-    this.save.data.coins += FRENZY_COIN_PER_GOAL;
-    if (run.streak > this.save.data.frenzyBest) this.save.data.frenzyBest = run.streak;
+    const next = rushGoal(run);
+    this.rush = next;
+    this.goalCoins = next.coins - run.coins;
+    this.save.data.coins += this.goalCoins;
+    this.save.data.rushBest = Math.max(this.save.data.rushBest, next.goals);
   }
 
-  /** A miss in a run: a life goes, and the streak breaks. */
-  private frenzyMissed(): void {
-    const run = this.frenzy;
+  /** The missed try is over: the next chance while a life is left, otherwise the run ends. */
+  private rushAdvance(): void {
+    const run = this.rush;
     if (!run) return;
-    run.lives--;
-    run.streak = 0;
+    if (run.over) this.rushOver();
+    else this.rushNextChance();
   }
 
-  /** The missed shot is over: the next match starts while a life is left, otherwise the run ends. */
-  private frenzyAdvance(): void {
-    const run = this.frenzy;
-    if (!run || run.over) return;
-    if (run.lives <= 0) this.frenzyOver();
-    else this.frenzyNextShot();
-  }
-
-  /** RUN OVER: the streak, the score, the best streak kept, and the coins the run paid. */
-  private frenzyOver(): void {
-    const run = this.frenzy;
-    if (!run || run.over) return;
-    run.over = true;
+  /** RUN OVER: the goals, the best run, the coins, and once a run another life for an ad. */
+  private rushOver(): void {
+    const run = this.rush;
+    if (!run || this.rushCardUp) return;
+    this.rushCardUp = true;
+    this.missionEvent({ kind: 'rush-over', goals: run.goals });
     portal.gameplayStop();
     this.save.save();
+    const extra = !run.continued && this.rewardReady();
+    if (extra) this.events.emit('AD_OFFERED', { kind: 'life' });
     this.overlay.showRunOver(
-      { streak: run.bestStreak, score: run.score, best: this.save.data.frenzyBest, coins: run.coins, goals: run.goals },
-      () => this.startFrenzy(),
+      { goals: run.goals, best: this.save.data.rushBest, coins: run.coins, next: this.nextTease() },
+      () => this.startRush(),
       () => this.returnToMenu(),
+      extra ? () => this.claimLife() : undefined,
     );
+  }
+
+  private claimLife(): void {
+    const run = this.rush;
+    if (!run) return;
+    portal.rewarded(
+      this,
+      () => {
+        this.rush = rushContinue(run);
+        this.rushCardUp = false;
+        portal.gameplayStart();
+        this.rushNextChance();
+      },
+      (granted) => this.events.emit('AD_DONE', { kind: 'life', granted }),
+    );
+  }
+
+  /** The day MATCHDAY and the gifts go by. */
+  today(): string {
+    return this.todayOverride ?? dayKey(new Date());
+  }
+
+  /** Today's gift and the next visit's, or null once today's is claimed. */
+  private giftInfo(onMenu = false): GiftInfo | null {
+    const day = this.today();
+    const gift = onMenu ? giftForMenu(this.save.data.gifts, day, hasScored(this.save.data)) : giftToday(this.save.data.gifts, day);
+    return gift && { gift, tomorrow: giftTomorrow(this.save.data.gifts, day) };
+  }
+
+  private claimDailyGift(): void {
+    const day = this.today();
+    const gift = giftToday(this.save.data.gifts, day);
+    if (!gift) return;
+    const data = this.save.data;
+    data.gifts = claimGift(data.gifts, day);
+    const boost = (id: Boost, n: number): void => {
+      data.freeBoosts[id] = (data.freeBoosts[id] ?? 0) + n;
+    };
+    if ('coins' in gift) data.coins += gift.coins;
+    else if ('boost' in gift) boost(gift.boost, gift.count);
+    else if ('allBoosts' in gift) for (const id of ['fire', 'magnet', 'rubber'] as const) boost(id, gift.allBoosts);
+    else if (!data.grantedSkins.includes(gift.skin)) data.grantedSkins.push(gift.skin);
+    this.save.save();
+    this.sounds.card(true);
+    this.abilities.refresh(BOOST_COSTS);
+  }
+
+  /** MATCHDAY: today's three chances against today's club, two tries each. */
+  startMatchday(): void {
+    this.audio.unlock();
+    this.sounds.ui();
+    this.overlay.hide();
+    this.paused = false;
+    this.rush = null;
+    this.matchday = newMatch(this.today());
+    this.matchCardUp = false;
+    portal.gameplayStart();
+    this.remember('game');
+    this.matchdayChance();
+  }
+
+  private matchdayChance(): void {
+    const run = this.matchday;
+    if (!run || run.over) return;
+    const { seeds, club } = matchdayFor(run.day);
+    this.overlay.hide();
+    this.loadTrial({ ...generateChance(seeds[run.chance], 2), id: `matchday-${run.day}-${run.chance}`, rival: club });
+  }
+
+  /** The next chance of the match, or full time. */
+  private matchdayOnward(): void {
+    if (this.matchday?.over) this.matchdayFinish();
+    else this.matchdayChance();
+  }
+
+  /** The missed try is over: the same chance again while it has a try left, otherwise onward. */
+  private matchdayAfterMiss(): void {
+    if (this.matchMovedOn) this.matchdayOnward();
+    else this.resetShot();
+  }
+
+  /** FULL TIME: the day's result is settled once, and the card shows it. */
+  private matchdayFinish(): void {
+    const run = this.matchday;
+    if (!run || this.matchCardUp) return;
+    this.matchCardUp = true;
+    portal.gameplayStop();
+    const settled = settleMatchday(this.save.data.daily, run.day, run.goals);
+    this.save.data.daily = settled.state;
+    this.save.data.coins += settled.coins;
+    this.save.save();
+    this.missionEvent({ kind: 'matchday-done' });
+    const double = settled.won && settled.coins > 0 && this.rewardReady();
+    if (double) this.events.emit('AD_OFFERED', { kind: 'double' });
+    this.showFullTime(run, settled.coins, settled.won, double);
+  }
+
+  private showFullTime(run: MatchRun, coins: number, won: boolean, double: boolean): void {
+    this.overlay.showMatchday(
+      {
+        home: run.goals,
+        away: awayGoals(run),
+        club: CLUBS[matchdayFor(run.day).club].name,
+        coins,
+        won,
+        streak: this.save.data.daily.streak,
+        tomorrow: CLUBS[matchdayFor(nextDay(run.day)).club].name,
+        next: this.nextTease(),
+      },
+      () => this.returnToMenu(),
+      double
+        ? () => {
+            portal.rewarded(
+              this,
+              () => {
+                this.save.data.coins += coins;
+                this.save.save();
+                this.showFullTime(run, coins * 2, won, false);
+              },
+              (granted) => this.events.emit('AD_DONE', { kind: 'double', granted }),
+            );
+          }
+        : undefined,
+    );
+  }
+
+  /** RESTART from the pause menu. Where tries are counted, a try already struck counts as missed. */
+  private restartShot(): void {
+    this.applyRetry(retryAction(this.state, this.retryMode(), this.chance.fresh));
   }
 
   /** WORLDS: the first time a world's boss match is cleared, the world is complete: a trophy, its reward, and a panel. */
@@ -1677,26 +2135,28 @@ export class Game {
     const data = this.save.data;
     if (data.worlds.includes(world)) return;
     data.worlds.push(world);
-    data.coins += WORLD_REWARD;
+    const stage = stageDef(world as Stage);
+    data.coins += stage.reward;
     const count = this.levels.length;
     const { stars, max } = worldStars(world, count, (i) => data.levels[this.levels[i].id]?.stars ?? 0);
     const next = nextWorld(world);
     this.pendingWorld = {
       world,
-      title: worldTitle(world),
+      title: stage.name,
       stars,
       max,
-      reward: WORLD_REWARD,
+      reward: stage.reward,
       trophies: data.worlds.length,
-      nextTitle: next ? worldTitle(next) : null,
-      nextTheme: next ? worldThemeName(this.levels[worldRange(next, count)[0]].theme) : null,
+      worlds: WORLD_COUNT,
+      nextTicket: next ? stageDef(next as Stage).ticket : null,
+      champion: world >= WORLD_COUNT,
     };
   }
 
   /** Adds a goal's XP to the club, and pays each level it reaches. */
   private awardClub(score: number): void {
     const data = this.save.data;
-    const xp = xpForScore(score);
+    const xp = xpForScore(score, MATCH_REWARD.xpDivisor);
     const gain = gainXp(data.club, xp);
     data.club = gain.club;
     this.goalXp = xp;
@@ -1715,29 +2175,35 @@ export class Game {
   private scoreGoal(): void {
     const b = this.ball.body;
     const goal = this.level.goal;
-    const facts = this.analyzer.finish(true, b, goal, this.level.hasKeeper);
-    const card = scoreShot(facts, this.record.best, this.level.def.stars);
+    const facts = this.analyzer.finish(true, b, goal, this.level.hasKeeper, chanceFacts(this.level, this.chance));
+    if (this.shotRule === 'free') this.missionEvent({ kind: 'goal', facts });
+    let card = scoreShot(facts, this.record.best, this.level.def.stars);
     const firstClear = this.record.goals === 0;
     const starsBefore = this.record.stars;
-    // A FRENZY shot keeps the campaign's records, stars, coins and rewards out of it.
-    const frenzy = this.frenzy !== null;
-    const campaign = this.shotRule === 'free' && !frenzy;
+    // A GOAL RUSH or MATCHDAY goal keeps the campaign's records, stars, coins and rewards out of it.
+    const oneOff = this.rush !== null || this.matchday !== null;
+    const campaign = this.shotRule === 'free' && !oneOff;
+    // A chance with a task keeps each star on its own: this goal adds the ones it won to those the level has.
+    const task = this.level.def.task;
+    const mask = task ? starMask(card.total, this.level.def.stars[0], bonusMet(task, facts)) : 0;
+    if (task) card = { ...card, stars: starCount(oneOff ? mask : this.record.mask | mask) };
     this.goalFirstClear = campaign && firstClear;
+    if (campaign && firstClear) this.missionEvent({ kind: 'clear' });
     this.goalDoubled = false;
     this.missStreak = 0;
     this.stuckAnnounced = false;
-    if (!frenzy) this.record.goals++;
+    if (campaign) this.learn(this.guideDef());
+    if (!oneOff) this.record.goals++;
     this.lastScore = card.total;
     this.goalCoins = 0;
     this.goalXp = 0;
     this.clubLevels = [];
     this.clubCoins = 0;
     this.goalLp = 0;
-    this.goalBonus = null;
     // Solo coins are paid for progress only: the first clear, and each star won for the first time.
     if (campaign) {
       const stars = Math.max(this.record.stars, card.stars);
-      this.goalCoins = coinsForGoal({ firstClear, oldStars: this.record.paidStars, newStars: stars, total: card.total });
+      this.goalCoins = coinsForGoal({ firstClear, oldStars: this.record.paidStars, newStars: stars, total: card.total, match: true });
       // A boss match pays double.
       if (this.level.def.boss) this.goalCoins *= BOSS_COIN_MULTIPLIER;
       this.record.paidStars = Math.max(this.record.paidStars, stars);
@@ -1748,24 +2214,17 @@ export class Game {
     }
     if (campaign) this.offerGoalTips(card.lines.map((l) => l.label));
     if (campaign && card.newBest) this.record.best = card.total;
+    if (campaign) this.record.mask |= mask;
     if (campaign && card.stars > this.record.stars) this.record.stars = card.stars;
+    if (campaign && card.stars > starsBefore) this.missionEvent({ kind: 'stars', n: card.stars - starsBefore });
     // CLUB LEVEL: every solo goal earns XP, replays too. Levels pay coins, and some give a ball or an ability.
     if (campaign) this.awardClub(card.total);
     if (campaign) this.completeWorldIfBoss();
     if (campaign) this.awardLeague(Math.max(0, card.stars - starsBefore));
-    // BONUS OBJECTIVE: a solo goal that meets this match's objective pays BONUS_COINS, the first time only.
-    const bonusId = campaign ? bonusFor(this.level.def.id) : null;
-    if (bonusId) {
-      const met = bonusMet(bonusId, facts);
-      const paid = met && !this.record.bonus;
-      if (paid) {
-        this.record.bonus = true;
-        this.save.data.coins += BONUS_COINS;
-      }
-      this.goalBonus = { id: bonusId, met, coins: paid ? BONUS_COINS : 0 };
-    }
-    if (frenzy) this.frenzyScored(card.total);
+    if (this.rush) this.rushScored();
+    if (this.matchday) this.matchday = matchGoal(this.matchday);
     this.save.save();
+    this.reportProgress();
     this.ballGap = campaign ? this.starsToNextBall() : null;
     if (campaign) this.events.emit('LEVEL_GOAL', { level: this.level.index + 1, stars: card.stars, score: card.total, attempts: this.record.attempts, firstClear, bounces: card.bounces });
 
@@ -1805,32 +2264,49 @@ export class Game {
     b.vz = 0;
     b.bend = 0;
     this.path.push(b.x, b.y);
-    this.missKind = forced ?? classifyMiss(this.analyzer.finish(false, b, this.level.goal, this.level.hasKeeper));
-    if (this.shotRule === 'free' && !this.frenzy) {
+    this.missKind = forced ?? classifyMiss(this.analyzer.finish(false, b, this.level.goal, this.level.hasKeeper, chanceFacts(this.level, this.chance)));
+    if (this.shotRule === 'free' && !this.rush && !this.matchday) {
       this.missStreak++;
-      // Six misses in a row on one match: a gentle hint, from what the sweep says scores on it.
-      const hint = this.missStreak === HINT_MISSES ? hintText(this.level.def.id) : null;
-      if (hint) this.tip = { key: 'hint', text: hint };
     }
     this.setState('missed');
-    if (this.frenzy) this.frenzyMissed();
+    if (this.rush) this.rush = rushMiss(this.rush);
+    if (this.matchday) {
+      const before = this.matchday.chance;
+      this.matchday = matchMiss(this.matchday);
+      this.matchMovedOn = this.matchday.chance !== before;
+    }
     this.events.emit('SHOT_FAILED', { kind: this.missKind, x: b.x, y: b.y });
     if (this.shotRule === 'single') this.onShotEnd?.({ goal: false, score: 0, path: this.path, events: this.shotEvents, movers: this.shotMovers });
   }
 
   /** A retry is gameplay again: the goal that stopped the portal must hand it back. */
   private retryShot(): void {
-    if (this.state === 'menu') return;
-    if (this.frenzy) {
-      // In a run a press after a miss moves on to the next match, never back to the same one.
-      if (this.state === 'missed') this.frenzyAdvance();
+    this.applyRetry(retryAction(this.state, this.retryMode(), this.chance.fresh));
+  }
+
+  /** The mode the shot is played in: GOAL RUSH, MATCHDAY or the career. */
+  private retryMode(): RetryMode {
+    return this.rush ? 'rush' : this.matchday ? 'matchday' : 'campaign';
+  }
+
+  /** Does what `retryAction` decided. In a run or a match a try in progress is lost, never replayed for free. */
+  private applyRetry(action: RetryAction): void {
+    if (action === 'ignore') return;
+    if (action === 'advance') {
+      if (this.rush) this.rushAdvance();
+      else this.matchdayAfterMiss();
+      return;
+    }
+    if (action === 'forfeit') {
+      if (this.state === 'aiming') this.cancelAim();
+      this.missShot('miss');
       return;
     }
     this.resetShot();
     if (!this.paused) portal.gameplayStart();
   }
 
-  /** Puts the ball back on its spot, from any state. This is the whole retry flow. */
+  /** Puts the ball back on its first spot and restarts the chance, from any state. This is the whole retry flow. */
   resetShot(): void {
     if (this.state === 'menu') return;
     const { x, y } = this.level.def.ballStart;
@@ -1847,6 +2323,7 @@ export class Game {
     this.time.clear();
     this.camera.zoomOut();
     this.trail.clear();
+    this.chance.reset();
     this.level.resetShot();
     this.flightBoost = null;
     this.ball.reset(x, y);
@@ -1969,14 +2446,28 @@ export class Game {
     if (want && this.pendingWorld && !force) {
       const info = this.pendingWorld;
       this.pendingWorld = null;
-      this.overlay.showWorld(info, () => this.syncButtons(true));
+      this.overlay.showWorld(info, () => {
+        // The next stage needs its ticket: without it the player goes back to the hub.
+        if (this.isUnlocked(this.level.index + 1)) this.syncButtons(true);
+        else this.returnToMenu();
+      });
+      return;
+    }
+    // The day's first goal brings the gift to a player who has not passed by the menu.
+    const gift = want && !force ? this.giftInfo() : null;
+    if (gift) {
+      this.overlay.showGift(gift, () => {
+        this.claimDailyGift();
+        this.syncButtons(true);
+      });
       return;
     }
     // A first clear moves on by itself: the ring on NEXT MATCH starts filling once the result card is up.
     if (!want) this.advanceT = -1;
     else if (this.goalFirstClear && this.advanceT < 0) this.advanceT = 0;
     const double = want && this.doubleOffer();
-    this.overlay.setResult(want, this.frenzy !== null || (this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, this.frenzy !== null);
+    const oneOff = this.rush !== null || this.matchday !== null;
+    this.overlay.setResult(want, oneOff || (this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, oneOff);
     if (double) this.events.emit('AD_OFFERED', { kind: 'double' });
     if (want && !force) {
       if (!this.paused) this.offerBallToast();
@@ -1995,6 +2486,7 @@ export class Game {
     this.celebration.update(realDt);
     if (this.goalFlash > 0) this.goalFlash = Math.max(0, this.goalFlash - realDt * 1.5);
     aimOffset(this.shot, this.time.elapsed, this.aimDraw);
+    if (this.camera.following) this.aimFollowCamera();
     this.camera.update(realDt, ball.renderX, ball.renderY);
     if (this.state === 'goal') this.syncButtons(false);
     if (this.banner) this.banner.t += realDt;
@@ -2003,10 +2495,15 @@ export class Game {
     boostFeedback(this, dt);
     this.duel.update(realDt);
 
-    if (this.frenzy) {
-      // In a run the missed shot is over: a short beat later the next match starts, or the run ends.
-      if (this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) this.frenzyAdvance();
-    } else if (this.shotRule === 'free' && this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) this.resetShot();
+    if (this.state === 'received' && this.stateT >= RECEIVE_HOLD) this.offerNextKick();
+
+    if (this.rush) {
+      // In a run the missed try is over: a short beat later the next chance starts, or the run ends.
+      if (this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) this.rushAdvance();
+    } else if (this.shotRule === 'free' && this.state === 'missed' && this.stateT >= (this.missKind === 'miss' ? MISS_HOLD : NEAR_MISS_HOLD)) {
+      if (this.matchday) this.matchdayAfterMiss();
+      else this.resetShot();
+    }
     this.abilities.refresh(BOOST_COSTS);
   }
 }

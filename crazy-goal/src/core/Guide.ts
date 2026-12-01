@@ -25,9 +25,13 @@ export function guideNeed(def: GuideDef, kick: KickSetting): GuideNeed {
   return null;
 }
 
-/** The shot the ghost shows: mirrored when the player bends the other way (the pitch is symmetric). */
-export function guideShot(def: GuideDef, kick: KickSetting): { angle: number; power: number; air: boolean; bend: number } {
-  const s = def.show;
+/**
+ * The shot the ghost shows after `passes` passes: the first kick, or the lesson's second one from the receiver (null
+ * once there is nothing left to show). Mirrored when the player bends the other way (the pitch is symmetric).
+ */
+export function guideShot(def: GuideDef, kick: KickSetting, passes = 0): { angle: number; power: number; air: boolean; bend: number } | null {
+  const s = passes === 0 ? def.show : passes === 1 ? def.then : undefined;
+  if (!s) return null;
   const flip = def.move === 'bend' && kick.bend < 0;
   return { angle: flip ? -180 - s.angle : s.angle, power: s.power, air: s.air, bend: flip ? -s.bend : s.bend };
 }

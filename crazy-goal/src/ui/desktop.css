@@ -1,0 +1,113 @@
+/* Desktop frames: CrazyGames shows the game from 821 x 462 up to full screen. Menus and match controls grow with a
+   large screen (they were drawn for a phone and looked lost on it), and the main menu tightens to fit a short one. */
+
+@media (min-width: 1300px) and (min-height: 700px) {
+  :root {
+    --ui-zoom: 1.22;
+  }
+}
+
+@media (min-width: 1750px) and (min-height: 950px) {
+  :root {
+    --ui-zoom: 1.55;
+  }
+}
+
+@media (min-width: 1300px) and (min-height: 700px) {
+  .hub,
+  .locker,
+  .panel,
+  .sheet,
+  .story-body,
+  .result,
+  .toast {
+    zoom: var(--ui-zoom);
+  }
+
+  /* Viewport heights grow with the zoom, so the scrolling parts give the same share of the screen back. */
+  .sheet-wide {
+    max-height: calc(88vh / var(--ui-zoom));
+  }
+
+  .sheet > .grid {
+    max-height: calc((100dvh - 250px) / var(--ui-zoom));
+  }
+
+  /* The main menu sits in the middle of the screen rather than along its top. */
+  .hub {
+    justify-content: center;
+  }
+
+  /* The kick controls and the abilities, a step bigger than on a small window. (The pause button and the coins stay
+     put: the canvas draws its own marks right beside them.) */
+  .kick-dock,
+  .ability-bar {
+    zoom: calc(var(--ui-zoom) * 0.9);
+  }
+}
+
+/* With a mouse, the career map's list takes only what the sheet has left, so the title and BACK stay on screen.
+   (A short window has a smaller heading to make room for.) */
+@media (pointer: fine) and (min-height: 521px) {
+  .level-body {
+    max-height: calc(88vh / var(--ui-zoom, 1) - 300px);
+  }
+}
+
+@media (pointer: fine) and (max-height: 520px) {
+  .level-body {
+    max-height: calc(88vh - 215px);
+  }
+}
+
+/* A short, wide window with a mouse: the whole main menu on one screen, no scrolling to the career map. */
+@media (max-height: 520px) and (min-width: 700px) and (pointer: fine) {
+  .hub {
+    padding: 6px 16px;
+  }
+
+  .hub-mark svg {
+    height: 46px;
+    width: 72px;
+  }
+
+  .hub-main {
+    margin-top: 4px;
+  }
+
+  .hub-left {
+    gap: 7px;
+  }
+
+  .hub-player {
+    padding: 8px 14px;
+  }
+
+  .hub-journey {
+    padding: 7px 10px;
+  }
+
+  .hub-road {
+    margin-top: 4px;
+  }
+
+  .hub-node {
+    width: 32px;
+    height: 32px;
+    padding: 7px;
+  }
+
+  .hub-link {
+    top: 15px;
+    height: 8px;
+  }
+
+  .hub-play {
+    min-height: 50px;
+    padding: 6px 18px;
+  }
+
+  .hub-map {
+    min-height: 30px;
+  }
+}

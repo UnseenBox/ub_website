@@ -1,4 +1,5 @@
 import type { Shot } from '../ball/ShotController';
+import type { PassFact } from '../core/Chance';
 import type { Goal } from '../goal/Goal';
 import type { MechEventKind } from '../mechanics/Mechanic';
 import type { Surface } from '../physics/Collider';
@@ -36,7 +37,22 @@ export interface ShotResult {
   /** The highest the ball got (a lofted shot), and how far the bend turned it in radians. */
   maxHeight: number;
   turned: number;
+  /** The passes of the chance that led to this kick. */
+  passes: readonly PassFact[];
+  /** Teammates on the level, the starter aside. */
+  matesTotal: number;
+  /** The goal came from the first kick of the chance. */
+  firstKick: boolean;
+  /** The ball went past the keeper's depth higher than he can reach. */
+  overKeeper: boolean;
+  /** Touches on defenders over the whole chance. */
+  rivalTouches: number;
+  /** The keeper is Mimi the cat rather than a man. */
+  mimi: boolean;
 }
+
+/** What the chance knows that one kick cannot. A shot on its own leaves it out. */
+export type ChanceFacts = Pick<ShotResult, 'passes' | 'matesTotal' | 'firstKick' | 'rivalTouches' | 'mimi'>;
 
 /** Watches a shot from launch to finish and reports what happened. */
 export class ShotAnalyzer {
@@ -52,6 +68,9 @@ export class ShotAnalyzer {
   private turned = 0;
   private lastBody = -1;
   private lastTime = -1;
+  private rivals = 0;
+  private lastY = 0;
+  private overKeeper = false;
 
   get bounces(): number {
     return this.count;
@@ -69,6 +88,9 @@ export class ShotAnalyzer {
     this.turned = 0;
     this.lastBody = -1;
     this.lastTime = -1;
+    this.rivals = 0;
+    this.lastY = shot.launchY;
+    this.overKeeper = false;
     const gx = goal.cx - shot.launchX;
     const gy = goal.lineY - shot.launchY;
     const cos = (shot.dirX * gx + shot.dirY * gy) / (Math.hypot(gx, gy) || 1);
@@ -77,6 +99,8 @@ export class ShotAnalyzer {
 
   /** Returns the running bounce count if this contact counted as a bounce, otherwise 0. */
   registerContact(surface: Surface, bodyId: number, impact: number): number {
+    // Any touch on a defender counts against a clean move, however soft.
+    if (surface === 'rival') this.rivals++;
     if (surface === 'net' || surface === 'ball' || impact < MIN_BOUNCE_IMPACT) return 0;
     if (bodyId === this.lastBody && this.time - this.lastTime < SAME_BODY_WINDOW) return 0;
     this.lastBody = bodyId;
@@ -89,16 +113,19 @@ export class ShotAnalyzer {
     this.did.add(kind);
   }
 
-  track(ball: RigidBody, dt: number, goal: Goal): void {
+  /** `keeper` is the keeper's body, if there is one: a ball passing his depth above `clear` has lobbed him. */
+  track(ball: RigidBody, dt: number, goal: Goal, keeper?: Pick<RigidBody, 'y' | 'clear'> | null): void {
     this.time += dt;
     this.distance += Math.hypot(ball.vx, ball.vy) * dt;
     const d = goal.distanceToMouth(ball.x, ball.y);
     if (d < this.minGoalDist) this.minGoalDist = d;
     if (ball.z > this.maxHeight) this.maxHeight = ball.z;
     if (ball.turned > this.turned) this.turned = ball.turned;
+    if (keeper && this.lastY > keeper.y && ball.y <= keeper.y && ball.z > keeper.clear) this.overKeeper = true;
+    this.lastY = ball.y;
   }
 
-  finish(scored: boolean, ball: RigidBody, goal: Goal, keeper: boolean): ShotResult {
+  finish(scored: boolean, ball: RigidBody, goal: Goal, keeper: boolean, chance?: ChanceFacts): ShotResult {
     return {
       goal: scored,
       bounces: this.count,
@@ -114,6 +141,8 @@ export class ShotAnalyzer {
       minGoalDist: this.minGoalDist,
       maxHeight: this.maxHeight,
       turned: this.turned,
+      overKeeper: this.overKeeper,
+      ...(chance ?? { passes: [], matesTotal: 0, firstKick: true, rivalTouches: this.rivals, mimi: true }),
     };
   }
 }

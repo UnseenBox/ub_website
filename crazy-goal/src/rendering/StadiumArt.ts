@@ -1,9 +1,10 @@
 import { hashString, seededRandom, TAU } from '../core/math';
-import type { Theme } from '../levels/LevelDefinition';
+import type { Theme, Tier } from '../levels/LevelDefinition';
 import type { Level } from '../levels/Level';
 import type { ViewRect } from './Camera';
 import { roundRect, text } from './DrawUtils';
 import { C, rgba } from './Palette';
+import { standsFor } from './standsFor';
 
 /**
  * Every match is played in a stadium, seen from above: a grass pitch with advertising boards
@@ -42,11 +43,13 @@ export interface Mood {
   phones?: boolean;
   /** Lettering on the big screen. */
   screen: string;
+  /** The pitch tier the match is on: the bigger it is, the bigger and busier the stands (see standsFor). Tier 1 is the old look. */
+  tier: Tier;
 }
 
 const DAY_LAMP = '255, 243, 190';
 
-const MOODS: Readonly<Record<Theme, Mood>> = {
+const MOODS: Readonly<Record<Theme, Omit<Mood, 'tier'>>> = {
   // The tutorial ground: the club's own blue.
   stadium: {
     tiers: ['#6b7287', '#2c4f98', '#223f7e', '#2c4f98', '#223f7e', '#1a3166', '#152850', '#0f1c3c'],
@@ -223,9 +226,16 @@ const MOODS: Readonly<Record<Theme, Mood>> = {
   },
 };
 
+const MOOD_OF = new WeakMap<Level, Mood>();
+
 /** The stadium a level is played in. */
 export function moodOf(level: Level): Mood {
-  return MOODS[level.def.theme ?? 'street'];
+  let mood = MOOD_OF.get(level);
+  if (!mood) {
+    mood = { ...MOODS[level.def.theme ?? 'street'], tier: level.def.tier ?? 1 };
+    MOOD_OF.set(level, mood);
+  }
+  return mood;
 }
 
 /** How far the running track reaches from the arena, how deep each tier is, and how round the bowl's inner corner is. */
@@ -269,6 +279,7 @@ const STANDS_MAX_RES = 1.25;
 
 interface StandsPicture {
   id: string;
+  tier: Tier;
   res: number;
   canvas: HTMLCanvasElement;
   x: number;
@@ -294,7 +305,8 @@ export function paintStands(ctx: CanvasRenderingContext2D, view: ViewRect, level
   const { arena } = level.def;
   const res = Math.min(STANDS_MAX_RES, Math.max(0.5, Math.ceil(k * 4) / 4));
   let pic = standsPicture;
-  if (!pic || pic.id !== level.def.id || pic.res !== res) {
+  const tier = moodOf(level).tier;
+  if (!pic || pic.id !== level.def.id || pic.res !== res || pic.tier !== tier) {
     const x = arena.x - BOWL_REACH;
     const y = arena.y - BOWL_REACH;
     const w = arena.w + BOWL_REACH * 2;
@@ -307,7 +319,7 @@ export function paintStands(ctx: CanvasRenderingContext2D, view: ViewRect, level
       pctx.setTransform(res, 0, 0, res, -x * res, -y * res);
       drawStands(pctx, { x, y, w, h }, level);
     }
-    pic = { id: level.def.id, res, canvas, x, y, w, h };
+    pic = { id: level.def.id, tier, res, canvas, x, y, w, h };
     standsPicture = pic;
   }
   const tiers = moodOf(level).tiers;
@@ -461,12 +473,19 @@ function drawStands(ctx: CanvasRenderingContext2D, view: ViewRect, level: Level)
   const crowd = mood.crowd;
   const shirts = crowd.map(() => new Path2D());
   const hair = [new Path2D(), new Path2D()];
+  // Bigger grounds seat more rows to a tier and leave fewer seats empty. Tier 1 keeps its three rows and 12% gaps.
+  const grown = mood.tier > 1;
+  const full = standsFor(mood.tier).crowd;
+  const rowCount = grown ? 3 + Math.round(((full - 0.35) / 0.65) * 3) : 3;
+  const rowHalf = 19 + 2 * (rowCount - 3);
+  const rows = grown ? Array.from({ length: rowCount }, (_, i) => -rowHalf + (2 * rowHalf * i) / (rowCount - 1)) : [-19, 0, 19];
+  const empty = grown ? 0.12 - (full - 0.35) * 0.18 : 0.12;
   for (let i = 1; i < tiers.length; i++)
-    for (const row of [-19, 0, 19]) {
+    for (const row of rows) {
       const [x, y, w, h, r] = ring(first + i * step + step * 0.5 + row);
       for (const [px, py] of walkRounded(x, y, w, h, r, 15)) {
         if (px < view.x - 8 || px > view.x + view.w + 8 || py < view.y - 8 || py > view.y + view.h + 8) continue;
-        if (rng() < 0.12) continue; // an empty seat
+        if (rng() < empty) continue; // an empty seat
         const hx = px + (rng() - 0.5) * 3;
         const hy = py + (rng() - 0.5) * 3;
         // Shoulders in the shirt colour, then the head.
@@ -490,6 +509,8 @@ function drawStands(ctx: CanvasRenderingContext2D, view: ViewRect, level: Level)
   ctx.fill(hair[1]);
   ctx.globalAlpha = 1;
 
+  if (mood.tier > 1) paintDecks(ctx, ring, standsFor(mood.tier).rings, first, step);
+
   // The home end's flags: a big banner laid over the crowd on each side stand, in the home colours.
   for (const side of [-1, 1]) {
     const depth = step * 2.6;
@@ -498,6 +519,8 @@ function drawStands(ctx: CanvasRenderingContext2D, view: ViewRect, level: Level)
     const y = arena.y + arena.h * (0.3 + rng() * 0.25) - len / 2;
     paintBanner(ctx, x, y, depth, len, crowd[0], crowd[1], rng);
   }
+
+  if (mood.tier > 1 && standsFor(mood.tier).roof) paintRoof(ctx, ring, arena, first, step);
 
   // A wash over the stands for the time of day.
   if (mood.tint) {
@@ -568,38 +591,218 @@ function drawStands(ctx: CanvasRenderingContext2D, view: ViewRect, level: Level)
     text(ctx, level.def.boss ? 'BOSS MATCH' : level.def.name, x + w / 2, y + h / 2 + 2, { size: 38, color: mood.screen, align: 'center', baseline: 'middle', weight: 900, spacing: 4 });
   }
 
+  if (mood.tier > 1) paintExtraScreens(ctx, mood, arena, first, step, standsFor(mood.tier).screens);
+
   // Floodlights on the bowl's corners: a pool of light and the lamp head.
   const [lx, ly, lw, lh, lr] = ring(first + 2 * step);
   const off = lr * (1 - Math.SQRT1_2);
-  const reach = 220 + mood.glow * 120;
   for (const [cx, cy] of [
     [lx + off, ly + off],
     [lx + lw - off, ly + off],
     [lx + off, ly + lh - off],
     [lx + lw - off, ly + lh - off],
-  ]) {
-    const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, reach);
-    glow.addColorStop(0, `rgba(${mood.lamp}, ${mood.glow})`);
-    glow.addColorStop(1, `rgba(${mood.lamp}, 0)`);
-    ctx.fillStyle = glow;
-    ctx.fillRect(cx - reach, cy - reach, reach * 2, reach * 2);
-    // The lamp bank: a grid of bulbs on a dark frame.
+  ])
+    paintLamp(ctx, mood, arena, cx, cy);
+  if (mood.tier > 1) {
+    // Bigger grounds add masts along both side stands.
+    const perSide = Math.floor(standsFor(mood.tier).floodlights / 2);
+    for (let i = 1; i <= perSide; i++) for (const x of [lx, lx + lw]) paintLamp(ctx, mood, arena, x, arena.y + (arena.h * i) / (perSide + 1));
+    paintLife(ctx, level, standsFor(mood.tier).life);
+  }
+}
+
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** One floodlight: a pool of light and the lamp bank, turned to face the pitch. */
+function paintLamp(ctx: CanvasRenderingContext2D, mood: Mood, arena: Box, cx: number, cy: number): void {
+  const reach = 220 + mood.glow * 120;
+  const glow = ctx.createRadialGradient(cx, cy, 6, cx, cy, reach);
+  glow.addColorStop(0, `rgba(${mood.lamp}, ${mood.glow})`);
+  glow.addColorStop(1, `rgba(${mood.lamp}, 0)`);
+  ctx.fillStyle = glow;
+  ctx.fillRect(cx - reach, cy - reach, reach * 2, reach * 2);
+  // The lamp bank: a grid of bulbs on a dark frame.
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.atan2(arena.y + arena.h / 2 - cy, arena.x + arena.w / 2 - cx) + Math.PI / 2);
+  ctx.fillStyle = rgba('#000000', 0.3);
+  roundRect(ctx, -24, -10, 52, 26, 6);
+  ctx.fill();
+  ctx.fillStyle = '#1b2540';
+  roundRect(ctx, -26, -13, 52, 26, 6);
+  ctx.fill();
+  ctx.fillStyle = '#fffbe8';
+  for (let bx = -19; bx <= 19; bx += 9.5)
+    for (const by of [-5, 5]) {
+      ctx.beginPath();
+      ctx.arc(bx, by, 3.4, 0, TAU);
+      ctx.fill();
+    }
+  ctx.restore();
+}
+
+type Ring = (d: number) => [number, number, number, number, number];
+
+/** Decks: a dark walkway with a rail between the seating decks, so a big ground reads as storeys of stands. */
+function paintDecks(ctx: CanvasRenderingContext2D, ring: Ring, rings: number, first: number, step: number): void {
+  const bowl = 8;
+  for (let k = 1; k < rings; k++) {
+    const [x, y, w, h, r] = ring(first + Math.round((bowl * k) / rings) * step);
+    ctx.strokeStyle = rgba('#0a0f20', 0.55);
+    ctx.lineWidth = 12;
+    roundRect(ctx, x, y, w, h, r);
+    ctx.stroke();
+    ctx.strokeStyle = rgba('#ffffff', 0.3);
+    ctx.lineWidth = 2;
+    roundRect(ctx, x + 6, y + 6, w - 12, h - 12, r);
+    ctx.stroke();
+  }
+}
+
+/** A roof over the seats: a dark canopy ring with ribs and a lit lip facing the pitch. The seats show faintly through. */
+function paintRoof(ctx: CanvasRenderingContext2D, ring: Ring, arena: Box, first: number, step: number): void {
+  const near = first + step * 0.8;
+  const far = first + step * 3.6;
+  const [ox, oy, ow, oh, or] = ring(far);
+  const [ix, iy, iw, ih, ir] = ring(near);
+  ctx.save();
+  ctx.beginPath();
+  roundRect(ctx, ox, oy, ow, oh, or);
+  roundRect(ctx, ix, iy, iw, ih, ir);
+  ctx.fillStyle = rgba('#141b30', 0.62);
+  ctx.fill('evenodd');
+  ctx.clip('evenodd');
+  // Ribs every so often, straight out from the pitch on the long stretches.
+  ctx.strokeStyle = rgba('#ffffff', 0.1);
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let t = 70; t < arena.w; t += 140) {
+    ctx.moveTo(arena.x + t, arena.y - near);
+    ctx.lineTo(arena.x + t, arena.y - far);
+    ctx.moveTo(arena.x + t, arena.y + arena.h + near);
+    ctx.lineTo(arena.x + t, arena.y + arena.h + far);
+  }
+  for (let t = 70; t < arena.h; t += 140) {
+    ctx.moveTo(arena.x - near, arena.y + t);
+    ctx.lineTo(arena.x - far, arena.y + t);
+    ctx.moveTo(arena.x + arena.w + near, arena.y + t);
+    ctx.lineTo(arena.x + arena.w + far, arena.y + t);
+  }
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = rgba('#e8eefc', 0.55);
+  ctx.lineWidth = 5;
+  roundRect(ctx, ix, iy, iw, ih, ir);
+  ctx.stroke();
+  ctx.strokeStyle = rgba('#000000', 0.3);
+  ctx.lineWidth = 3;
+  roundRect(ctx, ox, oy, ow, oh, or);
+  ctx.stroke();
+}
+
+/** More big screens for the bigger grounds: the far end, then the two side stands, then a second one over the goal end. */
+function paintExtraScreens(ctx: CanvasRenderingContext2D, mood: Mood, arena: Box, first: number, step: number, count: number): void {
+  const side = first + step * 5.2;
+  const spots = [
+    { x: arena.x + arena.w / 2, y: arena.y + arena.h + 330, angle: 0 },
+    { x: arena.x + arena.w + side, y: arena.y + arena.h / 2, angle: -Math.PI / 2 },
+    { x: arena.x - side, y: arena.y + arena.h / 2, angle: Math.PI / 2 },
+    { x: arena.x + arena.w * 0.85, y: arena.y - 330, angle: 0 },
+  ];
+  const w = 360;
+  const h = 60;
+  for (const spot of spots.slice(0, count)) {
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(Math.atan2(arena.y + arena.h / 2 - cy, arena.x + arena.w / 2 - cx) + Math.PI / 2);
-    ctx.fillStyle = rgba('#000000', 0.3);
-    roundRect(ctx, -24, -10, 52, 26, 6);
+    ctx.translate(spot.x, spot.y);
+    ctx.rotate(spot.angle);
+    ctx.fillStyle = rgba('#000000', 0.35);
+    ctx.fillRect(-w / 2 + 6, -h / 2 + 8, w, h);
+    ctx.fillStyle = '#0a1128';
+    roundRect(ctx, -w / 2, -h / 2, w, h, 10);
     ctx.fill();
-    ctx.fillStyle = '#1b2540';
-    roundRect(ctx, -26, -13, 52, 26, 6);
+    ctx.strokeStyle = '#8fa2d6';
+    ctx.lineWidth = 3;
+    roundRect(ctx, -w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 6);
+    ctx.stroke();
+    ctx.fillStyle = rgba(mood.screen, 0.1);
+    for (let lx = -w / 2 + 12; lx < w / 2 - 10; lx += 9) for (let ly = -h / 2 + 12; ly < h / 2 - 10; ly += 9) ctx.fillRect(lx, ly, 4, 4);
+    text(ctx, 'BOLA', 0, 2, { size: 28, color: mood.screen, align: 'center', baseline: 'middle', weight: 900, spacing: 4 });
+    ctx.restore();
+  }
+}
+
+/**
+ * Life beside the pitch: photographers behind the goal, ball boys down the touchlines, the coach in the
+ * technical area and subs warming up. They stand on the track outside the arena, never on the pitch,
+ * and are only paint: they block nothing.
+ */
+function paintLife(ctx: CanvasRenderingContext2D, level: Level, count: number): void {
+  const { arena, goal } = level.def;
+  const right = arena.x + arena.w + 42;
+  const left = arena.x - 42;
+  const bottom = arena.y + arena.h;
+  const list = [
+    { kind: 'photographer', x: goal.x - 170, y: arena.y - 44, facing: Math.PI / 2 },
+    { kind: 'photographer', x: goal.x + 170, y: arena.y - 44, facing: Math.PI / 2 },
+    { kind: 'ballboy', x: left, y: arena.y + 60, facing: 0 },
+    { kind: 'ballboy', x: right, y: arena.y + 60, facing: Math.PI },
+    { kind: 'coach', x: right, y: arena.y + arena.h * 0.7, facing: Math.PI },
+    { kind: 'sub', x: right, y: arena.y + arena.h * 0.7 + 62, facing: Math.PI },
+    { kind: 'photographer', x: goal.x, y: arena.y - 84, facing: Math.PI / 2 },
+    { kind: 'ballboy', x: left, y: bottom - 60, facing: 0 },
+    { kind: 'sub', x: left, y: arena.y + arena.h * 0.55, facing: 0 },
+    { kind: 'ballboy', x: right, y: bottom - 60, facing: Math.PI },
+  ];
+  for (const f of list.slice(0, count)) {
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.fillStyle = rgba('#000000', 0.25);
+    ctx.beginPath();
+    ctx.ellipse(2, 3, 11, 8, 0, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = '#fffbe8';
-    for (let bx = -19; bx <= 19; bx += 9.5)
-      for (const by of [-5, 5]) {
-        ctx.beginPath();
-        ctx.arc(bx, by, 3.4, 0, TAU);
-        ctx.fill();
-      }
+    ctx.rotate(f.facing);
+    // From here +x is the way they face. Shoulders, then the head, then what they carry.
+    const shirt = f.kind === 'photographer' ? '#1d2233' : f.kind === 'ballboy' ? '#ffd84a' : f.kind === 'coach' ? '#232b45' : '#ff7a2a';
+    ctx.fillStyle = shirt;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 5.5, 10, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#d9a47c';
+    ctx.beginPath();
+    ctx.arc(1, 0, 4.6, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#2a1f1a';
+    ctx.beginPath();
+    ctx.arc(-0.6, 0, 4.2, Math.PI * 0.55, Math.PI * 1.45);
+    ctx.fill();
+    if (f.kind === 'photographer') {
+      ctx.fillStyle = '#0b0d14';
+      ctx.fillRect(5, -4, 9, 8);
+      ctx.fillStyle = '#9fb4d8';
+      ctx.beginPath();
+      ctx.arc(15, 0, 3, 0, TAU);
+      ctx.fill();
+    } else if (f.kind === 'ballboy') {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(9, 7, 4, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#1d2233';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else if (f.kind === 'coach') {
+      ctx.fillStyle = '#f4f1e6';
+      ctx.fillRect(5, -9, 6, 9);
+    } else {
+      // A sub mid-stretch: arms out to both sides.
+      ctx.fillStyle = shirt;
+      ctx.fillRect(-1.5, -15, 3, 30);
+    }
     ctx.restore();
   }
 }

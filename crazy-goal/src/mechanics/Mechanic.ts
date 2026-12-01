@@ -1,8 +1,9 @@
+import type { MechLook } from '../levels/LevelDefinition';
 import type { RigidBody } from '../physics/RigidBody';
 
 /** What a mechanic can announce. Scoring, sound and particles all hang off these. */
 /** The last two are duel boosts at work: a burning ball going through something, the magnet taking hold. */
-export type MechEventKind = 'boing' | 'bumper' | 'spin' | 'wind' | 'pipe' | 'sand' | 'smash' | 'clink' | 'bell' | 'save' | 'scooter' | 'burn' | 'magnet';
+export type MechEventKind = 'boing' | 'bumper' | 'spin' | 'wind' | 'pipe' | 'sand' | 'smash' | 'clink' | 'bell' | 'save' | 'scooter' | 'burn' | 'magnet' | 'control' | 'tackle' | 'hot';
 
 export interface MechEvent {
   kind: MechEventKind;
@@ -10,6 +11,12 @@ export interface MechEvent {
   y: number;
   /** 0 to 1. */
   strength: number;
+  /** Which player or rival it concerns, when a mechanic has several. */
+  ref?: number;
+  /** A save made by a man in goal, not by Mimi. */
+  human?: boolean;
+  /** The look of the mechanic that was hit. */
+  look?: MechLook;
 }
 
 export type MechSink = (e: MechEvent) => void;
@@ -26,6 +33,8 @@ export interface StepInfo {
  * bodies and its state; it never draws and never plays a sound. Override only what you need.
  */
 export abstract class Mechanic {
+  /** What it is dressed up as, if anything (see levels/looks). */
+  look?: MechLook;
   /** Bodies this mechanic put in the world; contacts with them are routed to `contact`. */
   readonly bodies: RigidBody[] = [];
   /**
@@ -46,6 +55,8 @@ export abstract class Mechanic {
   field(_ball: RigidBody, _dt: number): void {}
   /** The ball struck one of this mechanic's bodies. */
   contact(_other: RigidBody, _impact: number, _ball: RigidBody, _sink: MechSink | null): void {}
+  /** A new kick inside the same chance. */
+  touch(_ball: RigidBody): void {}
   /** Every physics step of a live ball, after it has moved and bounced. */
   after(_ball: RigidBody, _info: StepInfo, _sink: MechSink | null): void {}
   /** Once per frame, for animation timers. */

@@ -6,16 +6,17 @@ Builds the game's sound effects from CC0 recordings.
 The packs are "Impact Sounds" and "Interface Sounds" from kenney.nl, unzipped into
 <folder>/impact and <folder>/interface, plus "RPG Audio" in <folder>/rpg and four
 recordings from bigsoundbank.com (0236, 0237, 0812 and 1017 .mp3) in <folder>/street.
-Ogg and MP3 files do not decode on every phone, so
-the sounds the game uses are converted and packed end to end into one mono WAV,
-src/assets/sfx.wav, with src/assets/sfx.json saying where each one starts. One file means
+Ogg files do not decode on every phone, so
+the sounds the game uses are converted and packed end to end into one mono MP3,
+src/assets/sfx.mp3, with src/assets/sfx.json saying where each one starts. One file means
 one download and one decode. Each clip has its silence trimmed, is resampled, and is
 levelled so they sit together.
 
-Requires: pip install soundfile numpy
+Requires: pip install soundfile numpy, and ffmpeg (with libmp3lame) on PATH.
 """
 import json
 import os
+import subprocess
 import sys
 
 import numpy as np
@@ -23,8 +24,12 @@ import soundfile as sf
 
 RATE = 24000
 OUT = os.path.join(os.path.dirname(__file__), '..', 'src', 'assets')
-# Silence between clips, so one can never bleed into the next.
-GAP = int(RATE * 0.03)
+# Silence between clips. A decoder that keeps the MP3 encoder's delay shifts every clip a few
+# tens of milliseconds late, and this much room means one can still never bleed into the next.
+GAP = int(RATE * 0.1)
+# The game downloads the sheet before play, so it has a 300 KB budget (src/audio/budget.test.ts).
+# 64 kbps is the highest constant mono bitrate at this rate that fits it.
+BITRATE = '64k'
 
 # game sound -> (pack, file stem, how many numbered variants to take)
 SOUNDS = {
@@ -100,22 +105,36 @@ def convert(path, start=0.0, end=None, fade_out=0.012):
     return mono
 
 
+def write_sheet(clips, out=OUT):
+    """
+    Packs [(sound name, mono float32 samples at RATE)], in order, into <out>/sfx.mp3, with
+    <out>/sfx.json listing [start, length] in seconds, to four decimals, for every clip of a name.
+    """
+    sheet = []
+    cursor = 0
+    index_of = {}
+    for name, samples in clips:
+        index_of.setdefault(name, []).append([round(cursor / RATE, 4), round(len(samples) / RATE, 4)])
+        sheet.append(samples)
+        sheet.append(np.zeros(GAP, dtype='float32'))
+        cursor += len(samples) + GAP
+    mp3 = os.path.join(out, 'sfx.mp3')
+    # The Info frame ffmpeg writes records the encoder's delay, which lets decoders cut it off again.
+    subprocess.run(
+        ['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', 'pipe:0',
+         '-c:a', 'libmp3lame', '-b:a', BITRATE, '-map_metadata', '-1', '-id3v2_version', '0', mp3],
+        input=np.concatenate(sheet).astype('<f4').tobytes(), check=True)
+    with open(os.path.join(out, 'sfx.json'), 'w', encoding='utf8') as f:
+        json.dump(index_of, f, separators=(',', ':'))
+    print(f'{len(index_of)} sounds, {cursor / RATE:.1f} s, {os.path.getsize(mp3) / 1024:.0f} KB')
+
+
 def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     packs = sys.argv[1]
     os.makedirs(OUT, exist_ok=True)
-    sheet = []
-    cursor = 0
-    index_of = {}
-
-    def add(name, samples):
-        nonlocal cursor
-        # [start, length] in seconds, to four decimals.
-        index_of.setdefault(name, []).append([round(cursor / RATE, 4), round(len(samples) / RATE, 4)])
-        sheet.append(samples)
-        sheet.append(np.zeros(GAP, dtype='float32'))
-        cursor += len(samples) + GAP
+    clips = []
 
     for name, cuts in CUTS.items():
         for pack, file, start, end, fade_out in cuts:
@@ -126,7 +145,7 @@ def main():
             if samples is None:
                 print(f'!! {name}: missing {file}')
                 continue
-            add(name, samples)
+            clips.append((name, samples))
             print(f'{name:<10} {len(samples) / RATE * 1000:6.0f} ms  <- {file}')
     for name, (pack, stem, count) in SOUNDS.items():
         made = 0
@@ -139,7 +158,7 @@ def main():
             samples = convert(src)
             if samples is None:
                 continue
-            add(name, samples)
+            clips.append((name, samples))
             # Brightness (spectral centroid) helps tell a thud from a click without ears.
             spectrum = np.abs(np.fft.rfft(samples))
             centroid = float((spectrum * np.fft.rfftfreq(len(samples), 1 / RATE)).sum() / (spectrum.sum() or 1))
@@ -147,11 +166,7 @@ def main():
             made += 1
         if made < count:
             print(f'!! {name}: wanted {count}, found {made}')
-    wav = os.path.join(OUT, 'sfx.wav')
-    sf.write(wav, np.concatenate(sheet), RATE, subtype='PCM_16')
-    with open(os.path.join(OUT, 'sfx.json'), 'w', encoding='utf8') as f:
-        json.dump(index_of, f, separators=(',', ':'))
-    print(f'{len(index_of)} sounds, {cursor / RATE:.1f} s, {os.path.getsize(wav) / 1024:.0f} KB')
+    write_sheet(clips)
 
 
 if __name__ == '__main__':

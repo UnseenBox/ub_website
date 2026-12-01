@@ -4,10 +4,13 @@ import { Goal } from '../goal/Goal';
 import { Bell } from '../mechanics/Bell';
 import { Bumper } from '../mechanics/Bumper';
 import { Cat } from '../mechanics/Cat';
+import { HUMAN_KEEPER, Keeper } from '../mechanics/Keeper';
 import { Fan } from '../mechanics/Fan';
 import { Glass } from '../mechanics/Glass';
+import { MATE, Mate, towardGoal } from '../mechanics/Mate';
 import type { Mechanic, MechEventKind, MechSink, StepInfo } from '../mechanics/Mechanic';
 import { Pipe } from '../mechanics/Pipe';
+import { Rival } from '../mechanics/Rival';
 import { Scooter } from '../mechanics/Scooter';
 import { Spinner } from '../mechanics/Spinner';
 import { Tyre } from '../mechanics/Tyre';
@@ -119,8 +122,12 @@ export class Level {
   readonly boundaryJoints: { x: number; y: number; kerb: boolean }[] = [];
   private readonly playablePoints: Point[] = [];
   /** The goalkeeper, if this level has one. */
-  readonly keeper: Cat | null;
+  readonly keeper: Keeper | null;
   readonly hasKeeper: boolean;
+  /** The defenders, in the order the level lists them. */
+  readonly rivals: Rival[];
+  /** The teammates of a level with a `tier`: the starter first, then the level's own in the order it lists them. */
+  readonly mates: Mate[];
   /** Where the level's coin hangs. */
   readonly coin: Point;
   /** The boost on the ball in play (a duel card), set by `arm`. */
@@ -130,6 +137,7 @@ export class Level {
   /** True from the moment the magnet first takes hold of the ball. */
   magnetOn = false;
   lastBurn: Burn | null = null;
+  private readonly dressed = new Map<Mechanic, MechSink>();
   private readonly blockOf = new Map<number, Block>();
   private readonly mechanicOf = new Map<number, Mechanic>();
   private readonly info: StepInfo = { preVX: 0, preVY: 0 };
@@ -145,9 +153,12 @@ export class Level {
   ) {
     this.goal = new Goal(def.goal);
     this.build();
-    for (const m of def.mechanics) this.addMechanic(m);
-    this.keeper = this.mechanics.find((m): m is Cat => m instanceof Cat) ?? null;
+    for (const m of def.mechanics) if (m.type !== 'mate') this.addMechanic(m);
+    // The teammates go in last: whatever else acts on the ball in a step, a ball one of them takes stays taken.
+    this.mates = this.addMates();
+    this.keeper = this.mechanics.find((m): m is Keeper => m instanceof Keeper) ?? null;
     this.hasKeeper = this.keeper !== null;
+    this.rivals = this.mechanics.filter((m): m is Rival => m instanceof Rival);
     this.coin = def.coin ?? coinSpot(def.id, def.arena, def.ballStart, def.goal, this.world.statics);
   }
 
@@ -257,8 +268,18 @@ export class Level {
     this.blockOf.set(body.id, block);
   }
 
-  /** The one place that knows every mechanic type. A new one is a class, a case here, and its art. */
-  private addMechanic(def: MechanicDef): void {
+  /** Mate 0 is the starter, just behind the ball. A level without a `tier` has no teammates, whatever it lists. */
+  private addMates(): Mate[] {
+    const { tier, ballStart, starterRun, mechanics } = this.def;
+    if (tier === undefined) return [];
+    const starter = { ...towardGoal(ballStart, this.goal, -MATE.feet), run: starterRun };
+    const mates = [starter, ...mechanics.filter((m) => m.type === 'mate')].map((def, i) => new Mate(def, i, this.goal));
+    this.mechanics.push(...mates);
+    return mates;
+  }
+
+  /** The one place that knows every mechanic type but the teammates. A new one is a class, a case here, and its art. */
+  private addMechanic(def: Exclude<MechanicDef, { type: 'mate' }>): void {
     let m: Mechanic;
     switch (def.type) {
       case 'tyre':
@@ -297,6 +318,12 @@ export class Level {
       case 'cat':
         m = new Cat(def, this.world, this.goal);
         break;
+      case 'keeper':
+        m = new Keeper({ ...HUMAN_KEEPER, standOff: def.standOff ?? 58, speed: def.speed }, this.world, this.goal);
+        break;
+      case 'rival':
+        m = new Rival(def, this.world);
+        break;
       case 'bumper':
         m = new Bumper(def, this.world);
         break;
@@ -309,6 +336,12 @@ export class Level {
     }
     this.mechanics.push(m);
     for (const b of m.bodies) this.mechanicOf.set(b.id, m);
+    const look = def.look;
+    if (look) {
+      m.look = look;
+      // Its hits say what it looks like, so they sound like it.
+      this.dressed.set(m, (e) => this.sink?.({ ...e, look }));
+    }
   }
 
   /** Puts every mechanic back to its start-of-shot state, and anything burnt back in the street. */
@@ -319,6 +352,15 @@ export class Level {
       b.gone = false;
       b.body.layer = Layer.Solid;
     }
+    this.boost = null;
+    this.fireSpent = false;
+    this.magnetOn = false;
+    this.lastBurn = null;
+  }
+
+  /** A new kick inside the same chance: mechanics may react again, and the boost is spent. */
+  nextTouch(ball: RigidBody): void {
+    for (const m of this.mechanics) m.touch(ball);
     this.boost = null;
     this.fireSpent = false;
     this.magnetOn = false;
@@ -407,7 +449,8 @@ export class Level {
       return;
     }
     if (other.surface !== 'net' && other.surface !== 'cat' && impact > 40) this.bounced = true;
-    this.mechanicOf.get(other.id)?.contact(other, impact, body, this.sink);
+    const hit = this.mechanicOf.get(other.id);
+    hit?.contact(other, impact, body, this.dressed.get(hit) ?? this.sink);
     this.listener?.(body, other, c, impact);
   };
 

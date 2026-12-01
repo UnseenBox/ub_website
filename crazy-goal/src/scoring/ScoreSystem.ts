@@ -30,6 +30,14 @@ export function starsFor(total: number, thresholds: readonly [number, number]): 
 }
 
 /**
+ * The three stars of a chance with a task, as bits: 1 the goal, 2 the target score, 4 the task. Each is won on its
+ * own, so masks from different goals add up.
+ */
+export const starMask = (total: number, target: number, taskMet: boolean): number => 1 | (total >= target ? 2 : 0) | (taskMet ? 4 : 0);
+
+export const starCount = (mask: number): number => (mask & 1) + ((mask >> 1) & 1) + ((mask >> 2) & 1);
+
+/**
  * Crazy Score = (goal + every style bonus) x combo multiplier.
  * A plain goal is worth about a thousand; the same goal off three walls is worth several times that.
  */

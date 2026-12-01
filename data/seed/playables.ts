@@ -8,6 +8,70 @@ import { L, SEED_DATE } from "./helpers";
  */
 export const playables: Playable[] = [
   {
+    id: "play_crazy-kora-matchday",
+    slug: "crazy-kora-matchday",
+    title: "BOLA",
+    added: "2026-11-29",
+    moods: ["quick", "friends", "phone"],
+    src: "/arcade/crazy-kora-matchday/index.html",
+    poster: "/arcade/crazy-kora-matchday/poster.jpg",
+    genre: L(
+      "Street football trick shots, and a daily match",
+      "Tirs acrobatiques de football de rue, et un match du jour",
+      "تسديدات بهلوانية في كرة قدم الحومة، ومباراة كل يوم",
+    ),
+    summary: L(
+      "Football in the houmas of the city, now with teammates and defenders. Pass, run and shoot: one try per chance, three stars each. Climb a five-stage career from the neighbourhood to the World Final: 54 chances, travel tickets, new gear and daily missions, plus GOAL RUSH (endless chances, three lives), a daily MATCHDAY match with a streak, and a daily gift that ends in the BOLA GOLD ball.",
+      "Du football dans les houmas de la ville, désormais avec des coéquipiers et des défenseurs. Passez, courez et tirez : un essai par chance, trois étoiles chacune. Montez une carrière en cinq étapes, du quartier à la finale mondiale : 54 chances, des billets de voyage, du nouvel équipement et des missions quotidiennes, plus GOAL RUSH (chances sans fin, trois vies), un match quotidien MATCHDAY avec une série, et un cadeau quotidien qui mène au ballon BOLA GOLD.",
+      "كرة قدم في حومات المدينة، الآن مع زملاء ومدافعين. مرّر واركض وسدّد: محاولة واحدة لكل فرصة، وثلاث نجوم لكل واحدة. اصعد في مسيرة من خمس مراحل، من الحومة إلى نهائي العالم: 54 فرصة، وتذاكر سفر، ومعدات جديدة، ومهام يومية، إضافة إلى GOAL RUSH (فرص لا تنتهي وثلاث أرواح)، ومباراة MATCHDAY اليومية مع سلسلة أيام، وهدية يومية تنتهي بالكرة الذهبية BOLA GOLD.",
+    ),
+    desktopControls: L(
+      "Drag back to aim · let go to shoot · click to retry · R to restart · Esc to pause",
+      "Tirez en arrière pour viser · relâchez pour tirer · clic pour réessayer · R pour recommencer · Échap pour la pause",
+      "اسحب للخلف للتصويب · أفلت للتسديد · انقر لإعادة المحاولة · R للبدء من جديد · Esc للإيقاف المؤقت",
+    ),
+    phoneControls: L(
+      "Works upright or sideways · drag anywhere to aim · lift your finger to shoot · tap to go again",
+      "Fonctionne à la verticale comme à l'horizontale · glissez n'importe où pour viser · levez le doigt pour tirer · touchez pour rejouer",
+      "تعمل بالوضع العمودي أو الأفقي · اسحب في أي مكان للتصويب · ارفع إصبعك للتسديد · المس للعب مجدداً",
+    ),
+    enabled: true,
+    order: 0,
+    updatedAt: SEED_DATE,
+  },
+  {
+    id: "play_katana-cat",
+    slug: "katana-cat",
+    title: "KATANA CAT",
+    added: "2026-11-29",
+    moods: ["quick", "chaos", "phone"],
+    src: "/arcade/katana-cat/index.html",
+    poster: "/arcade/katana-cat/poster.jpg",
+    genre: L(
+      "Two-button pixel katana action",
+      "Action au katana en pixel art, à deux boutons",
+      "أكشن بالكاتانا بفن البكسل وبزرّين فقط",
+    ),
+    summary: L(
+      "A cat with a katana and only two moves: slash left, slash right. Crates, pots, slimes, bombs and ninjas fly in from both sides, and every cut splits them into real physical pieces that tumble, burn and pile up. Strike on time to keep the flow alive and climb the flow rank from C to S. Play Classic to hold your ground, or Runner to dash from enemy to enemy across the rooftops, up through the clouds and into space. An iron samurai sometimes steps in for an execution duel. Every run earns coins and dojo XP for new ranks, outfits, katanas, trails, dojos and daily missions.",
+      "Un chat, un katana et seulement deux gestes : trancher à gauche, trancher à droite. Caisses, jarres, slimes, bombes et ninjas arrivent des deux côtés, et chaque coupe les sépare en vrais morceaux physiques qui roulent, brûlent et s'entassent. Frappez au bon moment pour garder le flow et grimper du rang C au rang S. Jouez en Classique pour tenir votre position, ou en Runner pour bondir d'ennemi en ennemi sur les toits, à travers les nuages et jusque dans l'espace. Un samouraï de fer surgit parfois pour un duel d'exécution. Chaque partie rapporte des pièces et de l'XP de dojo pour de nouveaux rangs, tenues, katanas, traînées, dojos et missions quotidiennes.",
+      "قطّ بسيف كاتانا وحركتان فقط: اضرب يسارًا، اضرب يمينًا. صناديق وجرار وكائنات هلامية وقنابل ونينجا تأتي من الجهتين، وكل ضربة تشقّها إلى قطع فيزيائية حقيقية تتدحرج وتحترق وتتكدّس. اضرب في اللحظة المناسبة لتحافظ على الإيقاع وترتقي من رتبة C إلى S. العب الوضع الكلاسيكي لتصمد في مكانك، أو وضع العدّاء لتقفز من عدو إلى عدو فوق الأسطح وعبر الغيوم حتى الفضاء. ويظهر أحيانًا ساموراي حديدي لمبارزة إعدام. كل جولة تمنحك عملات وخبرة دوجو لرتب وأزياء وسيوف ومسارات ودوجوهات ومهام يومية جديدة.",
+    ),
+    desktopControls: L(
+      "← slashes left · → slashes right (also A / D) · in the execution duel alternate ← → fast · ↓ or Tab opens the menu bar · Enter picks · Esc goes back or ends a run · M mutes",
+      "← tranche à gauche · → tranche à droite (aussi A / D) · pendant le duel d'exécution, alternez ← → très vite · ↓ ou Tab ouvre la barre de menu · Entrée choisit · Échap revient ou termine la partie · M coupe le son",
+      "← للضرب يسارًا · → للضرب يمينًا (أو A / D) · في مبارزة الإعدام بدّل بين ← و → بسرعة · ↓ أو Tab لشريط القائمة · Enter للاختيار · Esc للرجوع أو لإنهاء الجولة · M لكتم الصوت",
+    ),
+    phoneControls: L(
+      "Hold the phone sideways. Tap the left half of the screen to slash left and the right half to slash right. In the execution duel, tap left and right in turn as fast as you can. Tap the buttons to use the menus.",
+      "Tenez le téléphone à l'horizontale. Touchez la moitié gauche de l'écran pour trancher à gauche et la moitié droite pour trancher à droite. Pendant le duel d'exécution, touchez gauche et droite à tour de rôle le plus vite possible. Touchez les boutons pour utiliser les menus.",
+      "أمسك الهاتف بالوضع الأفقي. المس النصف الأيسر من الشاشة للضرب يسارًا والنصف الأيمن للضرب يمينًا. في مبارزة الإعدام المس اليسار واليمين بالتناوب بأسرع ما يمكن. المس الأزرار لاستخدام القوائم.",
+    ),
+    enabled: true,
+    order: 0,
+    updatedAt: SEED_DATE,
+  },
+  {
     id: "play_fogline",
     slug: "fogline",
     title: "FOGLINE",

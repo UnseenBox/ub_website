@@ -2,7 +2,7 @@ import type { Game, ShotPath } from '../core/Game';
 import { clamp01, easeOutCubic, smoothstep, TAU } from '../core/math';
 import { Tyre, TYRE_RADIUS } from '../mechanics/Tyre';
 import { BOOST_TRAIL, drawBoostOver, drawBoostUnder, drawMagnetField, drawScorch, drawSmoke } from './AbilityArt';
-import { drawAimGround, drawAimOver, drawGuidePath, drawKickBadge, drawTutorialGhost } from './AimArt';
+import { drawAimBand, drawAimHandle, drawAimOver, drawGuidePath, drawKickBadge, drawTutorialGhost } from './AimArt';
 import { drawAbilityDemo } from './DemoArt';
 import { drawBlock, drawBoundaryJoint, paintStaticShadows } from './ArenaArt';
 import { drawBall, drawBallAura, drawBallShadow, drawTrail } from './BallArt';
@@ -11,10 +11,12 @@ import { drawCoin } from './CoinArt';
 import { drawTag } from './DuelArt';
 import type { Camera, ViewRect } from './Camera';
 import { drawGoalCue, drawGoalFrame, drawNet, paintGoalFloor } from './GoalArt';
-import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows } from './MechanicArt';
+import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows, solidsByDepth, type Solid } from './MechanicArt';
+import { cacheKey, cacheScale, coverRect } from './cacheScale';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
 import { paintPitch, pitchPath } from './PitchArt';
-import { drawCrowdFlashes, paintStands } from './StadiumArt';
+import { drawCrowdFlashes } from './StadiumArt';
+import { paintSurround } from './VenueArt';
 import { BOSS_CROWD_EXCITEMENT } from '../progression/Worlds';
 
 /** World units of static scenery kept beyond the screen edge, for shake and zoom to move into. */
@@ -29,7 +31,7 @@ const MAX_BACKING_WIDTH = 3200;
  *   static layer (stands, pitch, chalk, goal floor, fixed shadows), cached offscreen
  *   ground level (flat mechanics, last shot's chalk line, goal cue, elastic, trail, ball shadow)
  *   solids, split around the ball so nearer things overlap it
- *   particles, aim UI, popups
+ *   particles, aim UI (in a chance with the pull handle too, over the players), popups
  *   HUD, then the debug overlay
  */
 export class Renderer {
@@ -38,12 +40,15 @@ export class Renderer {
   private scratch: HTMLCanvasElement | null = null;
   private readonly cacheRect: ViewRect = { x: 0, y: 0, w: 1, h: 1 };
   private dirty = true;
+  private builtKey = '';
   /**
    * When a resize asked for the static layer to be repainted. While the window is still changing size
    * (a phone's address bar sliding away mid-drag fires a resize every frame) the old layer is stretched
    * to fit, and it is repainted once the size has held still for a moment.
    */
   private resizedAt = 0;
+  /** This frame's standing mechanics, in drawing order. */
+  private readonly solids: Solid[] = [];
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -77,24 +82,38 @@ export class Renderer {
 
   private rebuild(g: Game): void {
     const cam = this.camera;
-    const k = cam.scale * cam.dpr;
-    // Whole device pixels, so the cached layer lands 1:1 on the screen and stays sharp.
-    const marginPx = Math.round(CACHE_MARGIN * k);
-    const w = this.canvas.width + marginPx * 2;
-    const h = this.canvas.height + marginPx * 2;
+    const fb = cam.followBounds;
+    let k: number;
+    let w: number;
+    let h: number;
+    const r = this.cacheRect;
+    if (fb) {
+      // All the camera can show, at the screen's resolution unless that would not fit in canvas memory.
+      Object.assign(r, coverRect(fb, cam.visible));
+      k = cacheScale(r.w, r.h, cam.scale * cam.dpr);
+      w = Math.max(1, Math.round(r.w * k));
+      h = Math.max(1, Math.round(r.h * k));
+      this.builtKey = cacheKey(r, k);
+    } else {
+      k = cam.scale * cam.dpr;
+      // Whole device pixels, so the cached layer lands 1:1 on the screen and stays sharp.
+      const marginPx = Math.round(CACHE_MARGIN * k);
+      w = this.canvas.width + marginPx * 2;
+      h = this.canvas.height + marginPx * 2;
+      r.x = cam.visible.x - marginPx / k;
+      r.y = cam.visible.y - marginPx / k;
+      r.w = w / k;
+      r.h = h / k;
+      this.builtKey = '';
+    }
     const cache = this.cache ?? document.createElement('canvas');
     cache.width = w;
     cache.height = h;
-    const r = this.cacheRect;
-    r.x = cam.visible.x - marginPx / k;
-    r.y = cam.visible.y - marginPx / k;
-    r.w = w / k;
-    r.h = h / k;
 
     const ctx = cache.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(k, 0, 0, k, -r.x * k, -r.y * k);
-    paintStands(ctx, r, g.level, k);
+    paintSurround(ctx, r, g.level, k);
     paintPitch(ctx, g.level);
     paintGoalFloor(ctx, g.level.goal);
 
@@ -128,6 +147,11 @@ export class Renderer {
     if (this.resizedAt && performance.now() - this.resizedAt > RESIZE_SETTLE_MS) {
       this.resizedAt = 0;
       this.dirty = true;
+    }
+    const fb = this.camera.followBounds;
+    if (fb && !this.resizedAt && this.cache) {
+      const cover = coverRect(fb, this.camera.visible);
+      if (cacheKey(cover, cacheScale(cover.w, cover.h, this.camera.scale * this.camera.dpr)) !== this.builtKey) this.dirty = true;
     }
     if (this.dirty || !this.cache) this.rebuild(g);
     const ctx = this.ctx;
@@ -170,8 +194,10 @@ export class Renderer {
     pitchPath(ctx, level);
     ctx.rect(goal.leftPostX, goal.backY, goal.rightPostX - goal.leftPostX, goal.depth);
     ctx.clip();
+    // What the players on the pitch are drawn from.
+    const scene = { level, ball, chance: g.chance, state: g.state, aimed: g.aimedMate };
     for (const m of level.mechanics) {
-      drawMechanicGround(ctx, m, time);
+      drawMechanicGround(ctx, m, time, scene);
       if (m instanceof Tyre && m.gone) drawScorch(ctx, m.x, m.y, TYRE_RADIUS * 2, TYRE_RADIUS * 2, 0);
     }
     ctx.restore();
@@ -179,7 +205,12 @@ export class Renderer {
     if (boost === 'magnet') drawMagnetField(ctx, goal, time, bx, by, level.magnetOn && !aiming && g.state !== 'ready');
     drawPath(ctx, g.lastPath, look ? look.attacker : C.chalk);
     drawGoalCue(ctx, goal, time, g.state === 'ready' || aiming ? 1 : 0.35);
-    if (aiming) drawAimGround(ctx, ball, bx, by, shot);
+    // In a chance a man stands behind the ball, where a short pull ends: there the handle goes over the players.
+    const handleOnTop = level.mates.length > 0;
+    if (aiming) {
+      drawAimBand(ctx, ball, bx, by, shot);
+      if (!handleOnTop) drawAimHandle(ctx, ball, shot);
+    }
     if (g.coinVisible) drawCoin(ctx, g.coinX, g.coinY, time, g.record.coin);
     drawTrail(ctx, g.trail, ball.radius, trailColour);
     drawBallShadow(ctx, ball, bx, by);
@@ -191,7 +222,8 @@ export class Renderer {
     const sortY = lift > 26 ? Number.POSITIVE_INFINITY : Math.max(ball.renderY, goal.lineY + 1);
     for (const b of level.blocks) if (b.y < sortY && !b.gone) drawBlock(ctx, b, time);
     for (const j of level.boundaryJoints) if (!j.kerb && j.y < sortY) drawBoundaryJoint(ctx, j);
-    for (const m of level.mechanics) if (m.sortY !== null && m.sortY < sortY) drawMechanicSolid(ctx, m, time);
+    const solids = solidsByDepth(level.mechanics, this.solids);
+    for (const m of solids) if (m.sortY < sortY) drawMechanicSolid(ctx, m, time, scene);
     const patch = look ? look.attacker : g.skin.patch;
     const paintBall = (): void => {
       // Up in the air the ball is drawn higher on the screen, a little bigger, above its shadow.
@@ -215,10 +247,13 @@ export class Renderer {
     if (!inGoal) paintBall();
     for (const b of level.blocks) if (b.y >= sortY && !b.gone) drawBlock(ctx, b, time);
     for (const j of level.boundaryJoints) if (!j.kerb && j.y >= sortY) drawBoundaryJoint(ctx, j);
-    for (const m of level.mechanics) if (m.sortY !== null && m.sortY >= sortY) drawMechanicSolid(ctx, m, time);
+    for (const m of solids) if (m.sortY >= sortY) drawMechanicSolid(ctx, m, time, scene);
 
     g.particles.draw(ctx);
-    if (aiming) drawAimOver(ctx, ball, bx, by, shot, g.preview, time);
+    if (aiming) {
+      if (handleOnTop) drawAimHandle(ctx, ball, shot);
+      drawAimOver(ctx, ball, bx, by, shot, g.preview, time);
+    }
     const badge = g.kickBadge();
     if (badge) drawKickBadge(ctx, ball, bx, by, badge, time);
     // The lesson: a flowing line of light along the shot to make, and a ghost hand showing the pull.

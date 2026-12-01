@@ -2,37 +2,46 @@ import { football } from './Football';
 import { uniqueIds } from './GameIcons';
 
 /**
- * The CRAZY KORA wordmark as a vector, so it is sharp at any size on any screen: CRAZY in sun yellow
- * over KORA in hot pink, each letter with a solid 3D edge under it, the ball for the O and a green dot.
- * Drawn in Bungee (bundled with the game).
+ * The BOLA wordmark as a vector, so it is sharp at any size on any screen: gold letters with a solid 3D edge under
+ * them, the ball for the O, a streak of light flying up to a star (the dream of the career) and a pink swoosh under
+ * it all. Drawn in Bungee (bundled with the game). The loading screen in index.html holds a copy of this drawing.
  */
 
 const FACE = `font-family="'Bungee', 'Arial Black', sans-serif" font-weight="400"`;
 
-/** One line of lettering: the deep edge, the mid edge, then the face with a gradient and a soft top light. */
-function word(text: string, x: number, y: number, size: number, grad: string, mid: string, deep: string, spacing: number): string {
+/** Letters squeezed to exactly `width`, so they sit the same whatever font has arrived: deep edge, mid edge, face. */
+function word(text: string, x: number, width: number): string {
   const t = (dx: number, dy: number, fill: string): string =>
-    `<text x="${x + dx}" y="${y + dy}" font-size="${size}" letter-spacing="${spacing}" ${FACE} fill="${fill}">${text}</text>`;
-  return t(5, 9, deep) + t(3, 5, mid) + t(0, 0, `url(#${grad})`);
+    `<text x="${x + dx}" y="${236 + dy}" font-size="128" textLength="${width}" lengthAdjust="spacingAndGlyphs" ${FACE} fill="${fill}">${text}</text>`;
+  return t(5, 10, '#6b3c00') + t(3, 5, '#c97f0a') + t(0, 0, 'url(#lg-gold)');
+}
+
+/** A five-pointed star centred on (cx, cy). */
+function star(cx: number, cy: number, r: number): string {
+  const points = Array.from({ length: 10 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const reach = i % 2 ? r * 0.45 : r;
+    return `${(cx + Math.cos(a) * reach).toFixed(1)},${(cy + Math.sin(a) * reach).toFixed(1)}`;
+  });
+  return `<polygon points="${points.join(' ')}" fill="url(#lg-gold)" stroke="#8a4d00" stroke-width="3" stroke-linejoin="round"/>`;
 }
 
 export function logoSvg(className = ''): string {
   return uniqueIds(
-    `<svg class="${className}" viewBox="0 0 364 300" role="img" aria-label="Crazy Kora" focusable="false">` +
+    `<svg class="${className}" viewBox="0 0 364 300" role="img" aria-label="Bola" focusable="false">` +
     `<defs>` +
-    `<linearGradient id="lg-sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff07a"/><stop offset="0.5" stop-color="#ffd21f"/><stop offset="1" stop-color="#ffb800"/></linearGradient>` +
-    `<linearGradient id="lg-pink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a8c"/><stop offset="0.55" stop-color="#ff1f5e"/><stop offset="1" stop-color="#e0104c"/></linearGradient>` +
-    `<radialGradient id="lg-dot" cx="0.35" cy="0.3" r="0.8"><stop offset="0" stop-color="#9dff8a"/><stop offset="1" stop-color="#1fc24c"/></radialGradient>` +
+    `<linearGradient id="lg-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff38a"/><stop offset="0.5" stop-color="#ffc83a"/><stop offset="1" stop-color="#f09a0c"/></linearGradient>` +
+    `<linearGradient id="lg-trail" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#5b9bff" stop-opacity="0"/><stop offset="1" stop-color="#cfe6ff"/></linearGradient>` +
     `</defs>` +
-    `<g transform="rotate(-5 182 80)">${word('CRAZY', 14, 128, 116, 'lg-sun', '#e09a00', '#8a4d00', 2)}</g>` +
-    `<g transform="rotate(-3 182 230)">` +
-    word('K', 14, 252, 116, 'lg-pink', '#b8123f', '#6e0a26', 0) +
-    // The ball sits where the O would be, a little low and a little big, with its shadow on the ground.
-    `<ellipse cx="130" cy="262" rx="38" ry="6" fill="#0b1022" opacity=".18"/>` +
-    football(128, 214, 44) +
-    word('RA', 176, 252, 116, 'lg-pink', '#b8123f', '#6e0a26', 2) +
-    `<circle cx="331" cy="240" r="9" fill="#0e7a30"/><circle cx="329" cy="237" r="9" fill="url(#lg-dot)"/>` +
-    `</g>` +
+    `<path d="M22 126 C82 52 180 28 282 56" fill="none" stroke="url(#lg-trail)" stroke-width="18" stroke-linecap="round"/>` +
+    star(306, 62, 34) +
+    star(96, 44, 14) +
+    word('B', 6, 86) +
+    // The ball sits where the O would be, with its shadow on the ground.
+    `<ellipse cx="140" cy="244" rx="40" ry="6" fill="#050a1c" opacity=".35"/>` +
+    football(140, 192, 48) +
+    word('LA', 188, 168) +
+    `<path d="M34 272 Q180 300 332 264" fill="none" stroke="#ff1f5e" stroke-width="12" stroke-linecap="round"/>` +
     `</svg>`
   );
 }

@@ -1,17 +1,21 @@
 {
   "name": "crazy-goal",
   "private": true,
-  "version": "1.2.0",
+  "version": "2.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "dev:crazygames": "vite --mode crazygames",
+    "dev:y8": "vite --mode y8",
+    "build:y8": "tsc --noEmit && vite build --mode y8",
     "dev:phone": "vite --host",
     "build": "tsc --noEmit && vite build",
     "build:crazygames": "tsc --noEmit && vite build --mode crazygames",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:levels": "vitest run --mode levels",
+    "test:all": "vitest run --mode all"
   },
   "devDependencies": {
     "@capacitor/assets": "^3.0.5",

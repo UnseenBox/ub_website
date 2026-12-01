@@ -196,10 +196,34 @@ export class SoundLibrary {
         a.play('tin', { gain: 0.6, rate: vary(0.9) });
         a.play('metal', { gain: 0.35, rate: vary(1.1) });
         break;
+      case 'tackle':
+        // A defender in the way: one dull thud.
+        a.play('thud_soft', { gain: 0.5 + 0.4 * s, rate: vary(0.85) });
+        break;
     }
   }
 
   /** Mimi's voice (funny Meow.mp3 clip). */
+  /** A man in goal stops it: the thump and the crowd's boom, without the cat. */
+  keeperSave(strength: number): void {
+    this.audio.play('thud_soft', { gain: 0.55 + 0.35 * strength, rate: 0.9 });
+    this.boom(0.4, 0.005);
+  }
+
+  /** An ultras' drum: the bumper's voice a step lower. */
+  drum(strength: number): void {
+    const a = this.audio;
+    a.play('thud', { gain: 0.7 + 0.3 * strength, rate: 1.5 });
+    a.play('wood', { gain: 0.4, rate: 0.75, at: 0.02 });
+    this.boom(0.45, 0.005);
+  }
+
+  /** Mimi loose on the pitch, in someone's way. */
+  looseCat(strength: number): void {
+    this.audio.play('thud_soft', { gain: 0.5 + 0.4 * strength, rate: 1.1 });
+    this.meow();
+  }
+
   private meow(at = 0): void {
     this.audio.play('meow', { gain: 1, at });
   }

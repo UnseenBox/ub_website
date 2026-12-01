@@ -1,3 +1,4 @@
+import { hasOneTwo, isLongBall } from './passRules';
 import type { ShotResult } from './ShotAnalyzer';
 
 /**
@@ -27,7 +28,19 @@ export type BonusId =
   | 'spin'
   | 'sand'
   | 'scooter'
-  | 'rocket';
+  | 'rocket'
+  // The tasks of the chances.
+  | 'long-ball'
+  | 'through-ball'
+  | 'one-two'
+  | 'every-mate'
+  | 'solo'
+  | 'clean'
+  | 'lob-keeper'
+  | 'off-rival'
+  | 'bank-pass'
+  | 'fire'
+  | 'drum';
 
 export interface BonusObjective {
   /** The line the player reads on the pill and the goal card (English; tr() translates it). */
@@ -56,6 +69,17 @@ export const BONUS_OBJECTIVES: Readonly<Record<BonusId, BonusObjective>> = {
   sand: { label: 'THROUGH THE SAND', kick: 'ground', met: (r) => r.did.has('sand') },
   scooter: { label: 'OFF THE SCOOTER', kick: 'ground', met: (r) => r.did.has('scooter') },
   rocket: { label: 'SCORE WITH A ROCKET', kick: 'ground', met: (r) => r.entrySpeed > 1000 },
+  'long-ball': { label: 'PLAY A LONG BALL', kick: 'air', met: (r) => r.passes.some(isLongBall) },
+  'through-ball': { label: 'FIND THE RUNNER', kick: 'ground', met: (r) => r.passes.some((p) => p.runner) },
+  'one-two': { label: 'PLAY A ONE-TWO', kick: 'ground', met: (r) => hasOneTwo(r.passes) },
+  'every-mate': { label: 'USE EVERY TEAMMATE', kick: 'ground', met: (r) => r.matesTotal > 0 && new Set(r.passes.map((p) => p.to).filter((to) => to > 0)).size >= r.matesTotal },
+  solo: { label: 'SOLO GOAL', kick: 'ground', met: (r) => r.firstKick },
+  clean: { label: 'TOUCH NO DEFENDER', kick: 'ground', met: (r) => r.rivalTouches === 0 },
+  'lob-keeper': { label: 'LOB THE KEEPER', kick: 'air', met: (r) => r.overKeeper },
+  'off-rival': { label: 'OFF A DEFENDER', kick: 'ground', met: (r) => (r.touched.rival ?? 0) > 0 },
+  'bank-pass': { label: 'BANK A PASS', kick: 'ground', met: (r) => r.passes.some((p) => p.bounces > 0) },
+  fire: { label: 'BURN THROUGH', kick: 'ground', met: (r) => r.did.has('burn') },
+  drum: { label: 'OFF THE DRUM', kick: 'ground', met: (r) => r.did.has('bumper') },
 };
 
 export const BONUS_IDS = Object.keys(BONUS_OBJECTIVES) as readonly BonusId[];

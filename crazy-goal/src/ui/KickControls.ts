@@ -7,8 +7,8 @@ import { bendGlyph, ICON } from './KickIcons';
 export interface KickControlsHandlers {
   /** Solo play, the ball waiting or being aimed, nothing over the screen. */
   visible(): boolean;
-  /** Which controls to show: a lesson shows only the one it teaches. */
-  parts(): { air: boolean; bend: boolean };
+  /** Which controls to show (what has been taught), and the one that is new on this chance. */
+  parts(): { air: boolean; bend: boolean; reveal: 'bend' | 'air' | null };
   /** The control a lesson asks for next, drawn with a pulsing ring and a finger. */
   hint(): 'air' | 'bend' | null;
   type(): ShotType;
@@ -49,7 +49,7 @@ export class KickControls {
     const airFinger = document.createElement('span');
     airFinger.className = 'kick-finger';
     airFinger.innerHTML = ICON.tap;
-    this.air.append(airFinger);
+    this.air.append(airFinger, this.newBadge());
     this.modes.append(this.ground, this.air);
 
     // BEND: its title and value, the curve it makes, and the dial under the curve.
@@ -98,8 +98,7 @@ export class KickControls {
     const bendFinger = document.createElement('span');
     bendFinger.className = 'kick-finger';
     bendFinger.innerHTML = ICON.tap;
-    this.bendBox.append(bendHead, this.curve, this.range, bendFinger);
-
+    this.bendBox.append(bendHead, this.curve, this.range, bendFinger, this.newBadge());
 
     this.el.append(this.modes, this.bendBox);
   }
@@ -125,6 +124,19 @@ export class KickControls {
       this.refresh();
     });
     return b;
+  }
+
+  private newBadge(): HTMLElement {
+    const badge = document.createElement('span');
+    badge.className = 'kick-new';
+    badge.textContent = tr('NEW');
+    return badge;
+  }
+
+  /** A control just taught pops in wearing a NEW badge. */
+  reveal(kind: 'bend' | 'air' | null): void {
+    this.air.classList.toggle('is-new', kind === 'air');
+    this.bendBox.classList.toggle('is-new', kind === 'bend');
   }
 
   private title(label: string): HTMLElement {
@@ -156,7 +168,7 @@ export class KickControls {
     const type = this.handlers.type();
     const bend = this.handlers.bend();
     const hint = this.handlers.hint();
-    const key = `${visible}|${parts.air}|${parts.bend}|${type}|${bend}|${hint}`;
+    const key = `${visible}|${parts.air}|${parts.bend}|${parts.reveal}|${type}|${bend}|${hint}`;
     if (key === this.last) return;
     this.last = key;
     const show = visible && (parts.air || parts.bend);
@@ -164,6 +176,7 @@ export class KickControls {
     if (!show) return;
     this.modes.hidden = !parts.air;
     this.bendBox.hidden = !parts.bend;
+    this.reveal(parts.reveal);
 
     this.ground.classList.toggle('is-on', type === 'ground');
     this.air.classList.toggle('is-on', type === 'air');

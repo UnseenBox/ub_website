@@ -8,6 +8,7 @@ import { FIXED_DT } from '../physics/PhysicsWorld';
 import { createBody } from '../physics/RigidBody';
 import { scoreShot } from '../scoring/ScoreSystem';
 import type { ShotResult } from '../scoring/ShotAnalyzer';
+import { Cat } from '../mechanics/Cat';
 import { Level } from './Level';
 import type { LevelDefinition } from './LevelDefinition';
 
@@ -145,6 +146,13 @@ export function fireShot(def: LevelDefinition, index: number, angle: number, pow
         minGoalDist,
         maxHeight,
         turned: ghost.turned,
+        // A lone shot: no passing move behind it.
+        passes: [],
+        matesTotal: 0,
+        firstKick: true,
+        overKeeper: false,
+        rivalTouches: touched.rival ?? 0,
+        mimi: !(level.keeper && !(level.keeper instanceof Cat)),
       };
       const card = scoreShot(facts, 0, def.stars);
       return { angle, power, bounces, did: [...did].join('+'), seconds: +time.toFixed(2), total: card.total, stars: card.stars, lines: card.lines.map((l) => l.label).join(', '), air: kick.air, bend: kick.bend, coin, facts };

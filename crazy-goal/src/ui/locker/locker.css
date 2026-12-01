@@ -1,0 +1,238 @@
+/* THE DREAM's locker: gear, travel tickets, boosts and balls. Same night-blue style as the hub. */
+.locker {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 100%;
+  padding: 14px 16px 22px;
+  color: #fff;
+  background: linear-gradient(180deg, #0b1430 0%, #0f1f45 55%, #12305a 100%);
+  font-family: 'Bungee', 'Lalezar', 'Arial Black', system-ui, sans-serif;
+}
+
+.locker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+}
+
+.locker-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.locker-back svg,
+.locker-coins svg,
+.locker-state svg,
+.locker-buy svg {
+  width: 18px;
+  height: 18px;
+}
+
+.locker-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 400;
+  color: var(--sun);
+}
+
+.locker-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  color: var(--sun);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 200, 58, 0.35);
+  border-radius: 999px;
+  font-size: 15px;
+}
+
+.locker-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  width: 100%;
+  max-width: 560px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+}
+
+.locker-tab {
+  min-height: 44px;
+  color: rgba(255, 255, 255, 0.8);
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.locker-tab.is-on {
+  color: var(--navy);
+  background: var(--sun);
+}
+
+.locker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+}
+
+.locker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+}
+
+.locker-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.locker-name {
+  font-size: 15px;
+  color: var(--sun);
+}
+
+.locker-now,
+.locker-hint {
+  font-family: 'Lalezar', 'Bungee', system-ui, sans-serif;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.locker-pips {
+  display: flex;
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.locker-pip {
+  width: 16px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
+}
+
+.locker-pip.is-on {
+  background: var(--sun);
+}
+
+.locker-buy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 96px;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--navy);
+  background: linear-gradient(#ffd75a, #ffb21e);
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 4px 0 #c9800f;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 15px;
+  justify-content: center;
+}
+
+.locker-buy.is-dear {
+  filter: saturate(0.5) brightness(0.9);
+}
+
+.locker-buy.is-short {
+  animation: locker-shake 0.36s ease-in-out;
+}
+
+.locker-boost-buys {
+  display: flex;
+  gap: 6px;
+}
+
+.locker-boost-art {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+
+.locker-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.locker-state.is-owned {
+  color: #4ce16c;
+}
+
+.locker-note {
+  color: rgba(255, 255, 255, 0.75);
+  text-align: center;
+}
+
+.locker-balls {
+  min-height: 56px;
+  color: var(--navy);
+  background: linear-gradient(#ffd75a, #ffb21e);
+  border: 0;
+  border-radius: 16px;
+  font-family: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.locker-tab:focus-visible,
+.locker-buy:focus-visible,
+.locker-back:focus-visible,
+.locker-balls:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+@keyframes locker-shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .locker-buy.is-short {
+    animation: none;
+  }
+}

@@ -20,7 +20,9 @@ export type Surface =
   | 'glass'
   | 'bell'
   | 'gate'
-  | 'cat';
+  | 'cat'
+  | 'keeper'
+  | 'rival';
 
 export const Layer = {
   Ball: 1,

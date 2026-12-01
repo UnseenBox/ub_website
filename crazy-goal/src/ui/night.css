@@ -1,0 +1,250 @@
+/* The night theme: every menu wears the main menu's blue. Loaded after styles.css, and it only restyles colour. */
+:root {
+  --night-bg: linear-gradient(180deg, #0b1430 0%, #0f1f45 55%, #12305a 100%);
+  --night-panel: linear-gradient(180deg, #172a5c 0%, #0f1f45 100%);
+  --night-card: rgba(255, 255, 255, 0.07);
+  --night-line: rgba(255, 255, 255, 0.16);
+  --night-ink: #060c22;
+  --night-dim: rgba(255, 255, 255, 0.72);
+}
+
+/* Inside menus and their buttons, the old green accents are blue. */
+.screen,
+.toast,
+.result,
+.pause-button {
+  --green: #2f64d6;
+  --green-hi: #5b9bff;
+  --green-deep: #1c3f8f;
+  --green-night: #060c22;
+  --blue: #2f64d6;
+  --ink-stroke: #060c22;
+}
+
+.screen,
+.screen.pause,
+.screen.levels {
+  background: rgba(6, 12, 34, 0.84);
+}
+
+/* The main menu is the night sky itself, edge to edge. */
+.screen.menu {
+  place-items: stretch;
+  padding: 0;
+  background: var(--night-bg);
+}
+
+.panel,
+.sheet {
+  color: #fff;
+  background: var(--night-panel);
+  border: 2px solid var(--night-line);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+
+.panel > .panel-title,
+.sheet > .panel-title {
+  --stroke: var(--night-ink);
+  color: var(--sun);
+  text-shadow: 0 3px 0 var(--night-ink);
+  background: linear-gradient(180deg, #2c52b4 0%, #1b3880 100%);
+  border-bottom: 2px solid var(--night-line);
+}
+
+.panel-title {
+  color: #fff;
+}
+
+/* ---- Buttons: the main one is the main menu's gold, the others are blue. ---- */
+.btn {
+  color: #fff;
+  background: linear-gradient(180deg, #2d4a91 0%, #1e356d 100%);
+  box-shadow: 0 5px 0 var(--night-ink);
+}
+
+.btn-primary,
+.lang-button.is-on {
+  color: #1b2540;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  background: linear-gradient(180deg, #ffd75a 0%, #ffb21e 100%);
+  box-shadow: 0 5px 0 #c9800f;
+}
+
+.btn-primary:hover {
+  box-shadow: 0 7px 0 #c9800f;
+}
+
+.btn-primary:active,
+.lang-button.is-on:active {
+  box-shadow: 0 2px 0 #c9800f;
+}
+
+.btn-sun {
+  --stroke: var(--night-ink);
+  color: #fff;
+  text-shadow: 0 0.09em 0 var(--night-ink);
+  background: linear-gradient(180deg, #65a2ff 0%, #2f64d6 60%, #2553b8 100%);
+  box-shadow: 0 5px 0 #163172;
+}
+
+.btn-sun:hover {
+  box-shadow: 0 7px 0 #163172;
+}
+
+.btn-sun:active {
+  box-shadow: 0 2px 0 #163172;
+}
+
+.btn-navy,
+.pause-panel .btn-red {
+  --stroke: var(--night-ink);
+  color: #fff;
+  text-shadow: 0 0.09em 0 var(--night-ink);
+  background: linear-gradient(180deg, #2d4a91 0%, #1b2f63 100%);
+  box-shadow: 0 5px 0 var(--night-ink);
+}
+
+.btn-ghost {
+  color: #fff;
+  background: var(--night-card);
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow: 0 5px 0 var(--night-ink);
+}
+
+/* Erasing the save is the one red button. */
+.reset-button {
+  color: #ff9c8f;
+  background: rgba(224, 80, 60, 0.12);
+  border-color: #e0503c;
+  box-shadow: 0 5px 0 #5e1a14;
+}
+
+/* ---- Settings ---- */
+.setting-name {
+  color: #fff;
+}
+
+.setting-range::-webkit-slider-runnable-track {
+  background: linear-gradient(90deg, var(--sun) 0 var(--fill, 50%), rgba(255, 255, 255, 0.16) var(--fill, 50%));
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+.setting-range::-moz-range-track {
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.3);
+}
+
+.setting-range::-moz-range-progress {
+  background: var(--sun);
+}
+
+.setting-range::-webkit-slider-thumb {
+  background: #fff;
+  border-color: var(--sun);
+  box-shadow: 0 3px 0 var(--night-ink);
+}
+
+.setting-range::-moz-range-thumb {
+  background: #fff;
+  border-color: var(--sun);
+  box-shadow: 0 3px 0 var(--night-ink);
+}
+
+/* ---- The career map and the balls ---- */
+.tile:not(:disabled) {
+  --stroke: #11265e;
+  color: #fff;
+  text-shadow: 0 0.09em 0 #11265e;
+  background: linear-gradient(180deg, #4c86f0 0%, #2f64d6 45%, #2350b0 100%);
+  box-shadow:
+    0 5px 0 #14306f,
+    inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.tile:disabled {
+  color: rgba(255, 255, 255, 0.45);
+  background: var(--night-card);
+  box-shadow:
+    0 4px 0 rgba(0, 0, 0, 0.3),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.1);
+}
+
+.tile:disabled .tile-number {
+  color: rgba(255, 255, 255, 0.38);
+}
+
+.progress-label,
+.progress-count,
+.chapter-stars,
+.chapter-gate,
+.tile-gate,
+.skin-progress,
+.skin-need,
+.world-trophies {
+  color: #fff;
+}
+
+.progress-bar {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+}
+
+.chapter-title {
+  color: var(--sun);
+}
+
+.chapter-gate {
+  background: rgba(255, 200, 58, 0.18);
+}
+
+/* ---- End cards: stage complete, run over, matchday, the gift ---- */
+.world-name,
+.world-stars {
+  color: #fff;
+}
+
+.world-reward {
+  color: var(--sun);
+}
+
+.world-next,
+.league-prize {
+  color: #fff;
+  background: var(--night-card);
+  border-color: var(--night-line);
+}
+
+.league-row {
+  color: #fff;
+  background: var(--night-card);
+}
+
+/* Missions: every row the sheet's width, and its count reading left to right in Arabic too. */
+.mission-row {
+  align-self: stretch;
+}
+
+.mission-n {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* ---- Duels ---- */
+.mode-tile,
+.duel-item,
+.duel-input,
+.help-step,
+.duel-card,
+.mode-mini.is-pure {
+  color: #fff;
+  background: var(--night-card);
+  border-color: var(--night-line);
+}
+
+.screen .help-step-words,
+.screen .duel-rules,
+.screen .duel-help-words strong,
+.screen .duel-card-name {
+  color: #fff;
+}

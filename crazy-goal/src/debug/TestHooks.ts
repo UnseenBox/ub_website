@@ -8,8 +8,11 @@ import { Level } from '../levels/Level';
 import { circle, Layer } from '../physics/Collider';
 import { FIXED_DT } from '../physics/PhysicsWorld';
 import { createBody } from '../physics/RigidBody';
+import type { LevelDefinition, Tier } from '../levels/LevelDefinition';
+import { m, PITCH, pitchOf } from '../../data/levels/pitch';
 import { portal } from '../portal/Portal';
 import { sweepLevel, type Kick, type SweepResult } from '../levels/sweep';
+import { sweepChance, type ChanceRoute } from '../levels/chanceSweep';
 
 type SweepHit = SweepResult;
 
@@ -23,6 +26,14 @@ interface TestApi {
   shoot(angleDeg: number, power: number): void;
   /** Jumps to a level by number (1 based), locked or not. */
   level(n: number): void;
+  /** Pretends it is another day (`YYYY-MM-DD`) for MATCHDAY and the gifts; null is the real day again. */
+  today(day: string | null): void;
+  /** Loads any definition as a solo match outside the campaign (index -1), to look at a pitch tier. */
+  try(def: LevelDefinition): void;
+  /** The winning routes of chance `n` (1-based), found by the headless player. */
+  sweepChance(n: number): ChanceRoute[];
+  /** Loads an empty chance on pitch tier `n` (1 to 5), to look at its stands. */
+  tier(n: Tier): void;
   info(): Record<string, string | number | boolean>;
   /**
    * Fires every angle at every power at a private copy of a level and lists the shots that
@@ -90,12 +101,38 @@ export function installTestHooks(game: Game): void {
       if (game.state === 'menu') game.play();
       game.loadLevel(n - 1);
     },
+    sweepChance: (n) => sweepChance(game.levels[n - 1]),
+    today: (day) => {
+      game.todayOverride = day;
+    },
+    try: (def) => {
+      if (game.state === 'menu') game.play();
+      game.loadTrial(def);
+    },
+    tier: (n) => {
+      if (game.state === 'menu') game.play();
+      game.loadTrial({
+        id: `tier-${n}`,
+        name: PITCH[n].name,
+        hint: '',
+        ...pitchOf(n),
+        ballStart: m(0, 9),
+        walls: [],
+        mechanics: [],
+        theme: 'stadium',
+        stars: [1, 1],
+        tier: n,
+      });
+    },
     info: () => {
       const b = game.ball.body;
       return {
         level: game.level.index + 1,
         state: game.state,
         paused: game.paused,
+        touchesLeft: game.chance.touchesLeft,
+        kicker: game.chance.kicker,
+        passes: game.chance.passes.length,
         x: Math.round(b.x),
         y: Math.round(b.y),
         speed: Math.round(game.ball.speed),
