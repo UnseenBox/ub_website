@@ -86,47 +86,23 @@ This keeps today's armory loop intact (it is fun) and adds a permanent layer on 
 
 ---
 
-## 4. Story — strong, but told in seconds
+## 4. Story — the cat rescue (replaced 3 Dec 2026)
 
-Rule: **no long cutscenes.** Story is told in 1–3 radio lines at mission start/end,
-one illustrated "intel card" per act, and the map itself. Everything is skippable.
+The story this section used to hold (a research accident, the dead walking, Dr. Varga's
+secret) has been replaced. The fog now takes the valley's cats; Warden holds the Fogline
+and wins them back cage by cage, following Juniper, a small black-and-white cat with a
+bell, from the farm to the mountain. Monsters, guns and battles are unchanged.
 
-### Premise
+**The whole story lives in the design:**
+`docs/superpowers/specs/2026-12-03-fogline-cat-rescue-design.md` (premise, cast, cat
+soldiers, the five acts, the opening cutscene and Juniper's five story beats). The words
+players read are in code: mission briefs and debriefs in `src/data/missions.ts`, act cards
+in `src/data/actCards.ts`, the endings in `src/data/endings.ts`, the cutscene timing in
+`src/data/storyBeats.ts`; `src/data/story.test.ts` keeps them honest (no "lab", Juniper in
+every act, radio lines of 70 characters or fewer, a soldier speaks only once freed).
 
-Three weeks ago, something went wrong at **Meridian Station**, a research site at the
-head of Harrow Valley. A grey fog rolled out of it. Wherever the fog touches, the dead get
-up and walk. The army threw a chain of bunkers across the valley to stop it.
-Soldiers call that chain **the Fogline**.
-
-You are **Warden**, the last gunner on a failing line. At first your job is to hold.
-Then Dr. Varga discovers the fog is *alive*: it feeds on the dead it raises, and when
-enough of them fall, it thins. Holding is no longer enough. You are going to push it back
-to where it came from.
-
-### Cast (the "team" you asked for)
-
-| Character | Role in story | Role in game |
-| --- | --- | --- |
-| **Major Hale** (Command) | Gives orders, grows to trust you | Mission briefings, objectives |
-| **Kestrel** (chopper pilot) | Cocky, loyal; shot down in Act 2, rescued by you | Gunship support; her voice is the chopper radio |
-| **Dr. Ines Varga** (scientist) | Explains the fog, has a secret about Meridian | Teaches each new enemy (replaces the long briefing); enemy codex |
-| **"Dot" Okafor** (engineer) | Builds and fixes everything | Workshop + bunker upgrades |
-| **Squad recruits** (6) | Survivors you rescue on missions | AI squad members (see §7) |
-
-Using the people you already have (the chopper, the bunker repairs, the weapon drops)
-and giving them faces and names turns existing features into characters for free.
-
-### Three acts
-
-| Act | Name | Locations | New threat | Ends with |
-| --- | --- | --- | --- | --- |
-| 1 | **Hold the Line** | Farm bunker, orchard road, grain silo, evac station | Shamblers, Sprinters, Crawlers, Brutes | Boss: **The Colossus** breaks the farm line. Command decides to push. |
-| 2 | **Push the Fog** | Millbrook town rooftops, highway, river bridge, Kestrel's crash site | Riot Husks, Bloaters, Spitters, Howlers | Boss: **The Choir**, a giant Howler that commands the horde |
-| 3 | **The Source** | Quarry, rail yard, Meridian gate, the lab | Sappers, Juggernauts, fog-mutated elites | Boss: **The Heart of the Fog** inside Meridian. Ending + Endless "the fog returns" |
-
-Each act ends on a twist that gives a reason to start the next one:
-Act 1 → "the fog can be pushed back". Act 2 → "Varga worked at Meridian; this was
-an experiment". Act 3 → the ending, with a hook for live updates (new fog regions).
+Rule kept from the old plan: story in seconds. The one exception is the 28-second opening,
+which a second tap skips.
 
 ---
 

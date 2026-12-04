@@ -3,8 +3,10 @@
 // Sizes are in game pixels on the 1280×720 canvas.
 
 import Phaser from 'phaser';
+import { COMIC_UI, type ComicTone, INK_N, PAPER_N, comicTone, onPaper } from './comicStyle';
 import { audio } from '../audio/AudioManager';
 import { icon, iconWidth, type IconName } from './icons';
+import { BUBBLE, bubbleLayout, portraitKey } from './bubbleLayout';
 import { portraitColours } from './messages';
 
 export const MONO = '"Saira", sans-serif';
@@ -143,7 +145,8 @@ export interface Part {
 /** An icon and a word or number on a dark plate. The container's origin is its top left. */
 export function chip(scene: Phaser.Scene, o: ChipOptions): Part {
   const size = o.size ?? 22;
-  const color = TONE[o.tone ?? 'plain'];
+  // Comic look: paper plate, ink border, hard ink shadow; light colours are darkened to read on paper.
+  const color = onPaper(TONE[o.tone ?? 'plain']);
   const padX = Math.round(size * 0.62), padY = Math.round(size * 0.36), gap = Math.round(size * 0.34);
   const iconSize = Math.round(size * 1.2);
   const items: Add[] = [];
@@ -154,7 +157,7 @@ export function chip(scene: Phaser.Scene, o: ChipOptions): Part {
   };
   if (o.icon) {
     const w = iconWidth(o.icon, iconSize);
-    items.push(icon(scene, o.icon, x + w / 2, h / 2, iconSize, o.iconColor ?? color));
+    items.push(icon(scene, o.icon, x + w / 2, h / 2, iconSize, onPaper(o.iconColor ?? color)));
     x += w;
   }
   if (o.pips) {
@@ -176,15 +179,18 @@ export function chip(scene: Phaser.Scene, o: ChipOptions): Part {
     x += t.width;
   }
   const w = Math.ceil(x + padX);
-  let plate: Add;
+  let plates: Add[];
   if (o.dashed) {
     const g = scene.add.graphics();
-    dashedRect(g, 0, 0, w, h, 0x4a4a3c, 1);
-    plate = g;
+    dashedRect(g, 0, 0, w, h, INK_N, 2);
+    plates = [scene.add.rectangle(0, 0, w, h, PAPER_N, 0.6).setOrigin(0), g];
   } else {
-    plate = scene.add.rectangle(0, 0, w, h, C.chip, o.alpha ?? 0.82).setOrigin(0).setStrokeStyle(1, 0xffffff, 0.14);
+    plates = [
+      scene.add.rectangle(COMIC_UI.offset, COMIC_UI.offset, w, h, INK_N, 0.9).setOrigin(0),
+      scene.add.rectangle(0, 0, w, h, PAPER_N, Math.max(0.92, o.alpha ?? 1)).setOrigin(0).setStrokeStyle(COMIC_UI.border, INK_N),
+    ];
   }
-  return { c: scene.add.container(0, 0, [plate, ...items]), w, h };
+  return { c: scene.add.container(0, 0, [...plates, ...items]), w, h };
 }
 
 /** Places parts side by side from `x`, centred on `y`; returns the row's width. */
@@ -256,13 +262,7 @@ const lighten = (c: number): number => {
 
 export type ButtonTone = 'plain' | 'go' | 'buy' | 'brass' | 'off';
 
-const BUTTON: Record<ButtonTone, { fill: number; line: number; ink: number }> = {
-  plain: { fill: C.tile, line: C.lineStrong, ink: C.text },
-  go: { fill: C.goFill, line: C.goLine, ink: C.text },
-  buy: { fill: C.buyFill, line: C.buyLine, ink: C.text },
-  brass: { fill: C.tile, line: C.brass, ink: C.text },
-  off: { fill: 0x1a1b16, line: 0x34362c, ink: C.dim },
-};
+const COMIC_BUTTON: Record<ButtonTone, ComicTone> = { plain: 'plain', go: 'go', buy: 'green', brass: 'gold', off: 'plain' };
 
 export interface ButtonOptions {
   w?: number;
@@ -285,24 +285,28 @@ export interface Button extends Part {
 
 /** A bordered button: icon, label, optional trailing icon. The container's origin is its centre. */
 export function pushButton(scene: Phaser.Scene, x: number, y: number, o: ButtonOptions): Button {
-  const tone = BUTTON[o.tone ?? 'plain'];
+  // Comic look: a flat comic colour, ink border and a hard ink shadow.
+  const ct = comicTone(COMIC_BUTTON[o.tone ?? 'plain']);
+  const lightFill = ct.text === '#16120f';
+  const tone = { fill: ct.fill, ink: o.tone === 'off' ? 0x8a8578 : parseInt(ct.text.slice(1), 16) };
   const h = o.h ?? 48;
   const size = o.size ?? Math.round(h * 0.46);
   const iconSize = Math.round(size * 1.1);
   const gap = Math.round(size * 0.45);
   const items: Add[] = [];
   const t = text(scene, 0, 0, o.label ?? '', { size, color: tone.ink, font: STENCIL }).setOrigin(0, 0.5);
-  const lead = o.icon ? icon(scene, o.icon, 0, 0, iconSize, o.iconColor ?? tone.ink) : null;
-  const trail = o.trail ? icon(scene, o.trail, 0, 0, iconSize, C.iconTone) : null;
+  const lead = o.icon ? icon(scene, o.icon, 0, 0, iconSize, o.iconColor === undefined ? tone.ink : lightFill ? onPaper(o.iconColor) : o.iconColor) : null;
+  const trail = o.trail ? icon(scene, o.trail, 0, 0, iconSize, tone.ink) : null;
   const leadW = o.icon ? iconWidth(o.icon, iconSize) : 0;
   const trailW = o.trail ? iconWidth(o.trail, iconSize) : 0;
-  const keyT = o.key ? text(scene, 0, 0, o.key, { size: 12, color: C.muted, bold: true }).setOrigin(1, 0.5) : null;
+  const keyT = o.key ? text(scene, 0, 0, o.key, { size: 12, color: lightFill ? onPaper(C.muted) : C.muted, bold: true }).setOrigin(1, 0.5) : null;
   const content = (): number => {
     const bits = [leadW, t.text ? t.displayWidth : 0, trailW].filter((v) => v > 0);
     return bits.reduce((s, v) => s + v, 0) + gap * Math.max(0, bits.length - 1);
   };
   const w = o.w ?? Math.ceil(content() + size * 1.5 + (keyT ? keyT.width + 10 : 0));
-  const bg = scene.add.rectangle(0, 0, w, h, tone.fill).setStrokeStyle(2, tone.line);
+  const shadow = scene.add.rectangle(COMIC_UI.offset, COMIC_UI.offset, w, h, INK_N);
+  const bg = scene.add.rectangle(0, 0, w, h, tone.fill).setStrokeStyle(COMIC_UI.border, INK_N);
   const layout = (): void => {
     // A long label in a fixed-width button shrinks to fit.
     t.setScale(1);
@@ -319,7 +323,7 @@ export function pushButton(scene: Phaser.Scene, x: number, y: number, o: ButtonO
   };
   layout();
   keyT?.setPosition(w / 2 - 10, 0);
-  items.push(bg, t);
+  items.push(shadow, bg, t);
   if (lead) items.push(lead);
   if (trail) items.push(trail);
   if (keyT) items.push(keyT);
@@ -390,12 +394,32 @@ export function ring(
 
 /** A speaker's round portrait: a head against their colour, in a brass ring. */
 export function portraitTexture(scene: Phaser.Scene, who: string, size: number): string {
-  const key = `face_${who}_${size}`;
+  // Everyone speaking is a cat: their portrait picture, in an ink ring.
+  const pkey = portraitKey(who);
+  const pic = scene.textures.exists(pkey) ? scene.textures.get(pkey) : null;
+  // A cat's face is its portrait picture; the stand-in and the real one are cached apart.
+  const real = pic && (pic.customData as Record<string, unknown>).placeholder !== true;
+  const key = `face_${who}_${size}${pic ? (real ? '_r' : '_p') : ''}`;
   if (scene.textures.exists(key)) return key;
   const s = size * 2;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = s;
   const ctx = canvas.getContext('2d')!;
+  if (pic) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(s / 2, s / 2, s / 2 - 2, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(pic.getSourceImage() as CanvasImageSource, 0, 0, s, s);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(s / 2, s / 2, s / 2 - 3, 0, Math.PI * 2);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = css(INK_N);
+    ctx.stroke();
+    scene.textures.addCanvas(key, canvas);
+    return key;
+  }
   const { skin, body } = portraitColours(who);
   ctx.beginPath();
   ctx.arc(s / 2, s / 2, s / 2 - 2, 0, Math.PI * 2);
@@ -414,19 +438,32 @@ export function portraitTexture(scene: Phaser.Scene, who: string, size: number):
   return key;
 }
 
-/** A radio line: portrait, name, one short line, brass bar on the left. Origin top left. */
+/**
+ * A radio line as a comic speech bubble: the speaker's cat face in an ink ring, and a paper
+ * bubble with an ink border, a hard ink shadow and a tail pointing at the face. Origin top left.
+ */
 export function radioChip(scene: Phaser.Scene, who: string, line: string, wrap: number): Part {
-  const face = scene.add.image(0, 0, portraitTexture(scene, who, 60)).setScale(0.5).setOrigin(0, 0.5);
-  const textX = 6 + 10 + 60 + 13;
-  const name = text(scene, textX, 0, who, { size: 15, color: C.brass, bold: true, spacing: 2 });
-  const body = text(scene, textX, 0, line, { size: 22, font: BODY, wrap });
-  const h = Math.max(80, name.height + body.height + 16);
-  const w = Math.ceil(textX + Math.max(name.width, body.width) + 18);
-  const top = (h - name.height - body.height) / 2;
-  name.y = top;
-  body.y = top + name.height;
-  face.setPosition(16, h / 2);
-  const bg = scene.add.rectangle(0, 0, w, h, C.chip, 0.85).setOrigin(0);
-  const bar = scene.add.rectangle(0, 0, 6, h, C.brass).setOrigin(0);
-  return { c: scene.add.container(0, 0, [bg, bar, face, name, body]), w, h };
+  const faceD = 64;
+  const face = scene.add.image(0, 0, portraitTexture(scene, who, faceD)).setScale(0.5).setOrigin(0, 0.5);
+  const tail = 16;
+  const x0 = faceD + tail + 4;
+  const laid = bubbleLayout(line, wrap + 2 * BUBBLE.pad, 11);
+  const name = text(scene, x0 + BUBBLE.pad, 0, who, { size: 15, color: 0xb8321f, bold: true, spacing: 2 });
+  const body = text(scene, x0 + BUBBLE.pad, 0, laid.lines.join('\n'), { size: 22, font: BODY, color: INK_N });
+  const bw = Math.ceil(Math.max(name.width, body.width) + 2 * BUBBLE.pad);
+  const bh = Math.ceil(name.height + body.height + BUBBLE.pad * 1.2);
+  const h = Math.max(faceD + 8, bh);
+  const top = (h - bh) / 2;
+  name.y = top + BUBBLE.pad * 0.6;
+  body.y = name.y + name.height;
+  face.setPosition(0, h / 2);
+  const g = scene.add.graphics();
+  g.fillStyle(INK_N, 1).fillRoundedRect(x0 + COMIC_UI.offset, top + COMIC_UI.offset, bw, bh, 14);
+  g.fillStyle(PAPER_N, 1).fillRoundedRect(x0, top, bw, bh, 14);
+  g.lineStyle(COMIC_UI.border, INK_N, 1).strokeRoundedRect(x0, top, bw, bh, 14);
+  // The tail, from the bubble's left edge to the face.
+  const ty = h / 2;
+  g.fillStyle(PAPER_N, 1).fillTriangle(x0 + 2, ty - 11, x0 + 2, ty + 11, x0 - tail, ty + 4);
+  g.lineStyle(COMIC_UI.border, INK_N, 1).lineBetween(x0, ty - 11, x0 - tail, ty + 4).lineBetween(x0 - tail, ty + 4, x0, ty + 11);
+  return { c: scene.add.container(0, 0, [g, face, name, body]), w: x0 + bw + COMIC_UI.offset, h };
 }

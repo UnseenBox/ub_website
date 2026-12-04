@@ -425,14 +425,17 @@ export function buildSoundBank(sampleRate = 44100): Bank {
     putLo('heli_loop', lo.normalize(lo.loopify(b, 0.2), 0.8));
   }
   {
-    const len = 8;
-    const b = lo.brown(len + 1);
-    lo.lowpass(b, (t) => 350 + 250 * Math.sin((t / len) * Math.PI * 2));
-    const g = lo.highpass(lo.noise(len + 1), 2000);
-    lo.lowpass(g, 4000);
-    lo.envelope(g, [[0, 0.02], [3, 0.06], [6, 0.015], [9, 0.02]]);
-    lo.mixIn(b, g, 0, 0.6);
-    putLo('wind_loop', lo.normalize(lo.loopify(b, 1), 0.6));
+    // truck engine: diesel firing pulses at 26 Hz over a low hum, with a slow wobble
+    const len = 2.0;
+    const b = lo.buf(len + 0.2);
+    for (let i = 0; i < b.length; i++) {
+      const t = i / lo.sr;
+      const p = (t * 26 * (1 + 0.03 * Math.sin(t * Math.PI))) % 1;
+      b[i] = lo.noiseSample() * Math.exp(-p * 6) * 0.8;
+    }
+    lo.lowpass(b, 320);
+    lo.mixIn(b, lo.tone(len + 0.2, 52, 'saw'), 0, 0.1);
+    putLo('engine_loop', lo.normalize(lo.loopify(b, 0.2), 0.8));
   }
   {
     // ominous drone bed for the music bus — frequencies chosen to complete whole cycles in 12 s
@@ -455,7 +458,10 @@ export function buildSoundBank(sampleRate = 44100): Bank {
       lo.decay(hit, 1.1, 0, 0.01);
       lo.mixIn(b, lo.reverb(hit, 2, 0.6), 0.5 + k * 3, 0.35);
     }
-    putLo('drone_loop', lo.normalize(b, 0.55));
+    // The battle music's stand-in until the supplied tracks load: the same drone for both tracks.
+    const drone = lo.normalize(b, 0.55);
+    putLo('bgm_1', drone);
+    putLo('bgm_2', drone);
   }
 
   // --------------------------------------------------------- zombie voices
@@ -514,6 +520,66 @@ export function buildSoundBank(sampleRate = 44100): Bank {
     put('carrier_burst', d.fade(d.normalize(out, 0.9)));
   }
   put('claw', d.fade(d.normalize(scrape(d, 0.25, 900, 2600, 1), 0.5)));
+
+  // --------------------------------------------------------- cats
+  {
+    // Juniper's brass bell: inharmonic partials ringing out, two quick strikes
+    const b = d.buf(1.6);
+    for (const t0 of [0, 0.16]) {
+      for (const [f, g, tau] of [[2350, 1, 0.5], [3790, 0.5, 0.3], [5560, 0.3, 0.18], [1180, 0.25, 0.7]] as [number, number, number][]) {
+        const p = d.decay(d.tone(1.4, f), tau);
+        d.mixIn(b, p, t0, g * (t0 ? 0.6 : 1));
+      }
+    }
+    put('bell', d.fade(d.normalize(d.reverb(b, 0.6, 0.2), 0.55)));
+  }
+  {
+    // purr: low rumble pulsed at 26 Hz, breathing in and out
+    const len = 2.4;
+    const b = d.buf(len);
+    const n = d.brown(len);
+    for (let i = 0; i < b.length; i++) {
+      const t = i / d.sr;
+      const breath = 0.6 + 0.4 * Math.sin(t * Math.PI * 1.6);
+      b[i] = n[i] * (0.5 + 0.5 * Math.sin(t * 26 * Math.PI * 2)) * breath;
+    }
+    d.lowpass(b, 260);
+    put('purr', d.fade(d.normalize(b, 0.5), 0.15, 0.4));
+  }
+  {
+    // hiss: bright noise with a sharp onset
+    const b = d.highpass(d.noise(0.9), 2500);
+    d.envelope(b, [[0, 0], [0.04, 1], [0.6, 0.7], [0.9, 0]]);
+    put('hiss', d.fade(d.normalize(b, 0.4)));
+  }
+  {
+    // a cage door: latch clack, then a creaking hinge
+    const b = d.buf(0.9);
+    d.mixIn(b, clack(d, 1400, 1), 0, 0.9);
+    const creak = d.tone(0.5, (t) => 380 + t * 260, 'saw');
+    d.bandpass(creak, 900, 4);
+    d.envelope(creak, [[0, 0], [0.05, 0.7], [0.4, 0.5], [0.5, 0]]);
+    d.mixIn(b, creak, 0.12, 0.5);
+    put('cage_open', d.fade(d.normalize(b, 0.6)));
+  }
+  {
+    // a gust of wind
+    const b = d.lowpass(d.noise(2.2), (t) => 300 + 900 * Math.sin(Math.min(1, t / 2.2) * Math.PI));
+    d.envelope(b, [[0, 0], [0.8, 1], [1.4, 0.8], [2.2, 0]]);
+    put('wind_gust', d.fade(d.normalize(b, 0.5)));
+  }
+  {
+    // truck horn: two flat saw tones, a short honk and a longer one
+    const b = d.buf(1.0);
+    for (const [t0, dur] of [[0, 0.22], [0.3, 0.55]] as [number, number][]) {
+      const h = d.tone(dur, 330, 'saw');
+      d.mixIn(h, d.tone(dur, 415, 'saw'), 0, 0.8);
+      d.lowpass(h, 1800);
+      d.envelope(h, [[0, 0], [0.02, 1], [dur - 0.04, 1], [dur, 0]]);
+      d.mixIn(b, h, t0, 0.6);
+    }
+    put('truck_horn', d.fade(d.normalize(b, 0.6)));
+  }
 
   // --------------------------------------------------------- cues and UI
   {

@@ -18,6 +18,15 @@ export interface MissionRecord {
   bestKills: number;
   /** Won on Veteran at least once (a Veteran medal). */
   veteran: boolean;
+  /** Brought every cat of this battle home, none taken (the EVERY CAT HOME medal). */
+  allCats?: boolean;
+}
+
+export interface CatsData {
+  best: Record<string, number>;
+  total: number;
+  /** Cats a Snatcher got away with, by act: they come back caged in a later battle. */
+  owed: Record<number, number>;
 }
 
 export interface ProfileData {
@@ -58,6 +67,12 @@ export interface ProfileData {
   fitted: Record<string, string>;
   /** Retention: daily drop, contracts, depot, Fog Surge, Last Stand, Field Notes, mastery. */
   meta: MetaData;
+  /** Cats freed: the best of each campaign mission (Meridian's counter), all ever, and cats owed back by act. */
+  cats: CatsData;
+  /** The opening cutscene has been seen (or skipped). */
+  introSeen: boolean;
+  /** Story beats already played (data/storyBeats.ts). */
+  beats: string[];
   /** ms since epoch of the last save; breaks ties between a local and a cloud save. */
   savedAt: number;
 }
@@ -68,6 +83,9 @@ export interface KeyValueStore {
   setItem(key: string, value: string): void;
   removeItem?(key: string): void;
 }
+
+import { catsInWave } from '../data/cages';
+import { beatAfter } from '../data/storyBeats';
 
 export const PROFILE_KEY = 'fogline.profile.v2';
 export const LEGACY_KEY = 'fogline.save.v1';
@@ -98,6 +116,9 @@ export function defaultProfile(): ProfileData {
     attachments: [],
     fitted: {},
     meta: defaultMeta(),
+    cats: { best: {}, total: 0, owed: {} },
+    introSeen: false,
+    beats: [],
     savedAt: 0,
   };
 }
@@ -168,14 +189,38 @@ export function parseProfile(raw: string | null): ProfileData | null {
         plays: Math.max(0, Math.floor(num(r.plays))),
         bestKills: Math.max(0, Math.floor(num(r.bestKills))),
         veteran: r.veteran === true,
+        ...(r.allCats === true ? { allCats: true } : {}),
       };
     }
   }
-  // A won mission's gear is the player's, wherever that mission pays it now.
+  p.introSeen = d.introSeen === true;
+  p.beats = strings(d.beats);
+  const cats = d.cats as Record<string, unknown> | undefined;
+  if (cats && typeof cats === 'object') {
+    for (const [id, n] of Object.entries((cats.best ?? {}) as Record<string, unknown>)) p.cats.best[id] = Math.max(0, Math.floor(num(n)));
+    p.cats.total = Math.max(0, Math.floor(num(cats.total)));
+    for (const [act, n] of Object.entries((cats.owed ?? {}) as Record<string, unknown>)) {
+      const v = Math.max(0, Math.floor(num(n)));
+      if (v > 0) p.cats.owed[Number(act)] = v;
+    }
+  }
+  // A won mission's gear and soldiers are the player's, wherever that mission pays them now.
   for (const m of MISSIONS) {
     if (!(p.missions[m.id]?.wins > 0)) continue;
     for (const g of m.firstClear.gear) if (!p.gear.includes(g)) p.gear.push(g);
+    for (const r of m.firstClear.recruits ?? []) {
+      if (p.recruits.includes(r)) continue;
+      p.recruits.push(r);
+      p.recruitLevels[r] = 1;
+    }
+    // A save from before the cats: the battles already won freed their cages, and their story beats are past.
+    if (!cats) {
+      p.cats.best[m.id] = m.waves.reduce((n, w) => n + catsInWave(w), 0);
+      const beat = beatAfter(m.id);
+      if (beat && !p.beats.includes(beat)) p.beats.push(beat);
+    }
   }
+  if (!cats) p.cats.total = Object.values(p.cats.best).reduce((a, b) => a + b, 0);
   return p;
 }
 

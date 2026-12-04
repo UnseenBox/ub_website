@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { audio, LoopHandle } from '../audio/AudioManager';
+import { audio } from '../audio/AudioManager';
 import { MISSIONS } from '../data/missions';
 import { campaignComplete, completionPercent, gunStatus, gunsForSale, nextMission, starTotals } from '../systems/Campaign';
 import type { ArmoryData } from './WorkshopScene';
@@ -15,7 +15,9 @@ import { ScreenOverlay, buildScreenFx } from '../rendering/ScreenFx';
 import { VIEW } from './config';
 import { isTestMode } from './testMode';
 import { MENU_BG_TEXTURE } from './textureKeys';
+import { hasRealPicture } from '../rendering/CatPlaceholders';
 import { CRAZY } from '../portal/flags';
+import type { IntroData } from '../data/storyBeats';
 
 /** The size of a menu entry, and the gap between entries. */
 const ENTRY = { x: 690, y: 150, w: 380, h: 60, step: 72 } as const;
@@ -54,7 +56,6 @@ function irisPoints(cx: number, cy: number, r: number): Phaser.Math.Vector2[] {
 
 /** Title screen. The DEPLOY click is also the user gesture that unlocks audio. */
 export class MenuScene extends Phaser.Scene {
-  private wind: LoopHandle | null = null;
   private drawn: Drawn[] = [];
   private selected = 0;
   private busy = false;
@@ -78,7 +79,8 @@ export class MenuScene extends Phaser.Scene {
     buildScreenFx(this);
 
     // The painting covers the whole screen, whatever its shape, and drifts a little with the pointer.
-    this.art = this.add.image(0, 0, MENU_BG_TEXTURE).setOrigin(0);
+    // The cat painting once it is supplied; the bunker painting until then.
+    this.art = this.add.image(0, 0, hasRealPicture(this.textures, 'menu_bg_cats') ? 'menu_bg_cats' : MENU_BG_TEXTURE).setOrigin(0);
     const cover = (): void => {
       const k = Math.max(SCREEN.width / VIEW.width, SCREEN.height / VIEW.height);
       const spare = (VIEW.height * k - SCREEN.height) / 2;
@@ -120,11 +122,6 @@ export class MenuScene extends Phaser.Scene {
     if (!CRAZY) this.input.keyboard!.on('keydown-F', () => toggleFullscreen(this));
     this.input.once('pointerdown', () => {
       audio.unlock();
-      if (!this.wind) this.wind = audio.loop('wind_loop', 0.5, 'music', 1.5);
-    });
-    this.events.once('shutdown', () => {
-      this.wind?.stop(0.5);
-      this.wind = null;
     });
   }
 
@@ -332,8 +329,10 @@ export class MenuScene extends Phaser.Scene {
     // A new player is shooting within seconds: straight into mission 1. Everyone else picks on the map.
     const p = profile.get();
     const played = Object.values(p.missions).some((r) => r.plays > 0);
-    if (played) this.scene.start('Map');
-    else this.scene.start('Game', { missionId: MISSIONS[0].id } satisfies GameStartData);
+    const then = played ? { scene: 'Map' } : { scene: 'Game', data: { missionId: MISSIONS[0].id } satisfies GameStartData };
+    // The opening plays once per save before going on (a save from before it sees it once too).
+    if (!p.introSeen) this.scene.start('Intro', { beat: 'intro', then } satisfies IntroData);
+    else this.scene.start(then.scene, then.data);
   }
 
   /** NEW GAME: erase campaign progress (settings are kept) after asking. */

@@ -18,7 +18,6 @@ import { buildAct4Textures } from '../rendering/Act4Art';
 import { portal } from '../portal/Portal';
 import { telemetry } from '../portal/telemetry';
 import { CRAZY } from '../portal/flags';
-import { MISSIONS } from '../data/missions';
 import { completionPercent } from '../systems/Campaign';
 import { loadGameFonts } from '../ui/fonts';
 import { buildLocationTextures } from '../rendering/LocationArt';
@@ -32,6 +31,10 @@ import { type LateImage, deferImages, lateReady, startLate } from './lateAssets'
 import { isTestMode } from './testMode';
 import { MAP_VALLEY_ART, MENU_BG_TEXTURE, MENU_BUTTON_FRAMES, MENU_BUTTONS_TEXTURE } from './textureKeys';
 import { buildValleyMap } from '../rendering/ValleyMap';
+import { CAT_ART, CAT_PICTURES } from '../data/catArt';
+import { makeCatPlaceholders } from '../rendering/CatPlaceholders';
+import { startRoute } from './startRoute';
+import { sheetRequested } from './sheetKeys';
 
 /** The creature part atlases, by file path. */
 const puppetAtlases = import.meta.glob('../assets/puppets/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
@@ -85,6 +88,8 @@ export class BootScene extends Phaser.Scene {
     this.load.image(FIGURES.shambler.texture, zombieSheetUrl);
     // The first mission brings the hound and the brood; the rest wait.
     for (const look of Object.keys(CREATURES)) picture(atlasKey(look), puppetAtlases[`../assets/puppets/${look}.webp`], look === 'hound' || look === 'brood');
+    // The cat story's pictures that have been supplied; the rest get placeholders in create().
+    for (const a of CAT_ART) if (CAT_PICTURES[a.key]) picture(a.key, CAT_PICTURES[a.key], a.eager);
     this.deferred = late.length > 0;
     deferImages(late, () => this.finishLate(), this.textures);
   }
@@ -125,6 +130,7 @@ export class BootScene extends Phaser.Scene {
       buildAct4Textures(this);
       buildWeaponTextures(this);
       buildFxTextures(this);
+      makeCatPlaceholders(this.textures);
       const z = buildZombieAtlas();
       const tex = this.textures.addCanvas(ZOMBIE_ATLAS, z.canvas)!;
       for (const f of z.frames) tex.add(f.name, 0, f.x, f.y, f.w, f.h);
@@ -145,10 +151,14 @@ export class BootScene extends Phaser.Scene {
       portal.reportCompleted(completionPercent(profile.get()));
       portal.loadingStop();
       telemetry.track('loading_stop', { ms: Math.round(performance.now()) });
-      // On CrazyGames a new player lands straight in the first fight.
-      const fresh = !Object.values(profile.get().missions).some((r) => r.plays > 0);
-      if (CRAZY && fresh) this.scene.start('Game', { missionId: MISSIONS[0].id });
-      else this.scene.start('Menu');
+      // On CrazyGames a new player lands straight in the first fight (after the opening, once).
+      // ?sheet=1 opens the style sheet of every drawn picture, for review.
+      if (sheetRequested(location.search)) {
+        this.scene.start('Sheet');
+        return;
+      }
+      const route = startRoute(profile.get(), CRAZY);
+      this.scene.start(route.scene, route.data);
       // The late pictures come once play has begun, so they are not part of getting there.
       if (this.deferred) window.setTimeout(() => { void startLate(); }, 4000);
     });

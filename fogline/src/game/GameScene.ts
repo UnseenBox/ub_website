@@ -12,6 +12,8 @@ import { newEnemiesInWave } from '../data/waves';
 import { FIELD, VIEW } from './config';
 import { DEPTH } from './depths';
 import { groundAt, project } from './perspective';
+import { hitWord } from '../ui/comicWords';
+import { showWord } from '../ui/comicWordFx';
 import { whenLate } from './lateAssets';
 import { UPRIGHT_QUERY, onTurn, watchUpright } from './portraitHold';
 import { SIGHT_HOME, ZoomAim, frame, toScreen, toWorld, type Pt, type Sights } from './zoomAim';
@@ -27,11 +29,14 @@ import { EconomyManager } from '../systems/EconomyManager';
 import { EnemyManager } from '../systems/EnemyManager';
 import { Fx } from '../systems/Fx';
 import {
-  applyResult, focusUnlocked, veteranMission, missionArsenal, MissionResult, helpFor, nextMission, ownedWeapons, playerBunkerHealth, playerWeapon, takeInHand,
+  applyResult, focusUnlocked, veteranMission, missionArsenal, MissionResult, helpFor, nextMission, ownedWeapons, playerBunkerHealth, playerWeapon, takeInHand, owedCage, recordCats, takeOwed, joinRecruits,
+  rescueVerdict,
 } from '../systems/Campaign';
 import type { RecruitId } from '../data/squad';
 import { DropReward, FieldObjects } from '../systems/FieldObjects';
 import { NightSystem } from '../systems/NightSystem';
+import { CatRescue } from '../systems/CatRescue';
+import { rescueSupplies } from '../systems/rescueRules';
 import { activeSkin, applyModeResult, claimContested, noteFinish, noteStart, recordRun, resolveMission } from '../systems/Retention';
 import { skinTexture } from '../rendering/SkinArt';
 import { portal } from '../portal/Portal';
@@ -40,6 +45,7 @@ import { REVIVE_SHARE } from '../portal/adRules';
 import { Shootables } from '../systems/Shootables';
 import { SquadSystem } from '../systems/SquadSystem';
 import { profile } from '../systems/Profile';
+import { battleSequence, battleStarts } from '../audio/battleMusic';
 import { buildCatalog, ShopItem } from '../systems/Shop';
 import type { ResultsData } from './ResultsScene';
 import { SupportSystem } from '../systems/SupportSystem';
@@ -102,6 +108,8 @@ export class GameScene extends Phaser.Scene {
   private hintsShown = new Set<string>();
   private shootables!: Shootables;
   private fieldObjects!: FieldObjects;
+  /** Cages and freed cats (systems/CatRescue.ts). */
+  private rescue!: CatRescue;
   private squad!: SquadSystem;
   private night: NightSystem | null = null;
   /** Kills since the bunker last took a hit; raises the cash multiplier. */
@@ -127,10 +135,14 @@ export class GameScene extends Phaser.Scene {
   /** This run's kills per enemy and per weapon, support calls and best streak (contracts, Field Notes, mastery). */
   private runEnemyKills: Record<string, number> = {};
   private runWeaponKills: Record<string, number> = {};
+  /** Kills so far (the sound words take turns), and a scratch point for where a word pops. */
+  private wordCount = 0;
+  private readonly wordAt = { x: 0, y: 0 };
   private supportCalls = 0;
   private bestStreak = 0;
   /** Door gunner: fought from Kestrel's helicopter. */
-  private chopper: { frame: Phaser.GameObjects.Graphics; shade: Phaser.GameObjects.Rectangle; rotor: LoopHandle | null; bump: number; t: number } | null = null;
+  /** The moving gun the battle is fought from (helicopter door or truck bed), if any. */
+  private mount: { kind: 'chopper' | 'truck'; frame: Phaser.GameObjects.Graphics | Phaser.GameObjects.Image; shade: Phaser.GameObjects.Rectangle | null; rotor: LoopHandle | null; bump: number; t: number } | null = null;
   /** Seconds since deployment (playtest numbers). */
   private playSeconds = 0;
   economy!: EconomyManager;
@@ -161,7 +173,6 @@ export class GameScene extends Phaser.Scene {
   private aimCursorX: number = VIEW.centerX;
   private aimCursorY = 300;
   private ambientLeft = 3;
-  private wind: LoopHandle | null = null;
   private music: LoopHandle | null = null;
   private over = false;
   private ended = false;
@@ -223,6 +234,7 @@ export class GameScene extends Phaser.Scene {
     this.podsRegrown = false;
     this.awaitingObjective = false;
     this.failReason = 'BUNKER OVERRUN';
+    this.twistFailed = false;
     this.hintCheckLeft = 2;
     this.hintsShown = new Set(save.hints);
     this.streak = 0;
@@ -233,6 +245,7 @@ export class GameScene extends Phaser.Scene {
     this.beeps.clear();
     this.runEnemyKills = {};
     this.runWeaponKills = {};
+    this.wordCount = 0;
     this.supportCalls = 0;
     this.bestStreak = 0;
     let lent: Set<string> = new Set();
@@ -248,7 +261,7 @@ export class GameScene extends Phaser.Scene {
       const ids = [...new Set([...this.mission.issue.weapons, ...WEAPON_ORDER])].filter((id) => !mounted.includes(id)).slice(0, 4 - mounted.length);
       this.weaponSlots = [...mounted, ...WEAPON_ORDER.filter((id) => ids.includes(id))];
       this.gear = undefined;
-      squad = this.mission.modifiers?.chopper ? [] : [{ id: 'mara', level: 3 }, { id: 'brick', level: 3 }];
+      squad = this.mission.modifiers?.mount ? [] : [{ id: 'mara', level: 3 }, { id: 'brick', level: 3 }];
     } else {
       const arsenal = missionArsenal(save, this.mission);
       this.weaponSlots = arsenal.weapons;
@@ -299,7 +312,31 @@ export class GameScene extends Phaser.Scene {
     this.fieldObjects = new FieldObjects(this, this.shootables, this.field.location.drums, this.mission.modifiers?.drops);
     this.fieldObjects.onDrum = (x, z) => this.blowDrum(x, z);
     this.fieldObjects.onClaim = (reward, x, y) => this.claimDrop(reward, x, y);
-    this.fieldObjects.onLost = () => this.fx.notice(VIEW.centerX, 210, 'SUPPLY CRATE LOST', '#ff9a70', 18);
+    this.fieldObjects.onLost = () => this.fx.notice(VIEW.centerX, 210, 'FISH TINS LOST', '#ff9a70', 18);
+    this.rescue = new CatRescue(this, this.shootables, this.enemies);
+    this.rescue.onLockHit = (x, y) => this.fx.ricochet(x, y, 1);
+    this.rescue.onOpen = (cage) => {
+      telemetry.track('cage_open', { mission: this.mission.id, wave: this.waves.wave, gold: cage.gold ?? '' });
+      const at = project(cage.x, cage.z);
+      showWord(this, at.sx, at.sy - 1.6 * at.ppm, hitWord('cage', '', 0));
+      this.objective.setCats(this.rescue.freed);
+      this.refreshStrip();
+    };
+    this.rescue.onHome = () => {
+      this.refreshStrip();
+      showWord(this, VIEW.centerX + (Math.random() - 0.5) * 260, VIEW.wallTop - 60, hitWord('catHome', '', 0));
+    };
+    this.rescue.onTaken = (cats) => {
+      telemetry.track('carrier_escape', { mission: this.mission.id, wave: this.waves.wave, cats });
+      this.fx.notice(VIEW.centerX, 210, `${cats} CATS TAKEN INTO THE FOG`, '#ff9a70', 18);
+    };
+    // A Snatcher that gets into the fog has left the field: the wave stops waiting for it.
+    const escape = this.enemies.onEscape;
+    this.enemies.onEscape = (z, cageId) => {
+      escape(z, cageId);
+      this.waves.notifyRemoved(1);
+    };
+    this.rescue.addOwed(owedCage(profile.get(), this.mission));
     for (const t of this.objective.targets) {
       if (t.kind !== 'nest') continue;
       this.shootables.add({
@@ -369,9 +406,9 @@ export class GameScene extends Phaser.Scene {
 
     if (test) this.applyTestLoadout();
 
-    this.wind = audio.loop('wind_loop', 0.55, 'sfx', 2);
-    this.music = audio.loop('drone_loop', 0.55, 'music', 3);
-    this.chopper = this.mission.modifiers?.chopper ? this.buildChopper() : null;
+    this.music = audio.playlist(battleSequence(battleStarts(profile.get())), 0.55, 'music', 3);
+    const mount = this.mission.modifiers?.mount;
+    this.mount = mount ? this.buildMount(mount) : null;
     this.playSeconds = 0;
     if (!test) profile.update((d) => noteStart(d, this.mission.id));
     this.events.once('shutdown', () => this.teardown());
@@ -384,7 +421,7 @@ export class GameScene extends Phaser.Scene {
     else if (m.mode === 'endless') this.hud.banner('LAST STAND', null, 2.4);
     else if (m.veteran) this.hud.banner('VETERAN', { icon: 'medal', text: m.name.toUpperCase(), tone: 'gold' }, 2.4);
     // A new place to fight from says so as the battle opens.
-    else if (viewFor(m) !== 'bunker' && !m.modifiers?.chopper) this.hud.banner(VIEWS[viewFor(m)].name, null, 1.8);
+    else if (viewFor(m) !== 'bunker' && !m.modifiers?.mount) this.hud.banner(VIEWS[viewFor(m)].name, null, 1.8);
     this.refreshStrip();
     this.hud.radio([...(data?.debrief ?? []), ...m.brief]);
     this.time.delayedCall(1200, () => this.startHints());
@@ -481,6 +518,7 @@ export class GameScene extends Phaser.Scene {
     this.waves.events.on('start', ({ wave }) => {
       this.hud.clearBanner();
       this.waveFrom = this.playSeconds;
+      this.rescue.startWave(this.mission.waves[wave - 1]?.cages ?? []);
       telemetry.track('wave_start', { mission: this.mission.id, wave });
     });
     this.waves.events.on('cleared', ({ wave, reward }) => {
@@ -503,6 +541,24 @@ export class GameScene extends Phaser.Scene {
       }
     });
     this.waves.events.on('victory', () => {
+      // A rescue is decided now: enough cats freed, or not.
+      if (this.mission.objective.kind === 'rescue') {
+        this.objective.setCats(this.rescue.freed);
+        this.objective.rush();
+        if (this.objective.failed) {
+          this.fail('NOT ENOUGH CATS');
+          return;
+        }
+      }
+      // Rescue first: enough cats home as the waves end, or the battle is lost.
+      const goal = this.mission.catGoal;
+      if (goal) {
+        const verdict = rescueVerdict(this.rescue.finish(true).home, goal);
+        if (!verdict.won) {
+          this.fail(verdict.failReason ?? 'TOO FEW CATS HOME');
+          return;
+        }
+      }
       // Evacuations wait for every vehicle to finish crossing before the mission ends.
       if (this.objective.pending) {
         this.objective.rush();
@@ -528,6 +584,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private failReason = 'BUNKER OVERRUN';
+  /** The battle's twist failed (a rescue battle's protected asset fell). */
+  private twistFailed = false;
   /** The reinforcements offer has been made this mission (once only). */
   private revived = false;
 
@@ -624,7 +682,9 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.objective.failed) {
       const o = this.mission.objective;
-      this.fail(o.kind === 'evacuate' ? 'EVACUATION FAILED' : `${t.name} DESTROYED`);
+      // In a rescue battle a fallen asset only costs the twist (the third star); the cats still count.
+      if (this.mission.catGoal && o.kind === 'protect') this.twistFailed = true;
+      else this.fail(o.kind === 'evacuate' ? 'EVACUATION FAILED' : `${t.name} DESTROYED`);
     }
   }
 
@@ -967,6 +1027,9 @@ export class GameScene extends Phaser.Scene {
     if (source === 'bullet' || source === 'burn' || source === 'blast') {
       const w = this.weapons.current.def.id;
       this.runWeaponKills[w] = (this.runWeaponKills[w] ?? 0) + 1;
+      // A comic sound word at its chest, below the cash over its head; BONK! says it was a headshot.
+      const at = z.chestScreen(this.wordAt);
+      showWord(this, at.x, at.y, hitWord(headshot ? 'headshot' : 'kill', w, this.wordCount++));
     }
     const before = GameScene.streakMul(this.streak);
     this.streak++;
@@ -1259,16 +1322,16 @@ export class GameScene extends Phaser.Scene {
     portal.context(null);
     this.events.off(Phaser.Scenes.Events.PAUSE, this.releaseTouch, this);
     portal.gameplayStop();
-    this.wind?.stop(0.3);
     this.music?.stop(0.6);
-    this.chopper?.rotor?.stop(0.4);
-    this.chopper = null;
+    this.mount?.rotor?.stop(0.4);
+    this.mount = null;
     this.support.clear();
     this.projectiles.clear();
     this.enemies.clear();
     this.targetView.clear();
     this.squad.clear();
     this.fieldObjects.clear();
+    this.rescue.clear();
     this.night?.clear();
     this.night = null;
     this.gimmicks?.destroy();
@@ -1301,7 +1364,9 @@ export class GameScene extends Phaser.Scene {
       headshots: stats.headshotKills,
       accuracy: stats.shots ? stats.hits / stats.shots : null,
       supportsUsed: [...this.supportsUsed],
-    }));
+      // A rescue battle counts the cats home (what wins it); others count the cats freed.
+      cats: this.mission.catGoal ? this.rescue.home : this.rescue.freed,
+    }, this.mission.catGoal));
   }
 
   // ------------------------------------------------------------ actions
@@ -1476,10 +1541,20 @@ export class GameScene extends Phaser.Scene {
     if (this.turning?.upright) this.time.delayedCall(0, () => this.turned(true));
   }
 
-  // ------------------------------------------------------------ door gunner
+  // ------------------------------------------------------------ mounted guns
+
+  /** The helicopter door or the truck's turret ring around the view, with its engine noise. */
+  private buildMount(kind: 'chopper' | 'truck'): NonNullable<GameScene['mount']> {
+    if (kind === 'chopper') return this.buildChopper();
+    // The turret picture fills the screen; its middle is open to the road ahead.
+    const frame = this.add.image(VIEW.centerX, VIEW.height / 2, 'view_truck_turret').setDepth(DEPTH.frame + 5)
+      .setDisplaySize(VIEW.width + 24, VIEW.height + 14);
+    const rotor = audio.loop('engine_loop', 0.4, 'sfx', 1.5);
+    return { kind, frame, shade: null, rotor, bump: 3, t: 0 };
+  }
 
   /** The helicopter door: metal frame over the bunker slit, rotor noise and shadow. */
-  private buildChopper(): NonNullable<GameScene['chopper']> {
+  private buildChopper(): NonNullable<GameScene['mount']> {
     const g = this.add.graphics().setDepth(DEPTH.frame + 5);
     const top = VIEW.hudTop;
     const metal = 0x2a2e26, edge = 0x14160f, light = 0x4a5040;
@@ -1499,18 +1574,23 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(0x1a1c16, 1).fillRect(-BLEED.x, top - 26, MAX_SCREEN.width, 12);
     const shade = this.add.rectangle(-BLEED.x, -BLEED.y, MAX_SCREEN.width, top + BLEED.y, 0x000000, 0).setOrigin(0).setDepth(DEPTH.frame + 4);
     const rotor = audio.loop('heli_loop', 0.45, 'sfx', 1.5);
-    return { frame: g, shade, rotor, bump: 3, t: 0 };
+    return { kind: 'chopper', frame: g, shade, rotor, bump: 3, t: 0 };
   }
 
-  /** Blade shadows flicker over the field; now and then the airframe bumps. */
-  private updateChopper(dt: number): void {
-    const c = this.chopper!;
+  /**
+   * Helicopter: blade shadows flicker over the field and now and then the airframe bumps.
+   * Truck: the bed sways gently side to side and the road bumps at half the strength.
+   */
+  private updateMount(dt: number): void {
+    const c = this.mount!;
     c.t += dt;
-    c.shade.setAlpha(0.05 + 0.07 * Math.max(0, Math.sin(c.t * 34)));
+    const truck = c.kind === 'truck';
+    c.shade?.setAlpha(0.05 + 0.07 * Math.max(0, Math.sin(c.t * 34)));
+    if (truck) c.frame.setX(VIEW.centerX + Math.sin(c.t * 1.3) * 5);
     c.bump -= dt;
     if (c.bump <= 0 && !this.over) {
       c.bump = 3 + Math.random() * 3;
-      this.cameras.main.shake(380, 0.0018);
+      this.cameras.main.shake(380, truck ? 0.0009 : 0.0018);
     }
   }
 
@@ -1522,8 +1602,10 @@ export class GameScene extends Phaser.Scene {
     portal.gameplayStop();
     const s = this.combat.stats;
     const cleared = victory ? this.waves.wave : Math.max(0, this.waves.wave - 1);
+    const cats = this.rescue.finish(victory);
     const result: MissionResult = {
       victory,
+      twistFailed: this.twistFailed,
       wavesCleared: cleared,
       totalWaves: this.waves.totalWaves,
       kills: s.kills,
@@ -1533,6 +1615,8 @@ export class GameScene extends Phaser.Scene {
       supportsUsed: [...this.supportsUsed],
       earned: this.economy.totalEarned,
       ...this.objective.summary(),
+      cats: cats.home,
+      taken: cats.taken,
     };
     // Test-mode runs (full arsenal, $500k) are scored but never saved.
     const test = isTestMode();
@@ -1548,12 +1632,23 @@ export class GameScene extends Phaser.Scene {
       supportCalls: this.supportCalls, bestStreak: this.bestStreak,
     }, now);
     const contested = m.mode ? 0 : claimContested(target, m, victory, now);
+    // A soldier freed from a gold cage joins even if the battle was lost.
+    const joined = [...(outcome.unlockedRecruits ?? []), ...joinRecruits(target, cats.recruits)];
+    if ('unlockedRecruits' in outcome) outcome.unlockedRecruits = joined;
+    for (const id of joined) telemetry.track('recruit_join', { id, mission: m.id });
+    // The cats: Meridian's count, cats owed back, and the Supplies they bring.
+    takeOwed(target, m);
+    recordCats(target, m, cats.home, cats.taken);
+    target.supplies += rescueSupplies(cats.home);
+    target.suppliesEarned += rescueSupplies(cats.home);
+    telemetry.track('cats_home', { mission: m.id, count: cats.home });
     noteFinish(target, m.id, victory, this.playSeconds);
     if (!test) profile.save();
     if (!victory && this.waves.wave > 0) this.countWave('lost', this.waves.wave);
     telemetry.track('mission_end', {
       mission: m.id, mode: m.mode ?? 'campaign', win: victory, stars: outcome.stars, seconds: Math.round(this.playSeconds),
       attempt: target.missions[m.id]?.plays ?? 0, guns: ownedWeapons(target).length, helped: this.helped,
+      cats: cats.home, taken: cats.taken,
     });
     telemetry.flush();
     this.over = true;
@@ -1774,6 +1869,7 @@ export class GameScene extends Phaser.Scene {
       this.updateBoss(wdt);
       this.squad.update(wdt, this.waves.phase === 'active');
       this.fieldObjects.update(wdt, this.waves.phase === 'active');
+      this.rescue.update(wdt);
       this.updateBeeps(wdt);
       this.hintCheckLeft -= dt;
       if (this.hintCheckLeft <= 0) {
@@ -1783,7 +1879,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.updateGlobs(wdt);
     if (!this.over) this.playSeconds += dt;
-    if (this.chopper) this.updateChopper(dt);
+    if (this.mount) this.updateMount(dt);
     this.targetView.sync(this.objective.targets, wdt);
     this.refreshStrip();
     this.abilities.update(dt);

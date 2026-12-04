@@ -10,6 +10,16 @@ pivots so perspective scaling stays correct.
 
 Status legend: **P** = procedural placeholder (final-quality slot, replace with illustrated art when available).
 
+## Cats, cages, soldiers, cutscenes (cat rescue, 3 Dec 2026)
+
+Every picture the cat story uses (cutscene and story-beat frames, cats, cages, carriers,
+cat soldiers and their portraits, the gun truck and turret view, the Snatcher sheet, the
+cat title screen) is listed with its size, pivot and look in **`docs/CAT_ART_LIST.md`**;
+the list in code is `src/data/catArt.ts`. Until a picture is saved as
+`src/assets/cats/<key>.webp`, `rendering/CatPlaceholders.ts` paints a labelled placeholder
+under the same key (`customData.placeholder = true`), so the game runs without them and a
+saved picture replaces its placeholder on the next build with no code change.
+
 ## Menu
 
 | Key | Size | Use | Source | Status |

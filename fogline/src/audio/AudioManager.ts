@@ -1,4 +1,5 @@
 import { Bank, buildSoundBank } from './SoundBank';
+import { nextIndex } from './battleMusic';
 
 export interface PlayOpts {
   volume?: number;
@@ -309,6 +310,55 @@ export class AudioManager {
           /* ignore */
         }
         this.loops.delete(entry);
+      },
+    };
+  }
+
+  /**
+   * Plays the keys one after another, then back to the first, until stopped. Each track starts as
+   * the one before it ends. Keys that are not loaded are skipped.
+   */
+  playlist(keys: readonly string[], volume: number, bus: 'sfx' | 'music' = 'music', fadeIn = 0.5): LoopHandle {
+    const ctx = this.ctx;
+    if (!ctx || keys.length === 0) return { setVolume() {}, stop() {} };
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    g.gain.setTargetAtTime(this.loopsPaused && bus === 'sfx' ? 0 : volume, ctx.currentTime, fadeIn / 3);
+    g.connect(bus === 'sfx' ? this.sfx : this.music);
+    let current: AudioBufferSourceNode | null = null;
+    let stopped = false;
+    let i = 0;
+    const next = (): void => {
+      if (stopped) return;
+      // Try each key at most once per call, so a list with nothing loaded does not spin.
+      let buf: AudioBuffer | undefined;
+      for (let tries = 0; tries < keys.length && !buf; tries++) {
+        buf = this.buffers.get(keys[i]);
+        i = nextIndex(i, keys.length);
+      }
+      if (!buf) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(g);
+      src.onended = () => {
+        if (current === src) next();
+      };
+      src.start();
+      current = src;
+    };
+    next();
+    return {
+      setVolume: (v: number, ramp = 0.2) => {
+        if (!this.loopsPaused || bus === 'music') g.gain.setTargetAtTime(v, ctx.currentTime, ramp / 3);
+      },
+      stop: (fade = 0.4) => {
+        stopped = true;
+        g.gain.setTargetAtTime(0, ctx.currentTime, fade / 3);
+        try {
+          current?.stop(ctx.currentTime + fade + 0.05);
+        } catch {
+          /* ignore */
+        }
       },
     };
   }

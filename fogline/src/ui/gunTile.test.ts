@@ -64,4 +64,8 @@ describe('gun tiles', () => {
     }
     expect(weaponUnlockMission('service')).toBeUndefined();
   });
+
+  it('shows a whole cat portrait, not a close crop', () => {
+    expect(gunCrop('cat_dot', 256, 256)).toEqual({ x: 0, y: 0, side: 256 });
+  });
 });

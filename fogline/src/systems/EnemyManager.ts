@@ -25,6 +25,12 @@ export class EnemyManager {
   onAction: (z: Zombie, action: ZombieAction) => void = () => {};
   /** Called when a corpse finishes fading and is returned to the pool. */
   onRecycle: (z: Zombie) => void = () => {};
+  /** A Snatcher got a cage up onto its back. */
+  onPickup: (z: Zombie, cageId: number) => void = () => {};
+  /** A Snatcher ran into the fog with a cage. */
+  onEscape: (z: Zombie, cageId: number) => void = () => {};
+  /** A Snatcher died with a cage on its back: the cage falls where it was. */
+  onDrop: (z: Zombie, cageId: number, x: number, zPos: number) => void = () => {};
 
   constructor(private readonly scene: Phaser.Scene, prewarm = 40) {
     for (let i = 0; i < prewarm; i++) this.pool.push(new Zombie(scene));
@@ -92,6 +98,16 @@ export class EnemyManager {
       if (z.action) {
         this.onAction(z, z.action);
         z.action = null;
+      }
+      if (z.carryEvent === 'picked' && z.carrying !== null) this.onPickup(z, z.carrying);
+      if (z.carryEvent === 'escaped' && z.carrying !== null) {
+        this.onEscape(z, z.carrying);
+        z.carrying = null;
+      }
+      z.carryEvent = null;
+      if (z.carrying !== null && !z.alive) {
+        this.onDrop(z, z.carrying, z.x, z.z);
+        z.carrying = null;
       }
       if (!z.active) {
         live.splice(i, 1);

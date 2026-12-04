@@ -21,12 +21,15 @@ export const ICONS = {
   shield: sq('M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z'),
   mast: sq('M12 21V8M8 21l4-13 4 13M6 6a8 8 0 0 1 12 0M8.5 8.5a4 4 0 0 1 7 0'),
   truck: sq('M2 6h11v9H2zM13 9h5l3 3v3h-8', circle(6, 17, 2), circle(17, 17, 2)),
+  cat: sq('M5 20c0-5 2-8 3-9L6 4l4.5 4h3L18 4l-2 7c1 1 3 4 3 9z', 'M9.5 14h.01M14.5 14h.01M11 17h2'),
   nest: sq('M4 18c0-5 3.5-9 8-9s8 4 8 9z', circle(12, 14, 2.5), 'M8 9L6 4M16 9l2-5M12 9V3'),
   skull: sq('M5 11a7 7 0 1 1 14 0v3l-2 2v3H7v-3l-2-2z', circle(9, 11, 1.6), circle(15, 11, 1.6), 'M10 19v-2M14 19v-2'),
   head: sq(circle(12, 12, 8), 'M12 2v4M12 18v4M2 12h4M18 12h4', circle(12, 12, 2)),
   // rewards and economy
   star: sq('M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z'),
-  crate: sq('M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10'),
+  // The currency: a tin of fish (the old supply crate's name is kept for every caller).
+  crate: sq('M3 8c0-2.4 18-2.4 18 0v8c0 2.4-18 2.4-18 0zM3 8c0 2.4 18 2.4 18 0', 'M7 14.5c2-2.2 5.5-2.2 7.5 0-2 2.2-5.5 2.2-7.5 0zM14.5 14.5l2.8-1.8v3.6z'),
+  fish: sq('M3 8c0-2.4 18-2.4 18 0v8c0 2.4-18 2.4-18 0zM3 8c0 2.4 18 2.4 18 0', 'M7 14.5c2-2.2 5.5-2.2 7.5 0-2 2.2-5.5 2.2-7.5 0zM14.5 14.5l2.8-1.8v3.6z'),
   cash: sq(circle(12, 12, 9), 'M15 9c-.5-1-1.6-1.5-3-1.5-1.8 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.3-1.3 2.2-3 2.2-1.5 0-2.7-.6-3.2-1.6M12 6v1.5M12 16.5V18'),
   medal: sq(circle(12, 15, 6), 'M9 10L6 3h4l2 5M15 10l3-7h-4l-2 5', circle(12, 15, 2)),
   // interface

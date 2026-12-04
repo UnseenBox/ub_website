@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { IntroData } from '../data/storyBeats';
 import { audio } from '../audio/AudioManager';
 import { profile } from '../systems/Profile';
 import { slider, toggleFullscreen, touchSliders } from '../ui/widgets';
@@ -24,7 +25,7 @@ export class SettingsScene extends Phaser.Scene {
     const touch = isTouchDevice();
     // A phone has two sensitivity sliders under the volumes.
     const extra = touch ? 104 : 0;
-    const w = 460, h = (CRAZY ? 340 : 400) + extra;
+    const w = 460, h = (CRAZY ? 404 : 464) + extra;
     const x0 = (VIEW.width - w) / 2;
     const y0 = (VIEW.height - h) / 2;
     box(this, x0, y0, w, h, C.night, C.lineStrong);
@@ -46,9 +47,16 @@ export class SettingsScene extends Phaser.Scene {
       pushButton(this, VIEW.centerX, y0 + 278 + extra, { w: 340, h: 50, size: 24, icon: 'plus', label: 'FULLSCREEN', key: touch ? undefined : 'F', onClick: () => toggleFullscreen(this) });
       this.input.keyboard!.on('keydown-F', () => toggleFullscreen(this));
     }
-    pushButton(this, VIEW.centerX, y0 + (CRAZY ? 282 : 342) + extra, { w: 340, h: 50, size: 24, icon: 'back', label: 'BACK', key: touch || CRAZY ? undefined : 'ESC', onClick: () => this.close() });
+    // The opening can be watched again from here.
+    pushButton(this, VIEW.centerX, y0 + (CRAZY ? 282 : 342) + extra, { w: 340, h: 50, size: 24, icon: 'play', label: 'WATCH INTRO', onClick: () => this.watchIntro() });
+    pushButton(this, VIEW.centerX, y0 + (CRAZY ? 346 : 406) + extra, { w: 340, h: 50, size: 24, icon: 'back', label: 'BACK', key: touch || CRAZY ? undefined : 'ESC', onClick: () => this.close() });
 
     this.input.keyboard!.on('keydown-ESC', () => this.close());
+  }
+
+  private watchIntro(): void {
+    this.scene.stop('Menu');
+    this.scene.start('Intro', { beat: 'intro', then: { scene: 'Menu' } } satisfies IntroData);
   }
 
   private close(): void {

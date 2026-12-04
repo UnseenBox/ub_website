@@ -61,8 +61,9 @@ or piling up. Distant zombies are low-passed and panned by screen position.
 
 | Key | Bus | Use |
 | --- | --- | --- |
-| `wind_loop` | SFX | Battlefield wind (8 s seamless loop) |
-| `drone_loop` | Music | Ominous drone bed (12 s seamless loop; frequencies are whole cycles per loop) |
+| `bgm_1`, `bgm_2` | Music | Battle music (`public/audio/fogline/bgm-1.mp3`, `bgm-2.mp3`): the two tracks play in turn, looping, one battle after the other. The synthesized drone is only the stand-in until they load. |
+| `wind_loop` | — | Removed (the sea-wave ambience); not played anywhere. |
+| `meow` | SFX | A pool of six recorded meows (`public/audio/fogline/meow-1..6.mp3`), single meows cut from the supplied recordings in `D:\Fogline\SFX`; each play picks one. No synthesized meow. |
 | `heli_loop` | SFX | Gunship rotor (19 Hz blade slap and turbine whine) |
 | `wave_start`, `wave_clear`, `radio` | SFX | Wave horn, all-clear chord, radio squelch |
 | `shop_open`, `shop_close`, `buy`, `deny`, `ui_tick`, `ui_hover`, `ui_click`, `mod_on`, `shutters_up`, `repair` | SFX | Interface and ability feedback |

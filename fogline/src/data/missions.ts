@@ -9,6 +9,7 @@ import type { LocationId } from './locations';
 import type { RecruitId } from './squad';
 import type { DefenseId, ModId, SupportId } from './upgrades';
 import { WaveDef, newEnemiesInWave } from './waves';
+import { cagesFor } from './cages';
 
 /** Gear the player can own and bring into a mission, named like the shop items. */
 export type GearId = `mod:${ModId}` | `support:${SupportId}` | `defense:${DefenseId}`;
@@ -33,7 +34,9 @@ export type Objective =
   /** Kill the boss (it arrives with the waves). */
   | { kind: 'boss'; enemy: string }
   /** Fog nests out in the field keep spawning the dead until they are shot apart. */
-  | { kind: 'nests'; count: number; health: number; spawn: { id: string; every: number } };
+  | { kind: 'nests'; count: number; health: number; spawn: { id: string; every: number } }
+  /** Free this many cats (they must reach the bunker) by the time the waves are done. */
+  | { kind: 'rescue'; cats: number };
 
 /** Conditions on top of the objective. */
 export interface MissionModifiers {
@@ -47,14 +50,14 @@ export interface MissionModifiers {
   bunkerMul?: number;
   /** Storm: rain, a dim field and lightning that lights everything for a moment. */
   storm?: boolean;
-  /** Door gunner: the battle is fought from Kestrel's helicopter, on the mounted gun. */
-  chopper?: boolean;
+  /** The battle is fought from a moving gun: Kestrel's helicopter door or the bed of Diesel's truck. */
+  mount?: 'chopper' | 'truck';
   /** Names shown on the mission banner (Fog Surge modifiers). */
   tags?: string[];
 }
 
 export interface RadioLine {
-  who: 'HALE' | 'VARGA' | 'KESTREL' | 'DOT' | 'MARA' | 'BRICK' | 'ROOK' | 'VESNA';
+  who: 'HALE' | 'VARGA' | 'PATCHES' | 'GHOST' | 'MEATBALL' | 'KESTREL' | 'ROOK' | 'DUCHESS' | 'DIESEL';
   text: string;
 }
 
@@ -84,6 +87,8 @@ export interface MissionDef {
   issue: { weapons: string[]; gear: GearId[]; recruits?: RecruitId[] };
   modifiers?: MissionModifiers;
   bonus: BonusGoal;
+  /** Rescue first: the battle is won only with this many cats home as the waves end. */
+  catGoal?: number;
   /** Supplies for a one-star win; stars and a first clear add to it. */
   supplies: number;
   /** Paid once, on the first win. */
@@ -121,12 +126,12 @@ export const MISSIONS: MissionDef[] = [
     supplies: 100,
     firstClear: { weapons: ['m4'], gear: [] },
     brief: [
-      { who: 'HALE', text: 'Warden, the fog is moving again. Hold this bunker until the convoys are out.' },
-      { who: 'HALE', text: 'Aim for the heads. The bodies keep walking.' },
+      { who: 'HALE', text: 'Warden! The fog took Juniper. Every cat in Harlow is next.' },
+      { who: 'HALE', text: 'See that cage in the field? Shoot the lock. Bring them home.' },
     ],
     debrief: [
-      { who: 'HALE', text: 'Convoys are clear. Good shooting, Warden.' },
-      { who: 'DOT', text: 'An M4 is worth every supply you can spare.' },
+      { who: 'HALE', text: 'Cats home, safe and dry. Good shooting, Warden.' },
+      { who: 'HALE', text: 'The armory has an M4. It is worth every fish tin.' },
     ],
     map: { x: 110, y: 600 },
   },
@@ -156,10 +161,13 @@ export const MISSIONS: MissionDef[] = [
     supplies: 130,
     firstClear: { weapons: [], gear: ['mod:double'] },
     brief: [
-      { who: 'HALE', text: 'The orchard road is the evacuation route. Nothing crosses it.' },
-      { who: 'DOT', text: 'That M4 from the supply drop earns its price.' },
+      { who: 'HALE', text: 'The orchard road is how the cats get home. Keep it open.' },
+      { who: 'VARGA', text: 'Watch the pale ones. They want the cages, not you.' },
     ],
-    debrief: [{ who: 'DOT', text: 'Supplies buy guns and upgrades. Put them to work.' }],
+    debrief: [
+      { who: 'VARGA', text: 'Varga, valley vet. I know this fog from the old songs.' },
+      { who: 'VARGA', text: 'It takes cats because only cats can see it coming.' },
+    ],
     map: { x: 240, y: 515 },
   },
   {
@@ -189,17 +197,21 @@ export const MISSIONS: MissionDef[] = [
     issue: { weapons: [], gear: ['support:gunship'] },
     bonus: { kind: 'assetHealth', fraction: 0.6 },
     supplies: 160,
-    firstClear: { weapons: ['shotgun'], gear: ['support:gunship'] },
+    firstClear: { weapons: ['shotgun'], gear: ['support:gunship'], recruits: ['dot'] },
     brief: [
-      { who: 'HALE', text: 'That mast is our only link to the evacuation buses. Some of them will go for it. Do not let it fall.' },
-      { who: 'KESTREL', text: 'Kestrel on station. Press A and I will sweep the field.' },
+      { who: 'HALE', text: 'That mast calls the cat buses home. Keep it standing.' },
+      { who: 'HALE', text: 'The gunship is up. Press A and it sweeps the field.' },
+      { who: 'VARGA', text: 'A gold cage out there. A soldier is locked inside.' },
     ],
-    debrief: [{ who: 'KESTREL', text: 'Nice flying with you, Warden. Call me any time.' }],
+    debrief: [
+      { who: 'PATCHES', text: 'Patches. Engineer. I fix walls, you shoot. We find Juniper.' },
+      { who: 'HALE', text: 'The Barracks is open. Your cats train there.' },
+    ],
     map: { x: 150, y: 385 },
   },
   {
     id: 'a1m4', act: 1, number: 4, name: 'Evacuation', location: 'station', place: 'Millbrook evac station',
-    objective: { kind: 'evacuate', name: 'BUS', vehicles: 3, mustSave: 2, health: 420, speed: 2.6, z: 19, interval: 32, share: 0.3 },
+    objective: { kind: 'evacuate', name: 'CAT BUS', vehicles: 3, mustSave: 2, health: 420, speed: 2.6, z: 19, interval: 32, share: 0.3 },
     threat: 20, startCash: 700,
     waves: [
       { name: 'Boarding', speedMul: 1.03, healthMul: 1.05, groups: [
@@ -228,11 +240,13 @@ export const MISSIONS: MissionDef[] = [
     supplies: 190,
     firstClear: { weapons: [], gear: ['defense:wall'] },
     brief: [
-      { who: 'HALE', text: 'Three buses are leaving the station. They cross right in front of you. Get two of them out.' },
-      { who: 'VARGA', text: 'Something big is walking with them. Aim for the head, or the belly when it roars.' },
-      { who: 'DOT', text: 'My pump shotgun is in the armory. It is made for the close ones.' },
+      { who: 'HALE', text: 'Three cat buses leave the station. Get two of them out.' },
+      { who: 'VARGA', text: 'Something big walks with them. Head, or belly when it roars.' },
+      { who: 'PATCHES', text: 'My pump shotgun is in the armory. Made for the close ones.' },
     ],
-    debrief: [{ who: 'DOT', text: 'A bought gun goes straight onto your keys.' }],
+    debrief: [
+      { who: 'PATCHES', text: 'A bought gun goes straight onto your keys.' },
+    ],
     map: { x: 320, y: 300 },
   },
   {
@@ -263,11 +277,11 @@ export const MISSIONS: MissionDef[] = [
     supplies: 220,
     firstClear: { weapons: ['m249'], gear: ['mod:ap', 'mod:fire'] },
     brief: [
-      { who: 'VARGA', text: 'Wraiths, a whole line of them. They drift in wrapped in their own smoke. When their eyes burn, hit them hard.' },
+      { who: 'VARGA', text: 'Wraiths. They hide in their own smoke. Hit them when eyes burn.' },
     ],
     debrief: [
-      { who: 'VARGA', text: 'Did you see that? The fog pulled back when they fell. It reacted.' },
-      { who: 'DOT', text: 'New in the armory: incendiary and armour-piercing rounds.' },
+      { who: 'VARGA', text: 'Did you see? The fog pulled back as the cats ran home.' },
+      { who: 'PATCHES', text: 'New in the armory: incendiary and armour-piercing rounds.' },
     ],
     map: { x: 470, y: 410 },
   },
@@ -301,12 +315,15 @@ export const MISSIONS: MissionDef[] = [
     issue: { weapons: [], gear: ['support:orbital'] },
     bonus: { kind: 'assetHealth', fraction: 0.6 },
     supplies: 250,
-    firstClear: { weapons: ['m32'], gear: ['support:orbital'] },
+    firstClear: { weapons: ['m32'], gear: ['support:orbital'], recruits: ['mara'] },
     brief: [
-      { who: 'HALE', text: 'That depot fuels every truck we have left. Keep them off it.' },
-      { who: 'DOT', text: 'Command lent us the orbital lance: press S, it hits under your sights.' },
+      { who: 'HALE', text: 'That depot fuels every cat bus we have. Keep them off it.' },
+      { who: 'PATCHES', text: 'Command lent us the orbital lance. Press S to call it down.' },
     ],
-    debrief: [{ who: 'DOT', text: 'The lance is yours. A grenade launcher turned up too: see the armory.' }],
+    debrief: [
+      { who: 'GHOST', text: 'Ghost. Sniper. I see them before they see me. Mostly.' },
+      { who: 'PATCHES', text: 'The lance is yours. A grenade launcher is in the armory too.' },
+    ],
     map: { x: 600, y: 540 },
   },
   {
@@ -340,15 +357,18 @@ export const MISSIONS: MissionDef[] = [
     supplies: 280,
     firstClear: { weapons: [], gear: ['mod:cryo'] },
     brief: [
-      { who: 'VARGA', text: 'Pumpkin Broods, a nest of them. They lob bombs at the sandbags. Shoot the bombs out of the air.' },
-      { who: 'DOT', text: 'Crowds are what a grenade launcher is for. Cryo rounds help too.' },
+      { who: 'VARGA', text: 'Pumpkin Broods. They lob bombs. Shoot the bombs out of the air.' },
+      { who: 'PATCHES', text: 'Crowds are what a grenade launcher is for.' },
     ],
-    debrief: [{ who: 'DOT', text: 'The cryo rounds are yours: they slow anything you hit.' }],
+    debrief: [
+      { who: 'PATCHES', text: 'Cryo rounds are yours. They slow anything you hit.' },
+      { who: 'GHOST', text: 'The barn cats are home. Every one of them stares north.' },
+    ],
     map: { x: 690, y: 370 },
   },
   {
     id: 'a1m8', act: 1, number: 8, name: 'Last Bus', location: 'station', place: 'Millbrook evac station',
-    objective: { kind: 'evacuate', name: 'BUS', vehicles: 4, mustSave: 3, health: 520, speed: 2.8, z: 20, interval: 26, share: 0.35 },
+    objective: { kind: 'evacuate', name: 'CAT BUS', vehicles: 4, mustSave: 3, health: 520, speed: 2.8, z: 20, interval: 26, share: 0.35 },
     threat: 36, startCash: 1200,
     waves: [
       { name: 'Final Call', speedMul: 1.07, healthMul: 1.13, groups: [
@@ -373,11 +393,12 @@ export const MISSIONS: MissionDef[] = [
     supplies: 320,
     firstClear: { weapons: [], gear: ['support:nuke'] },
     brief: [
-      { who: 'HALE', text: 'Four buses, the last civilians in the valley. Three of them have to make it.' },
-      { who: 'HALE', text: 'Command authorised one tactical nuke. Press D if the line breaks.' },
+      { who: 'HALE', text: 'Four cat buses, the last cats on the farms. Three must make it.' },
+      { who: 'HALE', text: 'Command authorised one tactical nuke. Press D if we break.' },
     ],
     debrief: [
-      { who: 'HALE', text: 'That is everyone out. Warden, the farm line is about to break. Something huge is coming.' },
+      { who: 'HALE', text: 'Every farm cat is out. But something huge is coming.' },
+      { who: 'VARGA', text: 'The old songs say a giant pulls the cage wagon.' },
     ],
     map: { x: 800, y: 480 },
   },
@@ -407,12 +428,13 @@ export const MISSIONS: MissionDef[] = [
     supplies: 450,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'It is three times the size of a Brute. The head is the only soft spot, and it gets angrier as it bleeds.' },
+      { who: 'VARGA', text: 'It drags the cage wagon. The head is its only soft spot.' },
       { who: 'HALE', text: 'If it reaches the wall, the line is gone. Stop it, Warden.' },
     ],
     debrief: [
-      { who: 'HALE', text: 'The farm line held. Command has made its decision: we stop running and push the fog back.' },
-      { who: 'VARGA', text: 'If killing them thins the fog, we can walk it back to where it came from. To Meridian.' },
+      { who: 'HALE', text: 'The farm line held. Now we stop running and push back.' },
+      { who: 'VARGA', text: 'The wagon was empty. They moved the cats north, to Meridian.' },
+      { who: 'VARGA', text: 'Listen. A bell in the fog, going north. Juniper is alive.' },
     ],
     map: { x: 850, y: 250 },
   },
@@ -443,17 +465,17 @@ export const MISSIONS: MissionDef[] = [
         { enemy: 'brute', count: 1, delay: 12, interval: 16 },
       ] },
     ],
-    issue: { weapons: [], gear: [], recruits: ['dot'] },
+    issue: { weapons: [], gear: [] },
     bonus: { kind: 'headshots', count: 45 },
     supplies: 330,
-    firstClear: { weapons: ['m82'], gear: [], recruits: ['dot'] },
+    firstClear: { weapons: ['m82'], gear: [], recruits: ['brick'] },
     brief: [
-      { who: 'HALE', text: 'We push into Millbrook today. Retake the high street and the fog gives ground.' },
-      { who: 'DOT', text: 'I am coming up to the line with you. I will keep the walls patched.' },
+      { who: 'HALE', text: 'Into Millbrook. They move the town cats north in convoys.' },
+      { who: 'PATCHES', text: 'Every cage we open, the fog gives ground. I keep the walls up.' },
     ],
     debrief: [
-      { who: 'VARGA', text: 'The fog pulled back two streets. It works. It really works.' },
-      { who: 'DOT', text: 'I am staying on the line. The Barracks is open: train us up with Supplies.' },
+      { who: 'MEATBALL', text: 'Meatball. Big. Hungry. Hits hard. Where are the bad ones?' },
+      { who: 'VARGA', text: 'The fog pulled back two streets. The cats are doing that.' },
     ],
     map: { x: 120, y: 590 },
   },
@@ -481,10 +503,12 @@ export const MISSIONS: MissionDef[] = [
     supplies: 350,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'Those growths in the square are fog nests. They keep breeding the dead. Shoot them apart.' },
-      { who: 'DOT', text: 'A .50 goes through armour, and through a whole line of them.' },
+      { who: 'VARGA', text: 'Those growths in the square are fog nests. Shoot them apart.' },
+      { who: 'PATCHES', text: 'A .50 goes through armour, and through a whole line of them.' },
     ],
-    debrief: [{ who: 'DOT', text: 'Patient shots win this war.' }],
+    debrief: [
+      { who: 'PATCHES', text: 'Patient shots win this war.' },
+    ],
     map: { x: 250, y: 500 },
   },
   {
@@ -513,16 +537,18 @@ export const MISSIONS: MissionDef[] = [
         { enemy: 'brute', count: 1, delay: 14, interval: 16 },
       ] },
     ],
-    issue: { weapons: [], gear: [], recruits: ['mara'] },
+    issue: { weapons: [], gear: [] },
     bonus: { kind: 'headshots', count: 50 },
     supplies: 370,
-    firstClear: { weapons: [], gear: [], recruits: ['mara'] },
+    firstClear: { weapons: [], gear: [], recruits: ['diesel'] },
     brief: [
-      { who: 'HALE', text: 'A sniper has been holding the overpass alone for two days. Get her out.' },
-      { who: 'MARA', text: 'About time. I take the far ones, you take the close ones. Watch the hounds: they cover ground fast.' },
-      { who: 'KESTREL', text: 'Dropping supply crates on the road. Shoot the chutes before the dead get them.' },
+      { who: 'HALE', text: 'A gun truck is stuck on the overpass. Its driver is caged.' },
+      { who: 'HALE', text: 'Crates come down on chutes. Shoot them before the dead do.' },
     ],
-    debrief: [{ who: 'MARA', text: 'I owe you one, Warden. I will hold the side window.' }],
+    debrief: [
+      { who: 'DIESEL', text: 'Diesel. I drive. Truck is beat up, but the gun still works.' },
+      { who: 'GHOST', text: 'He drives like a dog. I mean that kindly.' },
+    ],
     map: { x: 350, y: 390 },
   },
   {
@@ -557,9 +583,11 @@ export const MISSIONS: MissionDef[] = [
     firstClear: { weapons: [], gear: [] },
     brief: [
       { who: 'HALE', text: 'Hold the rooftops until dawn. The dead do not sleep.' },
-      { who: 'DOT', text: 'Your light follows your sights. Press Q to fire a flare over the field.' },
+      { who: 'PATCHES', text: 'Your light follows your sights. Press Q to fire a flare.' },
     ],
-    debrief: [{ who: 'HALE', text: 'Dawn. We still hold Millbrook. Kestrel is flying recon over the highway.' }],
+    debrief: [
+      { who: 'HALE', text: 'Dawn. We still hold Millbrook. A mayday from the highway.' },
+    ],
     map: { x: 470, y: 470 },
   },
   {
@@ -588,17 +616,17 @@ export const MISSIONS: MissionDef[] = [
         { enemy: 'brute', count: 2, delay: 10, interval: 13 },
       ] },
     ],
-    issue: { weapons: [], gear: [], recruits: ['brick'] },
+    issue: { weapons: [], gear: [] },
     bonus: { kind: 'assetHealth', fraction: 0.6 },
     supplies: 410,
-    firstClear: { weapons: [], gear: [], recruits: ['brick'] },
+    firstClear: { weapons: [], gear: [], recruits: ['kestrel'] },
     brief: [
-      { who: 'KESTREL', text: 'Mayday, mayday! Kestrel is down on the highway. My gunner and I are pinned in the wreck.' },
-      { who: 'BRICK', text: 'I am Brick, her door gunner. Keep them off the wreck and I will keep them off you.' },
+      { who: 'HALE', text: 'A cat pilot is down on Highway 9, caged in her own wreck.' },
+      { who: 'MEATBALL', text: 'Meatball knows that chopper. Meatball is ANGRY.' },
     ],
     debrief: [
-      { who: 'KESTREL', text: 'You came for us. I will not forget it. Get me a new bird and I am back in the air.' },
-      { who: 'BRICK', text: 'Brick is with you now. Put me by a window.' },
+      { who: 'KESTREL', text: 'Kestrel. You came for me. Get me a bird and I fly for you.' },
+      { who: 'KESTREL', text: 'From up there I saw cages on the river bridge. Lots.' },
     ],
     map: { x: 560, y: 340 },
   },
@@ -634,15 +662,17 @@ export const MISSIONS: MissionDef[] = [
     supplies: 430,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'Crimson Brutes. Plates of bone over dead muscle. Aim for the head, or load armour-piercing.' },
-      { who: 'DOT', text: 'A shotgun at the wire: short reach, but nothing walks through it.' },
+      { who: 'VARGA', text: 'Crimson Brutes. Bone plates. Aim for the head, or load AP.' },
+      { who: 'PATCHES', text: 'A shotgun at the wire: short reach, nothing walks through it.' },
     ],
-    debrief: [{ who: 'DOT', text: 'Close work from here on.' }],
+    debrief: [
+      { who: 'PATCHES', text: 'Close work from here on.' },
+    ],
     map: { x: 660, y: 470 },
   },
   {
     id: 'a2m7', act: 2, number: 7, name: 'River Crossing', location: 'bridge', place: 'Millbrook river bridge',
-    objective: { kind: 'evacuate', name: 'TRUCK', vehicles: 4, mustSave: 3, health: 650, speed: 2.9, z: 20, interval: 26, share: 0.35 },
+    objective: { kind: 'rescue', cats: 12 },
     threat: 62, startCash: 1900, modifiers: { drops: 40 },
     waves: [
       { name: 'Convoy', speedMul: 1.14, healthMul: 1.25, groups: [
@@ -667,9 +697,13 @@ export const MISSIONS: MissionDef[] = [
     supplies: 450,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'HALE', text: 'Supply trucks are crossing the bridge to the east bank. Three of four have to make it.' },
+      { who: 'HALE', text: 'Cages on the bridge, bound north. Free twelve cats.' },
+      { who: 'KESTREL', text: 'Pale ones on the far bank. They will grab cages and run.' },
     ],
-    debrief: [{ who: 'HALE', text: 'East bank is ours. One more push and Millbrook is clear.' }],
+    debrief: [
+      { who: 'VARGA', text: 'This was hooked on the bars. A red collar. A brass bell.' },
+      { who: 'HALE', text: "Juniper's. She came this way. We keep going." },
+    ],
     map: { x: 770, y: 380 },
   },
   {
@@ -697,11 +731,11 @@ export const MISSIONS: MissionDef[] = [
     supplies: 470,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'The old mill is one big nest. Burn it out tonight and the fog loses the town.' },
+      { who: 'VARGA', text: 'The old mill is one big nest. Burn it out tonight.' },
     ],
     debrief: [
-      { who: 'VARGA', text: 'Warden... I worked at Meridian. Before. I think I know what this fog is.' },
-      { who: 'HALE', text: 'Later, Doctor. Something is singing on the bridge.' },
+      { who: 'VARGA', text: 'My grandmother sang of Meridian. A hall of cages in the hill.' },
+      { who: 'HALE', text: 'Later, Varga. Something is singing on the bridge.' },
     ],
     map: { x: 820, y: 230 },
   },
@@ -731,12 +765,12 @@ export const MISSIONS: MissionDef[] = [
     supplies: 600,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'The Choir. Every dead thing in the valley hears it. Kill it and the horde goes deaf.' },
+      { who: 'VARGA', text: 'The Choir. Every dead thing hears it. Kill it, they go deaf.' },
       { who: 'HALE', text: 'Everything we have, Warden. Everything.' },
     ],
     debrief: [
-      { who: 'HALE', text: 'Millbrook is ours. The fog is in full retreat toward the quarry.' },
-      { who: 'VARGA', text: 'And beyond the quarry is Meridian. It is time I told you what we made there.' },
+      { who: 'HALE', text: 'Millbrook is ours. The fog is falling back to the quarry.' },
+      { who: 'VARGA', text: 'Past the quarry is Meridian. That is where the cats are.' },
     ],
     map: { x: 860, y: 110 },
   },
@@ -767,10 +801,12 @@ export const MISSIONS: MissionDef[] = [
     supplies: 520,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'Meridian was never a weather station. We were growing something to clean up battlefields. It learned to raise them instead.' },
-      { who: 'HALE', text: 'Then we finish it, Doctor. Warden, the quarry road. Bring something that explodes.' },
+      { who: 'VARGA', text: 'Meridian was a rail and mine station. The fog made it a prison.' },
+      { who: 'HALE', text: 'Then we break it open. The quarry road first. Bring explosives.' },
     ],
-    debrief: [{ who: 'DOT', text: 'Make every round count.' }],
+    debrief: [
+      { who: 'PATCHES', text: 'Make every round count. Juniper is up that road.' },
+    ],
     map: { x: 130, y: 565 },
   },
   {
@@ -795,17 +831,17 @@ export const MISSIONS: MissionDef[] = [
     supplies: 540,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'DOT', text: 'That store holds enough charge to open the Meridian gate. If the dead set it off, it opens us instead.' },
+      { who: 'PATCHES', text: 'That store can blow the Meridian gate. Or us, if they set it off.' },
     ],
     debrief: [
-      { who: 'DOT', text: 'With the store safe I can build attachments: mags, hollow points, speed loaders. Come see me.' },
+      { who: 'PATCHES', text: 'Store is safe. I can build mags and hollow points now. Come see.' },
     ],
     map: { x: 250, y: 530 },
   },
   {
     id: 'a3m3', act: 3, number: 3, name: 'Door Gunner', location: 'railyard', place: "Kestrel's helicopter over the rail yard",
     objective: { kind: 'evacuate', name: 'TRAIN', vehicles: 3, mustSave: 2, health: 1000, speed: 3.2, z: 22, interval: 30, share: 0.4 },
-    threat: 76, startCash: 2000, modifiers: { chopper: true },
+    threat: 76, startCash: 2000, modifiers: { mount: 'chopper' },
     waves: [
       { name: 'Wheels Up', speedMul: 1.18, healthMul: 1.31, groups: [
         { enemy: 'shambler', count: 40, delay: 0, interval: 0.7, burst: 2 },
@@ -822,13 +858,13 @@ export const MISSIONS: MissionDef[] = [
     issue: { weapons: [], gear: [] },
     bonus: { kind: 'saveAll' },
     supplies: 560,
-    firstClear: { weapons: [], gear: [], recruits: ['kestrel'] },
+    firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'KESTREL', text: 'Told you I would fly again. Strap in on the door gun, Warden. The trains are rolling out of the yard below.' },
-      { who: 'HALE', text: 'Two of three trains have to clear the yard. Keep the dead off the tracks.' },
+      { who: 'KESTREL', text: 'Told you I would fly again. Strap in on the door gun, Warden.' },
+      { who: 'HALE', text: 'Cat trains in the yard below. Two of three have to get clear.' },
     ],
     debrief: [
-      { who: 'KESTREL', text: 'Nice shooting. Put me on your squad list: I will bring the gunship when you call.' },
+      { who: 'KESTREL', text: 'Nice shooting. Call me when you need the gunship.' },
     ],
     map: { x: 380, y: 610 },
   },
@@ -854,10 +890,10 @@ export const MISSIONS: MissionDef[] = [
     supplies: 580,
     firstClear: { weapons: [], gear: [], recruits: ['rook'] },
     brief: [
-      { who: 'VARGA', text: 'Nests in the sidings, and a survivor pinned down in the signal box. Burn the nests and get him out.' },
+      { who: 'VARGA', text: 'Nests in the sidings, and a gold cage in the signal box.' },
     ],
     debrief: [
-      { who: 'ROOK', text: 'Rook Adeyemi, grenadier. Thought nobody was coming. Where do you want me?' },
+      { who: 'ROOK', text: 'Rook. Grenadier. Thought nobody was coming. Point me at a crowd.' },
     ],
     map: { x: 470, y: 470 },
   },
@@ -887,10 +923,12 @@ export const MISSIONS: MissionDef[] = [
     supplies: 600,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'Something big is moving in the yard. If it is what I think, do not let it reach the wire.' },
-      { who: 'DOT', text: 'Heavy ones tonight. A big round settles them.' },
+      { who: 'VARGA', text: 'Something big moves in the yard. Do not let it reach the wire.' },
+      { who: 'PATCHES', text: 'Heavy ones tonight. A big round settles them.' },
     ],
-    debrief: [{ who: 'VARGA', text: 'Ravagers. The fog is building soldiers now. We are close to the source.' }],
+    debrief: [
+      { who: 'VARGA', text: 'Ravagers. The fog guards Meridian with its worst now.' },
+    ],
     map: { x: 600, y: 540 },
   },
   {
@@ -915,9 +953,11 @@ export const MISSIONS: MissionDef[] = [
     supplies: 620,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'HALE', text: 'The last trains take the valley families south. Three of four must get out of the yard.' },
+      { who: 'HALE', text: 'Last cat trains south. Three of four must leave the yard.' },
     ],
-    debrief: [{ who: 'HALE', text: 'The valley is evacuated. Nothing left behind us but the fog. Now we go to Meridian.' }],
+    debrief: [
+      { who: 'HALE', text: 'The yard is clear. Nothing left between us and Meridian.' },
+    ],
     map: { x: 700, y: 410 },
   },
   {
@@ -942,16 +982,16 @@ export const MISSIONS: MissionDef[] = [
     supplies: 650,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'DOT', text: 'The generator powers the gate locks. Keep it running while I cut us a way in.' },
+      { who: 'PATCHES', text: 'The generator holds the gate locks. Keep it up while I cut in.' },
     ],
     debrief: [
-      { who: 'DOT', text: 'Gate is open, Warden. Now we unmake Meridian.' },
+      { who: 'PATCHES', text: 'Gate is open, Warden. Now we empty Meridian.' },
     ],
     map: { x: 620, y: 280 },
   },
   {
     id: 'a3m8', act: 3, number: 8, name: 'The Breach', location: 'gate', place: 'Meridian Station, inner yard, night',
-    objective: { kind: 'nests', count: 4, health: 1800, spawn: { id: 'stalker', every: 10 } },
+    objective: { kind: 'rescue', cats: 16 },
     threat: 91, startCash: 2800, modifiers: { night: true },
     waves: [
       { name: 'Breach', speedMul: 1.21, healthMul: 1.37, groups: [
@@ -971,15 +1011,16 @@ export const MISSIONS: MissionDef[] = [
     supplies: 680,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'The yard is all nests. Burn them and we can reach the lab. The Heart is beneath it.' },
+      { who: 'VARGA', text: 'The cage hall is past this yard. Free sixteen cats on the way.' },
+      { who: 'GHOST', text: 'Juniper could be in there. Shoot straight.' },
     ],
     debrief: [
-      { who: 'VARGA', text: 'I can hear it beating. Warden, whatever happens down there: thank you.' },
+      { who: 'VARGA', text: 'I can hear something beating under the hall.' },
     ],
     map: { x: 760, y: 200 },
   },
   {
-    id: 'a3m9', act: 3, number: 9, name: 'The Heart', location: 'lab', place: 'Meridian Station, the lab',
+    id: 'a3m9', act: 3, number: 9, name: 'The Heart', location: 'lab', place: 'Meridian Station, the cage hall',
     objective: { kind: 'boss', enemy: 'heart' },
     threat: 95, startCash: 3200,
     waves: [
@@ -1001,11 +1042,12 @@ export const MISSIONS: MissionDef[] = [
     supplies: 900,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'There. The Heart. Everything the fog is comes out of that. It will not come to you; it will make you come to it.' },
+      { who: 'VARGA', text: 'The Heart. It keeps every cage locked. It will not come to you.' },
       { who: 'HALE', text: 'Every gun, every strike, every one of you. End it, Warden.' },
     ],
     debrief: [
-      { who: 'HALE', text: 'It is dead. The fog is lifting off the whole valley. Warden... it is over.' },
+      { who: 'HALE', text: 'It is dead. The cages are opening, all of them.' },
+      { who: 'VARGA', text: 'Hundreds of cats, Warden. The fog is lifting off the valley.' },
     ],
     map: { x: 850, y: 120 },
   },
@@ -1035,15 +1077,17 @@ export const MISSIONS: MissionDef[] = [
     supplies: 950,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'The spores went down the river to the sea. Saltmarsh woke up last night. Something is coming out of the mud.' },
-      { who: 'HALE', text: 'New line, same job, Warden. Hold the harbour while the town gets out.' },
+      { who: 'VARGA', text: 'The fog took the seer cats to the coast. Saltmarsh is waking.' },
+      { who: 'HALE', text: 'New line, same job. Hold the harbour. Juniper may be out here.' },
     ],
-    debrief: [{ who: 'VARGA', text: 'Lurkers. They wait under the mud. Watch the near field as much as the far one.' }],
+    debrief: [
+      { who: 'VARGA', text: 'Lurkers. They wait under the mud. Watch the near field too.' },
+    ],
     map: { x: 120, y: 560 },
   },
   {
     id: 'a4m2', act: 4, number: 2, name: 'Container Yard', location: 'harbour', place: 'Saltmarsh container yard',
-    objective: { kind: 'nests', count: 3, health: 2000, spawn: { id: 'lurker', every: 9 } },
+    objective: { kind: 'rescue', cats: 14 },
     threat: 101, startCash: 3100,
     waves: [
       { name: 'Stacks', speedMul: 1.23, healthMul: 1.42, groups: [
@@ -1061,8 +1105,12 @@ export const MISSIONS: MissionDef[] = [
     bonus: { kind: 'headshots', count: 70 },
     supplies: 980,
     firstClear: { weapons: ['tesla'], gear: [] },
-    brief: [{ who: 'DOT', text: 'Nests in the container stacks. Burn them and the harbour is ours.' }],
-    debrief: [{ who: 'HALE', text: 'Harbour secure. Weather is turning, Warden. Big storm off the sea.' }],
+    brief: [
+      { who: 'PATCHES', text: 'Cages stacked in the containers. Free fourteen cats.' },
+    ],
+    debrief: [
+      { who: 'HALE', text: 'Harbour is ours. A storm is coming in off the sea.' },
+    ],
     map: { x: 250, y: 460 },
   },
   {
@@ -1086,10 +1134,12 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1000,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'DOT', text: 'A Tesla bolt jumps to the dead standing next to it. Fitting weather for it.' },
-      { who: 'HALE', text: 'You will only see them when the lightning hits. Make it count.' },
+      { who: 'PATCHES', text: 'A Tesla bolt jumps to the dead next to it. Fitting weather.' },
+      { who: 'HALE', text: 'You only see them when the lightning hits. Make it count.' },
     ],
-    debrief: [{ who: 'DOT', text: 'If you own that Tesla gun, do not fire it near me.' }],
+    debrief: [
+      { who: 'PATCHES', text: 'If you own that Tesla gun, do not fire it near my whiskers.' },
+    ],
     map: { x: 380, y: 560 },
   },
   {
@@ -1113,15 +1163,19 @@ export const MISSIONS: MissionDef[] = [
     bonus: { kind: 'assetHealth', fraction: 0.6 },
     supplies: 1020,
     firstClear: { weapons: [], gear: [] },
-    brief: [{ who: 'HALE', text: 'The lighthouse beacon guides the evacuation boats. Keep its generator running.' }],
-    debrief: [{ who: 'KESTREL', text: 'I can see the beacon from ten miles out. Nice work down there.' }],
+    brief: [
+      { who: 'HALE', text: 'The beacon guides the cat boats home. Keep its generator up.' },
+    ],
+    debrief: [
+      { who: 'KESTREL', text: 'A ship out there with no lights. Cages on the deck.' },
+    ],
     map: { x: 480, y: 420 },
   },
   {
     id: 'a4m5', act: 4, number: 5, name: 'Dead Light', location: 'lighthouse', place: 'Gull Point, night',
     objective: hold, threat: 110, startCash: 3400, modifiers: { night: true },
     waves: [
-      { name: 'Spore Fall', speedMul: 1.24, healthMul: 1.45, groups: [
+      { name: 'Fog Fall', speedMul: 1.24, healthMul: 1.45, groups: [
         { enemy: 'stalker', count: 5, delay: 12, interval: 5 },
         { enemy: 'shambler', count: 36, delay: 0, interval: 0.8 },
         { enemy: 'wraith', count: 4, delay: 6, interval: 9 },
@@ -1142,9 +1196,16 @@ export const MISSIONS: MissionDef[] = [
     issue: { weapons: [], gear: [] },
     bonus: { kind: 'headshots', count: 75 },
     supplies: 1050,
-    firstClear: { weapons: [], gear: [] },
-    brief: [{ who: 'VARGA', text: 'Wraiths in the sea spray. You will lose them in their own smoke: kill them far out.' }],
-    debrief: [{ who: 'VARGA', text: 'The spores are all coming from one place: Fort Ashby, up the coast.' }],
+    firstClear: { weapons: [], gear: [], recruits: ['vesna'] },
+    brief: [
+      { who: 'VARGA', text: 'Wraiths in the sea spray. Kill them far out.' },
+      { who: 'HALE', text: 'A gold cage at the foot of the lighthouse.' },
+    ],
+    debrief: [
+      { who: 'DUCHESS', text: 'Duchess. Coastal artillery. My mortar is on the cliff.' },
+      { who: 'HALE', text: 'Warden, the radio. Listen. That is a meow. It is Juniper.' },
+      { who: 'VARGA', text: 'The ghost ship. She is on it. It is sailing for Fort Ashby.' },
+    ],
     map: { x: 600, y: 520 },
   },
   {
@@ -1164,15 +1225,17 @@ export const MISSIONS: MissionDef[] = [
         { enemy: 'ravager', count: 2, delay: 10, interval: 16 },
       ] },
     ],
-    issue: { weapons: [], gear: [], recruits: ['vesna'] },
+    issue: { weapons: [], gear: [] },
     bonus: { kind: 'saveAll' },
     supplies: 1080,
-    firstClear: { weapons: [], gear: [], recruits: ['vesna'] },
+    firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VESNA', text: 'Vesna Kral, coastal artillery. My mortar is on the cliff. Point me at the far field and I will clear it.' },
-      { who: 'HALE', text: 'Fishing crews are driving their catch to the boats. Three of four trucks have to make it.' },
+      { who: 'DUCHESS', text: 'Point me at the far field, darling. I shall clear it.' },
+      { who: 'HALE', text: 'The fishing crews carry cats in their trucks. Get three out.' },
     ],
-    debrief: [{ who: 'VESNA', text: 'Put me on your squad list. The mortar comes with me.' }],
+    debrief: [
+      { who: 'DUCHESS', text: 'The mortar stays with me. So do the cushions.' },
+    ],
     map: { x: 700, y: 400 },
   },
   {
@@ -1196,8 +1259,12 @@ export const MISSIONS: MissionDef[] = [
     bonus: { kind: 'headshots', count: 75 },
     supplies: 1100,
     firstClear: { weapons: [], gear: [] },
-    brief: [{ who: 'VARGA', text: 'The fort is a garden of nests. Every one you burst, the air gets clearer.' }],
-    debrief: [{ who: 'VARGA', text: 'There is something huge in the inner yard. It is flowering.' }],
+    brief: [
+      { who: 'VARGA', text: 'The fort is a garden of nests. Every one you burst, it clears.' },
+    ],
+    debrief: [
+      { who: 'VARGA', text: 'Something huge in the inner yard. It is flowering.' },
+    ],
     map: { x: 610, y: 270 },
   },
   {
@@ -1227,8 +1294,12 @@ export const MISSIONS: MissionDef[] = [
     bonus: { kind: 'headshots', count: 80 },
     supplies: 1150,
     firstClear: { weapons: [], gear: [] },
-    brief: [{ who: 'HALE', text: 'The storm will not let up and neither will they. Hold until it passes.' }],
-    debrief: [{ who: 'VARGA', text: 'The yard is open. The Bloom is waiting. Burst its pods first, or nothing will touch it.' }],
+    brief: [
+      { who: 'HALE', text: 'The storm will not let up and neither will they. Hold.' },
+    ],
+    debrief: [
+      { who: 'VARGA', text: 'The Bloom is waiting in the yard. Burst its pods first.' },
+    ],
     map: { x: 760, y: 190 },
   },
   {
@@ -1254,11 +1325,11 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1400,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'The Bloom. When it seeds, the whole coast is lost. The pods around it shield it: burst them first.' },
-      { who: 'HALE', text: 'Last one, Warden. Bring everyone home.' },
+      { who: 'VARGA', text: 'The Bloom. Its pods shield it. Burst them, then the head.' },
+      { who: 'HALE', text: 'The ghost ship is moored behind it. Bring them home.' },
     ],
     debrief: [
-      { who: 'VARGA', text: 'No more spores. No more seeds. It is really over this time.' },
+      { who: 'VARGA', text: 'The Bloom is ash. The ship is ours. Cats in every hold.' },
     ],
     map: { x: 850, y: 110 },
   },
@@ -1283,11 +1354,12 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1500,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'The Gorger. It ate the valley and it has not stopped eating. Its arms are the danger: keep the wire between you.' },
+      { who: 'VARGA', text: 'The Gorger. Keep the wire between you and its arms.' },
       { who: 'HALE', text: 'Then we make it stop, Warden.' },
     ],
     debrief: [
       { who: 'VARGA', text: 'It is down. The fog is thinning over the whole coast.' },
+      { who: 'GHOST', text: 'No Juniper on the ship. The seers keep staring at the summit.' },
     ],
     map: { x: 760, y: 250 },
   },
@@ -1315,10 +1387,11 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1500,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'HALE', text: 'The fog found a way round, over the mountains. Hold the pass road, Warden.' },
+      { who: 'HALE', text: 'The seers were right. The fog comes from the summit.' },
+      { who: 'VARGA', text: 'The last cages are up there. Juniper with them, I am sure of it.' },
     ],
     debrief: [
-      { who: 'KESTREL', text: 'First bend is ours. It gets steeper from here, and so do they.' },
+      { who: 'KESTREL', text: 'First bend is ours. It gets steeper, and so do they.' },
     ],
     map: { x: 120, y: 580 },
   },
@@ -1344,17 +1417,17 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1520,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'DOT', text: 'No generator, no floodlights. Some of them will go for it.' },
+      { who: 'PATCHES', text: 'No generator, no floodlights. Some of them will go for it.' },
     ],
     debrief: [
-      { who: 'DOT', text: 'Lights stay on. I could kiss this machine.' },
+      { who: 'PATCHES', text: 'Lights stay on. I could kiss this machine.' },
     ],
     map: { x: 250, y: 480 },
   },
   {
     id: 'a5m3', act: 5, number: 3, name: 'Dead Convoy', location: 'bridge', place: 'Gorge bridge',
     objective: { kind: 'evacuate', name: 'TRUCK', vehicles: 4, mustSave: 3, health: 760, speed: 2.9, z: 19, interval: 28, share: 0.3 },
-    threat: 140, startCash: 4800,
+    threat: 140, startCash: 4800, modifiers: { mount: 'truck' },
     waves: [
       { name: 'First Trucks', speedMul: 1.29, healthMul: 1.61, groups: [
         { enemy: 'shambler', count: 28, delay: 0, interval: 1.0 },
@@ -1373,10 +1446,11 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1540,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'HALE', text: 'The summit village is coming down in trucks. Get three of the four across the gorge.' },
+      { who: 'DIESEL', text: 'Hop in the back, Warden. I drive, you shoot.' },
+      { who: 'HALE', text: 'Village trucks full of cats. Get three of four over the gorge.' },
     ],
     debrief: [
-      { who: 'HALE', text: 'Convoy across. Nobody left behind that bridge but the dead.' },
+      { who: 'DIESEL', text: 'Convoy across. Truck needs a hug. And a mechanic.' },
     ],
     map: { x: 380, y: 560 },
   },
@@ -1402,16 +1476,16 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1560,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'It is black in the tunnel mouth, and the Wraiths like it that way. Keep your flares ready.' },
+      { who: 'VARGA', text: 'Black in the tunnel mouth, and the Wraiths like it. Use flares.' },
     ],
     debrief: [
-      { who: 'VARGA', text: 'Something in that tunnel was calling them. It has stopped. For now.' },
+      { who: 'VARGA', text: 'Something in that tunnel was calling them. It has stopped.' },
     ],
     map: { x: 460, y: 420 },
   },
   {
     id: 'a5m5', act: 5, number: 5, name: 'Summit Village', location: 'town', place: 'Hochfeld square',
-    objective: { kind: 'protect', asset: 'fuel', name: 'FUEL STORE', x: 8, z: 22, health: 1600, share: 0.4 },
+    objective: { kind: 'rescue', cats: 18 },
     threat: 146, startCash: 5000,
     waves: [
       { name: 'Empty Streets', speedMul: 1.30, healthMul: 1.65, groups: [
@@ -1437,10 +1511,11 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1580,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'BRICK', text: 'That fuel heats every shelter on the mountain. Lose it and we all freeze.' },
+      { who: 'MEATBALL', text: 'Cages all over the village square. Meatball counts eighteen.' },
+      { who: 'ROOK', text: 'Pale ones on the rooftops. They will grab and run.' },
     ],
     debrief: [
-      { who: 'MARA', text: 'Church bells rang by themselves at the end. I am choosing to call it the wind.' },
+      { who: 'GHOST', text: 'Every bell in the village rang at the end. I heard hers too.' },
     ],
     map: { x: 590, y: 500 },
   },
@@ -1472,10 +1547,10 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1600,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'KESTREL', text: 'Storm over the gate. I cannot see the ground, so you will have to.' },
+      { who: 'KESTREL', text: 'Storm over the gate. I cannot see the ground. You will have to.' },
     ],
     debrief: [
-      { who: 'KESTREL', text: 'Cloud is lifting. There is a lot of something coming up the far side.' },
+      { who: 'KESTREL', text: 'Cloud is lifting. A lot of something is coming up the far side.' },
     ],
     map: { x: 700, y: 370 },
   },
@@ -1501,10 +1576,10 @@ export const MISSIONS: MissionDef[] = [
     supplies: 1620,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'HALE', text: 'Three nests ring the watch fort. Shoot them apart, then light the signal fire.' },
+      { who: 'HALE', text: 'Three nests ring the watch fort. Burst them, light the fire.' },
     ],
     debrief: [
-      { who: 'VARGA', text: 'The valley can see our fire. They are coming up to help. So is something much bigger.' },
+      { who: 'VARGA', text: 'The valley sees our fire. So does something much bigger.' },
     ],
     map: { x: 620, y: 235 },
   },
@@ -1531,10 +1606,11 @@ export const MISSIONS: MissionDef[] = [
     supplies: 2200,
     firstClear: { weapons: [], gear: [] },
     brief: [
-      { who: 'VARGA', text: 'Two of them. The Colossus first, then another Gorger behind it. Everything you have, Warden.' },
+      { who: 'VARGA', text: 'Two giants guard the last cage. Juniper is in it.' },
+      { who: 'HALE', text: 'Everything you have, Warden. Bring her home.' },
     ],
     debrief: [
-      { who: 'HALE', text: 'Both down. There is nothing left in the pass but snow. Stand the line down, Warden.' },
+      { who: 'HALE', text: 'Both down. Nothing in the pass but snow. Go get her, Warden.' },
     ],
     map: { x: 820, y: 150 },
   },
@@ -1553,6 +1629,19 @@ export function missionById(id: string): MissionDef | undefined {
 
 export function missionIndex(id: string): number {
   return MISSIONS.findIndex((m) => m.id === id);
+}
+
+// Every battle gets its cages (data/cages.ts).
+MISSIONS.forEach((m, i) => { m.waves = cagesFor(m, i); });
+
+/**
+ * Rescue first: every campaign battle is won by bringing cats home as the waves end: 60% of the
+ * cats in its cages, or the number a rescue battle names itself (never more than its cages hold).
+ */
+for (const m of MISSIONS) {
+  if (m.mode) continue;
+  const cats = m.waves.reduce((n, w) => n + (w.cages ?? []).reduce((k, c) => k + c.cats, 0), 0);
+  m.catGoal = m.objective.kind === 'rescue' ? Math.min(m.objective.cats, cats) : Math.ceil(0.6 * cats);
 }
 
 /** Every wave of the campaign in order, so "new enemy" banners know what came in earlier missions. */
@@ -1578,6 +1667,8 @@ export function objectiveText(o: Objective): string {
       return `Kill ${ENEMIES[o.enemy]?.name ?? 'the boss'}`;
     case 'nests':
       return `Destroy ${o.count} fog nests`;
+    case 'rescue':
+      return `Free ${o.cats} cats`;
   }
 }
 

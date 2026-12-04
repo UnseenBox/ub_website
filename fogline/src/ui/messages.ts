@@ -65,6 +65,7 @@ export function objectiveLabel(o: import('../data/missions').Objective): string 
     case 'evacuate': return `SAVE ${o.mustSave}/${o.vehicles} ${o.name}`;
     case 'nests': return `DESTROY ${o.count} NESTS`;
     case 'boss': return 'BOSS';
+    case 'rescue': return `FREE ${o.cats} CATS`;
   }
 }
 
@@ -78,13 +79,17 @@ export function gainChip(perLevel: string): string {
 const PORTRAITS: Record<string, { skin: string; body: string }> = {
   HALE: { skin: '#c9a27e', body: '#3d4630' },
   VARGA: { skin: '#e0c0a0', body: '#5a6e7a' },
-  KESTREL: { skin: '#d8b090', body: '#4a5668' },
-  DOT: { skin: '#a87858', body: '#7a5c28' },
-  MARA: { skin: '#d0a484', body: '#3e5a46' },
-  BRICK: { skin: '#b88a68', body: '#6a4a30' },
-  ROOK: { skin: '#c89c78', body: '#6e5a3a' },
-  VESNA: { skin: '#e4c4aa', body: '#54466a' },
 };
+
+/** Radio names of the cat soldiers (and Juniper), and the id their portrait picture uses. */
+const CAT_SPEAKERS: Record<string, string> = {
+  PATCHES: 'dot', GHOST: 'mara', MEATBALL: 'brick', KESTREL: 'kestrel', ROOK: 'rook', DUCHESS: 'vesna', DIESEL: 'diesel', JUNIPER: 'juniper',
+};
+
+/** The portrait id (`portrait_<id>`) of a cat speaker, or null for a person. */
+export function catSpeaker(who: string): string | null {
+  return CAT_SPEAKERS[who.trim().toUpperCase()] ?? null;
+}
 
 export function portraitColours(who: string): { skin: string; body: string } {
   return PORTRAITS[who.trim().toUpperCase()] ?? { skin: '#c9a27e', body: '#4a4c48' };
@@ -113,6 +118,8 @@ export interface StripChip {
   icon: import('./iconPaths').IconName;
   text: string;
   tone: TagTone;
+  /** The battle's main goal, drawn larger. */
+  size?: 'big';
 }
 
 /** What the strip needs to know about the battle so far. */
@@ -126,16 +133,23 @@ export interface StripState {
   /** Null before the first shot. */
   accuracy: number | null;
   supportsUsed: string[];
+  /** Cats freed so far. */
+  cats?: number;
 }
 
 /** The chips at the top of the battle screen: the objective, then the bonus star's goal (if any). */
 export function stripChips(
-  o: import('../data/missions').Objective, bonus: import('../data/missions').BonusGoal | null, s: StripState,
+  o: import('../data/missions').Objective, bonus: import('../data/missions').BonusGoal | null, s: StripState, catGoal?: number,
 ): StripChip[] {
   const chips: StripChip[] = [];
+  // Rescue first: the cats home over the goal lead, big; the battle's twist follows.
+  if (catGoal) {
+    const home = s.cats ?? 0;
+    chips.push({ icon: 'cat', text: `${home}/${catGoal}`, tone: home >= catGoal ? 'green' : 'gold', size: 'big' });
+  }
   switch (o.kind) {
     case 'hold':
-      chips.push({ icon: 'shield', text: 'HOLD', tone: 'plain' });
+      if (!catGoal) chips.push({ icon: 'shield', text: 'HOLD', tone: 'plain' });
       break;
     case 'boss':
       chips.push({ icon: 'skull', text: 'BOSS', tone: 'red' });
@@ -150,8 +164,15 @@ export function stripChips(
       chips.push({ icon: 'truck', text: `${s.saved}/${o.mustSave}`, tone: s.saved >= o.mustSave ? 'green' : 'plain' });
       if (s.lost > 0) chips.push({ icon: 'cross', text: `${s.lost}`, tone: 'red' });
       break;
+    case 'rescue': {
+      if (catGoal) break; // the big cat chip is its goal
+      const cats = s.cats ?? 0;
+      chips.push({ icon: 'cat', text: `${cats}/${o.cats}`, tone: cats >= o.cats ? 'green' : 'plain' });
+      break;
+    }
   }
-  if (!bonus) return chips;
+  const catChip: StripChip | null = !catGoal && o.kind !== 'rescue' && (s.cats ?? 0) > 0 ? { icon: 'cat', text: `${s.cats}`, tone: 'gold' } : null;
+  if (!bonus) return catChip ? [...chips, catChip] : chips;
   switch (bonus.kind) {
     case 'headshots':
       chips.push({ icon: 'head', text: `${Math.min(s.headshots, bonus.count)}/${bonus.count}`, tone: s.headshots >= bonus.count ? 'green' : 'gold' });
@@ -176,5 +197,5 @@ export function stripChips(
       chips.push({ icon: 'star', text: 'ALL', tone: s.lost > 0 ? 'red' : 'gold' });
       break;
   }
-  return chips;
+  return catChip ? [...chips, catChip] : chips;
 }

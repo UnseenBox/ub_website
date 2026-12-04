@@ -10,6 +10,8 @@ import { LoadoutScene } from './game/LoadoutScene';
 import { BarracksScene } from './game/BarracksScene';
 import { HQScene } from './game/HQScene';
 import { EndingScene } from './game/EndingScene';
+import { IntroScene } from './game/IntroScene';
+import { SheetScene } from './game/SheetScene';
 import { GameScene } from './game/GameScene';
 import { MenuScene } from './game/MenuScene';
 import { installAutoFullscreen } from './game/phoneFullscreen';
@@ -102,7 +104,7 @@ const game = new Phaser.Game({
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   render: { antialias: true, powerPreference: 'high-performance' },
   fps: { target: 60 },
-  scene: [BootScene, MenuScene, GameScene, ShopScene, PauseScene, SettingsScene, ResultsScene, MapScene, WorkshopScene, LoadoutScene, BarracksScene, HQScene, EndingScene, ReviveScene],
+  scene: [BootScene, MenuScene, GameScene, ShopScene, PauseScene, SettingsScene, ResultsScene, MapScene, WorkshopScene, LoadoutScene, BarracksScene, HQScene, EndingScene, ReviveScene, IntroScene, SheetScene],
 });
 
 /**

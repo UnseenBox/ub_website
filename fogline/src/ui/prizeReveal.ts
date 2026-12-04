@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { audio } from '../audio/AudioManager';
 import { weaponById } from '../data/weapons';
+import { type RecruitId, recruitById } from '../data/squad';
 import { relicById, toolById } from '../data/tools';
 import type { QuestReward } from '../data/quests';
 import { GUN_PRICE } from '../data/workshop';
@@ -14,6 +15,7 @@ import { makeCanvas } from '../rendering/CanvasUtil';
 import { GunTile } from './gunTile';
 import { ITEM_ICON, icon, type IconName } from './icons';
 import { C, STENCIL, pushButton, text } from './kit';
+import { CURRENCY } from './currency';
 
 const DEPTH = 100;
 /** The gun's square: its side and where its middle sits. */
@@ -62,11 +64,20 @@ export interface Prize {
 }
 
 /** A gun that progress has just put on sale. */
-export function gunPrize(id: string, action?: Prize['action'], note = `BUY IT IN THE ARMORY FOR ${GUN_PRICE[id]} SUPPLIES`): Prize {
+export function gunPrize(id: string, action?: Prize['action'], note = `BUY IT IN THE ARMORY FOR ${GUN_PRICE[id]} ${CURRENCY.label}`): Prize {
   const def = weaponById(id);
   return {
     title: 'WEAPON UNLOCKED', name: def.name, note,
     picture: { id, source: def.viewTexture }, shot: def.sound.shot, ready: def.sound.reload, action,
+  };
+}
+
+/** A cat soldier freed from a gold cage, joining the squad. */
+export function soldierPrize(id: RecruitId): Prize {
+  const def = recruitById(id)!;
+  return {
+    title: 'SOLDIER JOINS', name: def.name, note: def.ready,
+    picture: { id: `cat_${id}`, source: `portrait_${id}` }, shot: 'meow', ready: 'buy',
   };
 }
 

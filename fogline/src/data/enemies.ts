@@ -81,6 +81,11 @@ export interface EnemyDef {
      * the cover (a tall one stoops instead, so its head stays in view).
      */
     climb?: { after: [number, number]; seconds: number; closer: number; lift: number; damage: number; chance: number };
+    /**
+     * Goes for a cage of cats instead of the bunker, lifts it for `pickup` seconds and runs back
+     * into the fog at `fleeSpeed`; past `escapeZ` it is gone with them (the Snatcher).
+     */
+    carry?: { pickup: number; fleeSpeed: number; escapeZ: number };
     /** Stops now and then to heave wreckage at the bunker, to be shot out of the air (Brutes). */
     hurl?: { from: number; to: number; every: number; windup: number; damage: number };
     /** Bursts out of the ground this close to the wire instead of walking in from the fog (Lurker). */
@@ -90,7 +95,7 @@ export interface EnemyDef {
   };
   /** Multiplied into the body colour: tells reused bodies apart at a glance. */
   tint?: number;
-  /** Dr. Varga's one-line radio briefing the first time this enemy shows up. */
+  /** Varga's one-line radio briefing the first time this enemy shows up. */
   intel?: string;
   /** A boss: its own health bar, rage phases and summons. The nuke only wounds it. */
   boss?: {
@@ -375,7 +380,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
 
   bloom: {
     id: 'bloom',
-    intel: 'The Bloom. A spore flower the size of a house. Those pods around it shield it. Burst the pods, then the head.',
+    intel: 'The Bloom. A fog flower the size of a house. Its pods shield it. Burst the pods, then the head.',
     name: 'The Bloom',
     height: 6.8,
     health: 11000,
@@ -404,7 +409,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
       tint: 0xd070a0,
       pods: 4,
     },
-    description: "The Heart's last spore, grown in Fort Ashby's yard. Its pods shield it: burst them first. Only the head bleeds.",
+    description: "The Heart's last seed, grown in Fort Ashby's yard. Its pods shield it: burst them first. Only the head bleeds.",
   },
   gorger: {
     id: 'gorger',
@@ -492,6 +497,34 @@ export const ENEMIES: Record<string, EnemyDef> = {
       climb: { after: [0.4, 1.6], seconds: 1.45, closer: 0.9, lift: -0.55, damage: 2.6, chance: 0.55 },
     },
     description: 'A lanky, pale hunter. It flickers, vanishes, and comes back right in front of you. Be ready where it was heading.',
+  },
+  snatcher: {
+    id: 'snatcher',
+    intel: 'Snatchers. They do not want you, they want the cats. Kill one before it carries a cage into the fog.',
+    name: 'Snatcher',
+    height: 2.6,
+    health: 220,
+    speed: 3.0,
+    speedJitter: 0.3,
+    zoneMultiplier: { head: 1.3, torso: 1, legs: 0.8 },
+    armoredZones: [],
+    attackDamage: 14,
+    attackInterval: 1.1,
+    reward: 40,
+    headshotBonus: 20,
+    rig: 'run',
+    // Drawn with the Stalker's parts until its own sheet arrives (docs/CAT_ART_LIST.md, `snatcher`).
+    look: 'stalker',
+    looks: 1,
+    voice: 'groan_runner',
+    groanInterval: [2, 5],
+    staggerThreshold: 60,
+    strike: 'claws',
+    tint: 0xb8c8c0,
+    special: {
+      carry: { pickup: 1.2, fleeSpeed: 4, escapeZ: 92 },
+    },
+    description: 'Tall and thin, a chained cage on its back. It walks past the wire to a cage of cats and runs them back into the fog.',
   },
   crimson_brute: {
     id: 'crimson_brute',

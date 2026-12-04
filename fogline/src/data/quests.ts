@@ -66,7 +66,7 @@ export const SIDE_QUESTS: SideQuest[] = [
       ['Whispers', [g('shambler', 8, 0, 2.6), g('stalker', 3, 8, 9)]],
       ['Behind You', [g('shambler', 8, 0, 2.4), g('stalker', 5, 5, 7), g('hollow_hound', 2, 14, 9)]],
     ],
-    brief: [{ who: 'DOT', text: 'Something in the old barn keeps vanishing. Clear it and my violet lamp is yours.' }],
+    brief: [{ who: 'HALE', text: 'Things vanish in the old barn. Clear it and the violet lamp is yours.' }],
   }),
   quest({
     id: 's2', act: 1, after: 'a1m5', name: 'Kennel Run', hook: 'HOUND PACK',
@@ -76,7 +76,7 @@ export const SIDE_QUESTS: SideQuest[] = [
       ['Loose', [g('shambler', 8, 0, 2.2), g('hollow_hound', 6, 6, 5)]],
       ['The Pack', [g('hollow_hound', 10, 2, 3.4), g('shambler', 8, 0, 2.4), g('hollow_hound', 3, 30, 1.4, 3)]],
     ],
-    brief: [{ who: 'DOT', text: 'The kennel pack broke out. Hold them and I will wire the fence to the generator for you.' }],
+    brief: [{ who: 'PATCHES', text: 'The kennel pack broke out. Hold them and I will wire the fence.' }],
   }),
   quest({
     id: 's3', act: 2, after: 'a2m2', name: 'Shrieking Road', hook: 'SCREAMERS',
@@ -86,7 +86,7 @@ export const SIDE_QUESTS: SideQuest[] = [
       ['First Cry', [g('shambler', 12, 0, 1.8), g('carrion_screamer', 2, 6, 14), g('hollow_hound', 4, 12, 6)]],
       ['The Chorus', [g('shambler', 14, 0, 1.6), g('carrion_screamer', 4, 4, 9), g('stalker', 5, 14, 6)]],
     ],
-    brief: [{ who: 'KESTREL', text: 'The toll road is all screamers. Shut them up and I will send you a crate of flashbangs.' }],
+    brief: [{ who: 'HALE', text: 'The toll road is all Screamers. Quiet them for a crate of flashbangs.' }],
   }),
   quest({
     id: 's4', act: 2, after: 'a2m5', name: 'The Fat of the Land', hook: 'BRUTES',
@@ -96,7 +96,7 @@ export const SIDE_QUESTS: SideQuest[] = [
       ['Heavy Load', [g('shambler', 12, 0, 1.8), g('brute', 2, 6, 20)]],
       ['Overweight', [g('shambler', 14, 0, 1.6), g('brute', 3, 4, 17), g('crimson_brute', 1, 30, 1), g('stalker', 4, 12, 8)]],
     ],
-    brief: [{ who: 'VARGA', text: 'Brutes are piling up at the weighbridge. Bring them down and I will build you a charge that cracks hide.' }],
+    brief: [{ who: 'VARGA', text: 'Brutes pile up at the weighbridge. Drop them for a hide-cracker.' }],
   }),
   quest({
     id: 's5', act: 3, after: 'a3m2', name: 'Hollow Night', hook: 'WRAITHS · NIGHT',
@@ -106,7 +106,7 @@ export const SIDE_QUESTS: SideQuest[] = [
       ['Lights Out', [g('shambler', 14, 0, 1.8), g('wraith', 5, 6, 8)]],
       ['No Stars', [g('shambler', 16, 0, 1.6), g('wraith', 8, 4, 6), g('stalker', 5, 16, 7)]],
     ],
-    brief: [{ who: 'HALE', text: 'My best marksman went missing in the sidings. Find the sight he carried. It will be dark.' }],
+    brief: [{ who: 'HALE', text: 'Our best marksman vanished in the sidings. Find his sight. It is dark.' }],
   }),
   quest({
     id: 's6', act: 3, after: 'a3m6', name: 'Salvage Run', hook: 'CRIMSON · DROPS',
@@ -116,7 +116,7 @@ export const SIDE_QUESTS: SideQuest[] = [
       ['Salvage', [g('shambler', 16, 0, 1.6), g('crimson_brute', 2, 6, 22), g('spitter', 3, 10, 10)]],
       ['The Haul', [g('shambler', 18, 0, 1.4), g('crimson_brute', 3, 4, 18), g('ravager', 1, 30, 1), g('hollow_hound', 5, 14, 5)]],
     ],
-    brief: [{ who: 'DOT', text: 'A whole satchel of special rounds went down in the pit. Fetch it, and mind the red ones.' }],
+    brief: [{ who: 'PATCHES', text: 'Special rounds went down in the pit. Fetch them. Mind the red ones.' }],
   }),
   quest({
     id: 's7', act: 4, after: 'a4m3', name: 'Mud Season', hook: 'LURKERS',
@@ -126,7 +126,7 @@ export const SIDE_QUESTS: SideQuest[] = [
       ['Bubbles', [g('shambler', 16, 0, 1.6), g('lurker', 10, 6, 3.6)]],
       ['The Whole Beach', [g('shambler', 18, 0, 1.4), g('lurker', 16, 4, 2.4), g('wraith', 4, 18, 7), g('pumpkin_brood', 2, 12, 20)]],
     ],
-    brief: [{ who: 'MARA', text: 'My lucky coin is somewhere in that mud, and so are about thirty Lurkers.' }],
+    brief: [{ who: 'GHOST', text: 'My lucky coin is in that mud. So are about thirty Lurkers.' }],
   }),
   quest({
     id: 's8', act: 4, after: 'a4m7', name: 'The Last Plate', hook: 'THIN WALLS',
@@ -136,7 +136,7 @@ export const SIDE_QUESTS: SideQuest[] = [
       ['Cracked', [g('shambler', 16, 0, 1.6), g('ravager', 2, 6, 24), g('stalker', 6, 10, 6)]],
       ['Hold It Together', [g('shambler', 18, 0, 1.4), g('brute', 3, 4, 18), g('crimson_brute', 2, 20, 16), g('carrion_screamer', 2, 14, 20)]],
     ],
-    brief: [{ who: 'BRICK', text: 'The foundry still has armour plate. Our wall is cracked, so do not let much touch it.' }],
+    brief: [{ who: 'MEATBALL', text: 'Foundry has armour plate. Our wall is cracked. Keep them off it.' }],
   }),
 ];
 

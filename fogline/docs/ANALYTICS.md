@@ -41,6 +41,13 @@ language. Every event has `t`, seconds since the page opened.
 | `wave_start` | A wave begins | `mission`, `wave` |
 | `wave_end` | A wave is cleared or lost | `mission`, `wave`, `result`, `seconds`, `bunker`, `kills`, `accuracy` |
 | `mission_end` | A battle ends | `mission`, `mode`, `win`, `stars`, `seconds`, `attempt`, `guns`, `helped` |
+| `intro_start` | A cutscene begins (the opening or one of Juniper's beats) | `beat` |
+| `intro_skip` | The player skipped it (second tap) | `beat`, `at` (seconds in) |
+| `intro_end` | It played to the end | `beat`, `seconds` |
+| `cage_open` | A cage is shot open in battle | `mission`, `wave`, `gold` (the soldier inside, or empty) |
+| `carrier_escape` | A Snatcher got away with cats | `mission`, `wave`, `cats` |
+| `cats_home` | A battle ends: the cats brought home | `mission`, `count` |
+| `recruit_join` | A cat soldier joins the squad | `id`, `mission` |
 | `session_end` | The page is left or hidden (the last one counts) | `scene`, `mission`, `wave` |
 | `error` | Something broke (five a visit at most) | `message`, `scene`, `mission`, `wave` |
 
@@ -54,7 +61,10 @@ From the repository root, with the website's database address in `.env.local`:
     node scripts/fogline-funnel.mjs --days 14 --device mobile
 
 It prints how far visits got, the share that went on to another mission after a win and
-after a loss (the number the first-session work is judged by), and visits by device.
+after a loss (the number the first-session work is judged by), the opening cutscene (how many
+skipped it and at which second), cats home per mission with the share of battles that lost a
+cat to a Snatcher, the cat soldiers who joined, and visits by device. `node scripts/fogline-funnel.mjs
+--help` lists the options; `node --test scripts/fogline-funnel-sums.test.mjs` checks the sums.
 
 ## Limits
 

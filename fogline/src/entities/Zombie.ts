@@ -9,7 +9,7 @@ import { PuppetBody } from '../puppet/body';
 import { CREATURES } from '../puppet/index';
 import { clamp01 } from '../puppet/solve';
 import { clawSlash, screechRing, smokeBurst, smokeWisp, spitPuff, stompDust } from '../rendering/monsterFx';
-import { breakTricks, newTrick, runTricks, startTricks, throwBack, type Trick } from './tricks';
+import { breakTricks, carryStep, newTrick, runTricks, startTricks, throwBack, type CarryState, type Trick } from './tricks';
 
 /** 'down': knocked over and about to get up again. */
 export type ZombieState = 'emerge' | 'walk' | 'hold' | 'attack' | 'down' | 'dying' | 'dead';
@@ -99,6 +99,16 @@ export class Zombie {
   speed = 0;
   /** A field target (mast, depot, bus) this one goes for instead of the bunker. Moves with it. */
   goal: FieldGoal | null = null;
+  /** A Snatcher's progress with its cage (null for every other monster). */
+  carry: CarryState | null = null;
+  /** The cage a Snatcher is going for, set by the battle (systems/CatRescue.ts). */
+  carryTarget: { id: number; x: number; z: number } | null = null;
+  /** The id of the cage on its back. */
+  carrying: number | null = null;
+  /** What happened with the cage this frame, for EnemyManager to report. */
+  carryEvent: 'picked' | 'escaped' | null = null;
+  private cageImg: Phaser.GameObjects.Image | null = null;
+  private cageMark: Phaser.GameObjects.Image | null = null;
   /** Boss rage: multiplies walking speed. */
   rage = 1;
   /** A Howler's scream: speed multiplier and seconds left. */
@@ -233,6 +243,12 @@ export class Zombie {
 
   reset(def: EnemyDef, healthMul: number, speedMul: number, x: number, z: number, rng: () => number): void {
     this.def = def;
+    this.carry = def.special?.carry ? { phase: 'seek', t: 0, z, x } : null;
+    this.carryTarget = null;
+    this.carrying = null;
+    this.carryEvent = null;
+    this.cageImg?.setVisible(false);
+    this.cageMark?.setVisible(false);
     this.puppet = this.puppetFor(def.look);
     this.figure = this.puppet ? null : FIGURES[def.look] ?? null;
     this.rigHeight = this.puppet ? this.puppet.height : this.figure ? this.figure.height : RIG_HEIGHT[def.rig];
@@ -621,7 +637,8 @@ export class Zombie {
       if (this.channelLeft <= 0) this.finishChannel();
     }
 
-    const busy = runTricks(this, dt * (this.slowLeft > 0 ? 0.55 : 1), Math.random);
+    const tricking = runTricks(this, dt * (this.slowLeft > 0 ? 0.55 : 1), Math.random);
+    const busy = this.carryUpdate(dt * slow) || tricking;
 
     if (!busy) switch (this.state) {
       case 'emerge':
@@ -758,9 +775,59 @@ export class Zombie {
 
     this.updateScreen();
     this.pose();
+    this.drawCage();
     if (!this.active) this.root.setVisible(false);
     if (strike) this.strikeFx();
     return strike;
+  }
+
+  /** Sends a Snatcher after a cage (null: no cage left, it comes for the bunker). */
+  aimAtCage(cage: { id: number; x: number; z: number } | null): void {
+    if (!this.carry || this.carry.phase !== 'seek') return;
+    this.carryTarget = cage;
+    this.setGoal(cage ? { x: cage.x, z: cage.z, halfWidth: 0.8 } : null);
+  }
+
+  /** A Snatcher lifting or carrying its cage moves itself; returns true while it does. */
+  private carryUpdate(dt: number): boolean {
+    const spec = this.def.special?.carry;
+    if (!this.carry || !spec || !this.alive || this.state === 'down' || this.state === 'emerge') return false;
+    const r = carryStep({ ...this.carry, z: this.z, x: this.x }, dt, this.carryTarget, spec);
+    this.carry = { phase: r.phase, t: r.t, z: r.z, x: r.x };
+    if (r.picked && this.carryTarget) {
+      this.carrying = this.carryTarget.id;
+      this.carryEvent = 'picked';
+      this.setGoal(null);
+      this.state = 'walk';
+    }
+    if (r.phase === 'flee') {
+      this.z = r.z;
+      this.phase += (spec.fleeSpeed / STRIDE[this.def.rig]) * Math.PI * dt;
+    }
+    if (r.escaped) {
+      this.carryEvent = 'escaped';
+      this.active = false;
+    }
+    return r.phase !== 'seek';
+  }
+
+  /** The cage on a Snatcher's back, and a red cage mark over one that is after the cats. */
+  private drawCage(): void {
+    if (!this.carry) return;
+    const on = this.alive && this.active;
+    const carrying = on && this.carrying !== null;
+    const hunting = on && (carrying || this.carryTarget !== null);
+    const h = this.def.height * this.ppm;
+    if (carrying) {
+      this.cageImg ??= this.scene.add.image(0, 0, 'cage_carried').setOrigin(0.5, 1);
+      this.cageImg.setVisible(true).setPosition(this.sx, this.sy - h * 0.38).setDepth(this.root.depth - 0.5)
+        .setScale((h * 0.5) / this.cageImg.height);
+    } else this.cageImg?.setVisible(false);
+    if (hunting) {
+      this.cageMark ??= this.scene.add.image(0, 0, 'icon_cat').setTint(0xff4a3a);
+      this.cageMark.setVisible(true).setPosition(this.sx, this.sy - h * 1.12).setDepth(this.root.depth + 1)
+        .setScale(Math.max(0.35, Math.min(0.7, (h * 0.28) / 64)));
+    } else this.cageMark?.setVisible(false);
   }
 
   private startChannel(): void {
@@ -897,6 +964,8 @@ export class Zombie {
   }
 
   release(): void {
+    this.cageImg?.setVisible(false);
+    this.cageMark?.setVisible(false);
     this.active = false;
     this.state = 'dead';
     this.root.setVisible(false);

@@ -3,6 +3,7 @@
 // unit-tested without Phaser.
 
 import { ACT_STAR_GATE, BonusGoal, GearId, MISSIONS, MissionDef, missionIndex, newEnemiesInMissionWave } from '../data/missions';
+import { catsInWave } from '../data/cages';
 import { MAX_RECRUIT_LEVEL, RECRUITS, RecruitId, SQUAD_SLOTS, recruitById, recruitCost } from '../data/squad';
 import { SUPPORT, SupportId } from '../data/upgrades';
 import { MOUNTED_WEAPONS, WEAPONS, WEAPON_ORDER, WeaponDef, weaponById } from '../data/weapons';
@@ -31,6 +32,11 @@ export interface MissionResult {
   /** Evacuate missions: vehicles that got through, and how many there were. */
   saved?: number;
   vehicles?: number;
+  /** Cats freed in the battle, and cats a Snatcher ran off with. */
+  cats?: number;
+  taken?: number;
+  /** The battle's twist failed (its protected asset fell); the battle went on for the cats. */
+  twistFailed?: boolean;
 }
 
 export interface MissionOutcome {
@@ -64,6 +70,7 @@ export const LOADOUT_SUPPORTS = 2;
 // ------------------------------------------------------------------ stars and Supplies
 
 export function bonusMet(goal: BonusGoal, r: MissionResult): boolean {
+  if (r.twistFailed) return false;
   switch (goal.kind) {
     case 'headshots':
       return r.headshots >= goal.count;
@@ -93,10 +100,28 @@ export function bonusText(goal: BonusGoal): string {
   }
 }
 
-/** 0 for a loss. A win is 1 star, +1 for keeping the bunker above half, +1 for the bonus goal. */
-export function starsFor(goal: BonusGoal, r: MissionResult): number {
+/** The cats of a rescue battle, for its stars. */
+export interface CatTally {
+  goal: number;
+  home: number;
+  total: number;
+  taken: number;
+}
+
+/**
+ * 0 for a loss. A rescue battle (`cats` given): 1 for the win, +1 for every cat home with none
+ * taken, +1 for the twist. Otherwise: 1 for the win, +1 for keeping the bunker above half, +1
+ * for the bonus goal.
+ */
+export function starsFor(goal: BonusGoal, r: MissionResult, cats?: CatTally): number {
   if (!r.victory) return 0;
-  return 1 + (r.bunkerFraction >= BUNKER_STAR_FRACTION ? 1 : 0) + (bonusMet(goal, r) ? 1 : 0);
+  const second = cats ? cats.home >= cats.total && cats.taken === 0 : r.bunkerFraction >= BUNKER_STAR_FRACTION;
+  return 1 + (second ? 1 : 0) + (bonusMet(goal, r) ? 1 : 0);
+}
+
+/** A rescue battle is won when enough cats are home as the waves end. */
+export function rescueVerdict(home: number, goal: number): { won: boolean; failReason?: 'TOO FEW CATS HOME' } {
+  return home >= goal ? { won: true } : { won: false, failReason: 'TOO FEW CATS HOME' };
 }
 
 export function suppliesFor(m: MissionDef, r: MissionResult, stars: number, firstClear: boolean): number {
@@ -215,7 +240,8 @@ export function applyResult(p: ProfileData, m: MissionDef, r: MissionResult): Mi
   const previousStars = rec.stars;
   const lockedBefore = m.firstClear.weapons.filter((w) => !isGunUnlocked(p, w));
   const firstClear = r.victory && rec.wins === 0;
-  const stars = starsFor(m.bonus, r);
+  const cats = m.catGoal ? { goal: m.catGoal, home: r.cats ?? 0, total: catsInMission(m), taken: r.taken ?? 0 } : undefined;
+  const stars = starsFor(m.bonus, r, cats);
   const supplies = Math.round(suppliesFor(m, r, stars, firstClear) * (m.veteran ? VETERAN.supplies : 1));
   const veteranMedal = !!m.veteran && r.victory && !rec.veteran;
   if (veteranMedal) rec.veteran = true;
@@ -232,14 +258,7 @@ export function applyResult(p: ProfileData, m: MissionDef, r: MissionResult): Mi
   const unlockedGear: GearId[] = [];
   const unlockedRecruits: RecruitId[] = [];
   if (r.victory) {
-    for (const id of m.firstClear.recruits ?? []) {
-      if (!p.recruits.includes(id)) {
-        p.recruits.push(id);
-        p.recruitLevels[id] = 1;
-        if (p.squad.length < SQUAD_SLOTS) p.squad.push(id);
-        unlockedRecruits.push(id);
-      }
-    }
+    unlockedRecruits.push(...joinRecruits(p, m.firstClear.recruits ?? []));
     // A win unlocks a gun; the player still has to buy it (see buyGun).
     unlockedWeapons.push(...lockedBefore);
     for (const g of m.firstClear.gear) {
@@ -460,7 +479,7 @@ export function missionArsenal(p: ProfileData, m: MissionDef): Arsenal {
   const mounted = m.issue.weapons.filter((w) => MOUNTED_WEAPONS.includes(w));
   const slots = [...mounted, ...sortWeapons(weapons)].slice(0, 4);
   // In Kestrel's helicopter there are no side windows: the gunner is the whole defence.
-  return { weapons: slots, gear, lent, squad: m.modifiers?.chopper ? [] : squad.slice(0, SQUAD_SLOTS + 1) };
+  return { weapons: slots, gear, lent, squad: m.modifiers?.mount ? [] : squad.slice(0, SQUAD_SLOTS + 1) };
 }
 
 // ------------------------------------------------------------------ after a battle
@@ -654,4 +673,76 @@ export type ThreatRating = 'ready' | 'risky' | 'hard';
 export function threatRating(power: number, threat: number): ThreatRating {
   if (power >= threat) return 'ready';
   return power >= threat - 4 ? 'risky' : 'hard';
+}
+
+/** Every cat held in a mission's cages. */
+export function catsInMission(m: MissionDef): number {
+  return m.waves.reduce((n, w) => n + catsInWave(w), 0);
+}
+
+const isCampaign = (m: MissionDef): boolean => !m.mode && !m.veteran;
+const actMissions = (act: number): MissionDef[] => MISSIONS.filter((x) => !x.mode && x.act === act);
+
+/** Every cat held in Meridian at the start of the game: all the campaign's cages. */
+export const TOTAL_CATS: number = MISSIONS.filter((m) => !m.mode).reduce((n, m) => n + catsInMission(m), 0);
+
+/** Cats still held in Meridian: each campaign mission counts its best rescue once. */
+export function meridianHeld(p: ProfileData): number {
+  return Math.max(0, TOTAL_CATS - Object.values(p.cats.best).reduce((a, b) => a + b, 0));
+}
+
+/** Records a battle's cats: home ones count, taken ones are owed back in the same act (campaign only). */
+export function recordCats(p: ProfileData, m: MissionDef, home: number, taken: number): ProfileData {
+  p.cats.total += home;
+  if (!isCampaign(m)) return p;
+  p.cats.best[m.id] = Math.max(p.cats.best[m.id] ?? 0, home);
+  if (taken > 0) p.cats.owed[m.act] = (p.cats.owed[m.act] ?? 0) + taken;
+  const rec = p.missions[m.id];
+  if (rec && taken === 0 && home >= catsInMission(m)) rec.allCats = true;
+  return p;
+}
+
+const lastOfAct = (m: MissionDef): boolean => actMissions(m.act).every((x) => x.number <= m.number);
+const firstOfAct = (m: MissionDef): boolean => m.number === 1;
+
+/** Cats owed back to this battle: its act's, and the previous act's on an act's first battle. */
+export function owedCage(p: ProfileData, m: MissionDef): number {
+  if (!isCampaign(m)) return 0;
+  let n = lastOfAct(m) ? 0 : p.cats.owed[m.act] ?? 0;
+  if (firstOfAct(m)) n += p.cats.owed[m.act - 1] ?? 0;
+  return n;
+}
+
+/** Clears what owedCage() gave this battle. */
+export function takeOwed(p: ProfileData, m: MissionDef): ProfileData {
+  if (!isCampaign(m)) return p;
+  if (!lastOfAct(m)) delete p.cats.owed[m.act];
+  if (firstOfAct(m)) delete p.cats.owed[m.act - 1];
+  return p;
+}
+
+/** Cats still owed once the last battle is won: the ending frees them. */
+export function finaleOwed(p: ProfileData): number {
+  return p.cats.owed[5] ?? 0;
+}
+
+/** The ending frees the cats still owed after the last battle: counted once, then cleared. */
+export function creditFinale(p: ProfileData): number {
+  const owed = finaleOwed(p);
+  p.cats.total += owed;
+  delete p.cats.owed[5];
+  return owed;
+}
+
+/** Soldiers join the squad (a free window if there is one). Returns the ones new to it. */
+export function joinRecruits(p: ProfileData, ids: readonly RecruitId[]): RecruitId[] {
+  const joined: RecruitId[] = [];
+  for (const id of ids) {
+    if (p.recruits.includes(id)) continue;
+    p.recruits.push(id);
+    p.recruitLevels[id] = 1;
+    if (p.squad.length < SQUAD_SLOTS) p.squad.push(id);
+    joined.push(id);
+  }
+  return joined;
 }

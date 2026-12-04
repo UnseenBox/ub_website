@@ -4,6 +4,7 @@
 // Anything that needs them (the results, the menu) waits on `lateReady()` first.
 
 import type Phaser from 'phaser';
+import { fillPlaceholder } from '../rendering/CatPlaceholders';
 
 export interface LateImage {
   key: string;
@@ -31,6 +32,7 @@ const fromNetwork: Loader = (item) =>
     const image = new Image();
     image.onload = () => {
       if (textures && !textures.exists(item.key)) textures.addImage(item.key, image);
+      else if (textures) fillPlaceholder(textures.get(item.key) as Phaser.Textures.CanvasTexture, image);
       resolve();
     };
     image.onerror = () => {

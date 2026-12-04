@@ -302,7 +302,7 @@ export class CombatSystem {
     this.economy.earn(reward, headshot ? 'headshot' : 'kill');
     this.onKill(z, headshot, source);
     z.chestScreen(tmp);
-    this.fx.floatText(tmp.x, tmp.y - 40 * z.scale - 8, headshot ? `HEADSHOT +$${reward}` : `+$${reward}`, headshot ? '#ff7a50' : '#c8dc90', headshot ? 22 : 18);
+    this.fx.floatText(tmp.x, tmp.y - 40 * z.scale - 8, `+$${reward}`, headshot ? '#ff7a50' : '#c8dc90', headshot ? 22 : 18);
     const pan = (z.sx - VIEW.centerX) / VIEW.centerX;
     audio.play(`death_${Math.floor(Math.random() * 3)}`, { volume: Phaser.Math.Clamp(10 / z.z, 0.15, 0.7), pan, rate: z.def.rig === 'run' ? 1.25 : 1 });
 

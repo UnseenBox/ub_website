@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES } from '../data/enemies';
 import { FIELD } from '../game/config';
-import { TELL, breakTricks, newTrick, runTricks, startTricks } from './tricks';
+import { TELL, breakTricks, carryStep, newTrick, runTricks, startTricks } from './tricks';
 import type { Zombie } from './Zombie';
 
 const FRAME = 1 / 60;
@@ -159,5 +159,48 @@ describe('the Brute, the Wraith, the Crimson Brute and the Lurker', () => {
     expect(m.trick.phase).not.toBe('');
     breakTricks(m as unknown as Zombie);
     expect([m.hidden, m.veil, m.lift]).toEqual([false, 1, 0]);
+  });
+});
+
+describe('the Snatcher', () => {
+  const carry = { pickup: 1.2, fleeSpeed: 4, escapeZ: 92 };
+  const start = () => ({ phase: 'seek' as const, t: 0, z: 40, x: 3 });
+
+  it('is a monster that carries cages', () => {
+    expect(ENEMIES.snatcher.special?.carry).toEqual(carry);
+    expect(ENEMIES.snatcher.health).toBe(220);
+  });
+
+  it('a snatcher walks to the cage, lifts it, then runs for the fog', () => {
+    const cage = { x: 3, z: 25 };
+    let s = carryStep(start(), FRAME, cage, carry);
+    expect(s.phase).toBe('seek');
+    s = carryStep({ ...s, z: 25.8 }, FRAME, cage, carry);
+    expect(s.phase).toBe('lift');
+    let picked = 0;
+    for (let i = 0; i < 80; i++) {
+      s = carryStep(s, FRAME, cage, carry);
+      if (s.picked) picked++;
+    }
+    expect(picked).toBe(1);
+    expect(s.phase).toBe('flee');
+    expect(s.z).toBeGreaterThan(25.8);
+  });
+
+  it('it escapes past escapeZ', () => {
+    let s = { phase: 'flee' as const, t: 0, z: 80, x: 0 };
+    let escaped = false;
+    for (let i = 0; i < 60 * 4 && !escaped; i++) {
+      const r = carryStep(s, FRAME, null, carry);
+      escaped = r.escaped;
+      s = { ...r, phase: 'flee' };
+    }
+    expect(escaped).toBe(true);
+  });
+
+  it('without a cage it does nothing special', () => {
+    const s = carryStep({ ...start(), z: 25.8 }, FRAME, null, carry);
+    expect(s.phase).toBe('seek');
+    expect(s.picked).toBe(false);
   });
 });

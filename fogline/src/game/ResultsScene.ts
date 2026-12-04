@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { type BeatId, type IntroData, beatAfter } from '../data/storyBeats';
 import { audio } from '../audio/AudioManager';
 import { GearId, MISSIONS, MissionDef, RadioLine, missionById } from '../data/missions';
 import { SKINS, type SkinId } from '../data/retention';
@@ -9,7 +10,7 @@ import { gunPicture } from '../ui/gunTile';
 import { skinTexture } from '../rendering/SkinArt';
 import {
   BUNKER_STAR_FRACTION, LossFix, MissionOutcome, MissionResult, NextFight, applyLossFix, buyGun, lossFix, savingFor, campaignComplete, completionPercent, featuredBuy, gunStatus, gunsForSale, isActFinale,
-  needsLoadout, nextFight, nextMission, playerPower, veteranMedals, workshopOpen,
+  catsInMission, needsLoadout, nextFight, nextMission, playerPower, veteranMedals, workshopOpen,
 } from '../systems/Campaign';
 import { recruitById } from '../data/squad';
 import { profile } from '../systems/Profile';
@@ -22,11 +23,13 @@ import { bonusValue } from '../ui/messages';
 import { ITEM_ICON, icon, iconWidth, type IconName } from '../ui/icons';
 import { C, STENCIL, centreRow, chip, meter, pushButton, text, type Button, type Part } from '../ui/kit';
 import { isTouchDevice } from './touchControls';
-import { gunPrize, questPrize, showReveals } from '../ui/prizeReveal';
+import { gunPrize, questPrize, showReveals, soldierPrize } from '../ui/prizeReveal';
 import { NEXT_CARD_H, nextFightCard } from '../ui/nextFightCard';
 import { questById } from '../data/quests';
 import { questDone, type QuestOutcome } from '../systems/Quests';
 import { relicById, toolById } from '../data/tools';
+import { resultHeadline } from '../ui/catHeadline';
+import { CURRENCY } from '../ui/currency';
 
 export interface ResultsData {
   missionId: string;
@@ -76,6 +79,8 @@ export class ResultsScene extends Phaser.Scene {
   private busy = false;
   /** A newly won gun is being shown: the buttons beneath wait for it. */
   private revealing = false;
+  /** A story beat that plays before going on (a beat mission's first win). */
+  private beat: BeatId | null = null;
   private saved = false;
   private suppliesValue: Phaser.GameObjects.Text | null = null;
   private next: NextFight | null = null;
@@ -104,10 +109,13 @@ export class ResultsScene extends Phaser.Scene {
     const { result, outcome } = data;
     const win = result.victory;
     this.input.setDefaultCursor('default');
+    const beat = win && outcome.firstClear && data.saved && !mode ? beatAfter(mission.id) : null;
+    this.beat = beat && !profile.get().beats.includes(beat) ? beat : null;
 
-    const title = mode === 'endless' ? 'THE LINE FELL'
-      : win ? (mode === 'surge' ? 'SURGE BROKEN' : mode === 'side' ? 'QUEST COMPLETE' : 'MISSION COMPLETE')
-      : data.failReason ?? 'BUNKER OVERRUN';
+    const title = resultHeadline(
+      { win, mode, home: result.cats ?? 0, taken: result.taken ?? 0 },
+      data.failReason ?? 'BUNKER OVERRUN',
+    );
     backdrop(this, win || mode === 'endless' ? C.night : 0x1a100e).setInteractive();
     this.next = data.saved ? nextFight(profile.get(), mission, win) : null;
     const at = this.next ? LEADS_ON : ROOMY;
@@ -147,7 +155,7 @@ export class ResultsScene extends Phaser.Scene {
     // A gun that can be bought on this screen needs no trip to the armory.
     const here = data.saved ? featuredBuy(p, mission, win) : null;
     const prizes = reward ? [questPrize(reward)] : mode ? [] : (outcome as MissionOutcome).unlockedWeapons.map((id) => (id === here
-      ? gunPrize(id, undefined, `YOURS FOR ${gunStatus(p, id).cost} SUPPLIES`)
+      ? gunPrize(id, undefined, `YOURS FOR ${gunStatus(p, id).cost} ${CURRENCY.label}`)
       : gunPrize(id, {
         label: 'ARMORY', icon: 'cart', go: () => {
           // The way out is held while a reveal plays; this button is the reveal's own way out.
@@ -155,6 +163,8 @@ export class ResultsScene extends Phaser.Scene {
           this.leave(() => this.scene.start('Workshop', { select: id }));
         },
       })));
+    // A cat soldier freed this battle is shown first.
+    if (!reward) prizes.unshift(...((outcome as MissionOutcome).unlockedRecruits ?? []).map(soldierPrize));
     if (prizes.length) {
       this.revealing = true;
       this.time.delayedCall(1300, () => showReveals(this, prizes, () => { this.revealing = false; }));
@@ -192,8 +202,8 @@ export class ResultsScene extends Phaser.Scene {
   private fight(m: MissionDef, debrief: RadioLine[]): void {
     this.leave(() => {
       audio.play('radio', { volume: 0.6 });
-      if (needsLoadout(profile.get())) this.scene.start('Loadout', { missionId: m.id, deploy: true, debrief });
-      else this.scene.start('Game', { missionId: m.id, debrief });
+      if (needsLoadout(profile.get())) this.go('Loadout', { missionId: m.id, deploy: true, debrief });
+      else this.go('Game', { missionId: m.id, debrief });
     });
   }
 
@@ -206,8 +216,21 @@ export class ResultsScene extends Phaser.Scene {
     const finale = win && outcome.firstClear && data.saved && !mission.mode && isActFinale(mission) && mission.act >= 3;
     const debrief = win && !mission.mode ? mission.debrief : [];
     this.leave(() => (finale
-      ? this.scene.start('Ending', { act: mission.act })
-      : this.scene.start('Map', side ? { act: mission.act } : { reveal: win && outcome.firstClear && data.saved ? mission.id : undefined, debrief })));
+      ? this.go('Ending', { act: mission.act })
+      : this.go('Map', side ? { act: mission.act } : { reveal: win && outcome.firstClear && data.saved ? mission.id : undefined, debrief })));
+  }
+
+  /** Goes on to a scene, by way of the story beat this win earned if there is one. */
+  private go(scene: string, data: object): void {
+    const beat = this.beat;
+    this.beat = null;
+    if (!beat) {
+      this.scene.start(scene, data);
+      return;
+    }
+    // The reunion is the end of the story: it leads into the last epilogue whatever was picked.
+    const then = beat === 'reunion' ? { scene: 'Ending', data: { act: 5 } } : { scene, data };
+    this.scene.start('Intro', { beat, then } satisfies IntroData);
   }
 
   private buy(id: string, data: ResultsData, mission: MissionDef): void {
@@ -474,10 +497,15 @@ export class ResultsScene extends Phaser.Scene {
     const out: Reward[] = [{
       icon: 'crate',
       value: `+${base}`,
-      label: outcome.firstClear ? (mode === 'surge' ? 'FIRST TODAY' : mode ? 'SUPPLIES' : 'FIRST CLEAR') : 'SUPPLIES',
+      label: outcome.firstClear ? (mode === 'surge' ? 'FIRST TODAY' : mode ? CURRENCY.label : 'FIRST CLEAR') : CURRENCY.label,
       first: true,
     }];
     if (data.contested) out.push({ icon: 'flame', value: `+${data.contested}`, label: 'RETAKEN' });
+    // The cats this battle: home, carried off, and the medal for every one of them home.
+    const home = data.result.cats ?? 0, taken = data.result.taken ?? 0;
+    if (home > 0) out.push({ icon: 'cat', value: `${home}`, label: 'CATS HOME' });
+    if (taken > 0) out.push({ icon: 'cat', value: `${taken}`, label: 'TAKEN' });
+    if (!mode && data.saved && taken === 0 && home > 0 && home >= catsInMission(mission)) out.push({ icon: 'medal', value: 'EVERY', label: 'CAT HOME' });
     if (mode) {
       for (const ms of milestones) out.push({ icon: 'wave', value: `+${ms.supplies}`, label: `WAVE ${ms.wave}` });
     } else {

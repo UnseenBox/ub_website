@@ -25,6 +25,7 @@ import { enemyPortrait } from '../ui/portraits';
 import { portal } from '../portal/Portal';
 import { backdrop } from '../rendering/Margins';
 import { VIEW } from './config';
+import { CURRENCY } from '../ui/currency';
 
 export type HQTab = 'drop' | 'contracts' | 'depot' | 'surge' | 'endless' | 'notes';
 
@@ -220,7 +221,7 @@ export class HQScene extends Phaser.Scene {
           let claim: ReturnType<typeof claimLogin> = null;
           profile.update((d) => { claim = claimLogin(d, Date.now()); });
           const c = claim as ReturnType<typeof claimLogin>;
-          if (c) this.say(`+${c.supplies} SUPPLIES${c.skin ? ' · CRIMSON SKIN' : ''}`);
+          if (c) this.say(`+${c.supplies} ${CURRENCY.label}${c.skin ? ' · CRIMSON SKIN' : ''}`);
           this.draw();
         },
       }).c);
@@ -291,7 +292,7 @@ export class HQScene extends Phaser.Scene {
   private drawDepot(add: Add): void {
     const p = profile.get();
     const lv = depotLevel(p);
-    this.heading(add, 'SUPPLY DEPOT');
+    this.heading(add, 'FISH DEPOT');
     const cx = X0 + 220, cy = 300;
     const g = add(this.add.graphics());
     add(icon(this, 'crate', cx, cy - 34, 66, C.brass));
@@ -323,7 +324,7 @@ export class HQScene extends Phaser.Scene {
       onClick: () => {
         let got = 0;
         profile.update((d) => { got = collectDepot(d, Date.now()); });
-        if (got > 0) this.say(`+${got} SUPPLIES`);
+        if (got > 0) this.say(`+${got} ${CURRENCY.label}`);
         else this.say('NOTHING YET', false);
         this.draw();
       },
@@ -354,7 +355,7 @@ export class HQScene extends Phaser.Scene {
         let r = '';
         profile.update((d) => { r = buyDepotUpgrade(d, Date.now()); });
         if (r === 'ok') this.say(`DEPOT LEVEL ${profile.get().meta.depot.level}`);
-        else this.say('NOT ENOUGH SUPPLIES', false);
+        else this.say(`NOT ENOUGH ${CURRENCY.label}`, false);
         this.draw();
       },
     }).c);

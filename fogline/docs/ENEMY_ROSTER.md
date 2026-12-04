@@ -40,6 +40,20 @@ Zone multipliers and stagger thresholds:
 The Juggernaut's head is deliberately **not** armoured: the visor slit is the
 weak point. AP rounds still strip its torso/legs armour.
 
+### Snatcher (cat rescue, added 3 Dec 2026)
+
+| Enemy | ID | Rig | Height | HP | Speed | Wall attack | Reward | Debut |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | --- |
+| Snatcher | `snatcher` | run | 2.6 m | 220 | 3.0 m/s (flees at 4) | 14 dmg / 1.1 s | 40 | a1m2 |
+
+It ignores the bunker while a cage of cats is in the field: it walks to the nearest closed
+cage, takes 1.2 s to pick it up, then runs back into the fog. Killed on the way out, it
+drops the cage where it fell; reaching z 92 it escapes and the cats in that cage are
+**taken** (counted against the battle, `carrier_escape` event). An escape also leaves the
+wave's alive count, so the wave still ends. Zone multipliers 1.3 / 1 / 0.8, stagger 60.
+Drawn with the Stalker's parts until its own picture sheet arrives
+(`docs/CAT_ART_LIST.md`, key `snatcher`). Design: `docs/superpowers/specs/2026-12-03-fogline-cat-rescue-design.md`.
+
 ## Behaviour
 
 ### Spitter — ranged pressure

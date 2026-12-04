@@ -13,6 +13,7 @@ import {
   SURGE_NAMES_B, SURGE_REPLAY, SURGE_UNLOCK, SkinId, SurgeModifierId,
 } from '../data/retention';
 import type { WaveDef } from '../data/waves';
+import { plainCages } from '../data/cages';
 import { weaponById } from '../data/weapons';
 import {
   BuyResult, MissionOutcome, MissionResult, focusUnlocked, isWon, ownedSupports, ownedWeapons,
@@ -313,6 +314,8 @@ function surgeWaves(waves: WaveDef[], mods: SurgeModifierId[]): WaveDef[] {
     speedMul: w.speedMul + (mods.includes('fast') ? 0.12 : 0),
     healthMul: w.healthMul * (mods.includes('armoured') ? 1.3 : 1),
     groups: w.groups.map((g) => ({ ...g, count: mods.includes('horde') ? Math.ceil(g.count * 1.35) : g.count })),
+    // Soldiers are only freed in the campaign: a surge's gold cage is a plain one.
+    cages: (w.cages ?? []).map(({ gold: _gold, ...c }) => c),
   }));
 }
 
@@ -388,6 +391,7 @@ export function endlessWave(n: number, met: ReadonlySet<string>): WaveDef {
     speedMul: Math.min(1.25, 1 + 0.01 * k),
     healthMul: 1 + 0.045 * k,
     groups,
+    cages: plainCages(n),
   };
 }
 

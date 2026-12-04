@@ -8,11 +8,14 @@ import { BunkerManager } from './BunkerManager';
 import { CombatSystem } from './CombatSystem';
 import { EnemyManager } from './EnemyManager';
 import { Fx } from './Fx';
+import { GunTruck } from './GunTruck';
 
 /** Screen x of each side firing position (left window, right window, an extra post). */
 const POSTS = [205, 1075, 360];
 /** Shots leave just above the sandbags: the soldiers stay behind them, out of sight. */
 const MUZZLE_Y = VIEW.wallTop - 14;
+/** Height of a soldier's picture at the window, pixels. */
+const FIGURE_H = 150;
 
 interface Member {
   def: RecruitDef;
@@ -21,6 +24,8 @@ interface Member {
   muzzle: { x: number; y: number };
   timer: number;
   flashLeft: number;
+  /** The cat soldier's picture at the window. */
+  figure: Phaser.GameObjects.Image;
 }
 
 const tmp = { x: 0, y: 0 };
@@ -36,6 +41,8 @@ export class SquadSystem {
   onLine: (who: string, text: string) => void = () => {};
   private lineCooldown = 12;
   private wasActive = false;
+  /** Diesel's truck, when he is in the squad. */
+  private truck: GunTruck | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -50,11 +57,14 @@ export class SquadSystem {
       if (!def || i >= POSTS.length) return;
       const x = POSTS[i];
       const side = x < VIEW.centerX ? 1 : -1;
-      // No figure is drawn: the soldier is behind the sandbags. Only the shot shows.
       const muzzle = { x: x + side * 48, y: MUZZLE_Y };
+      // The cat soldier stands at the window, behind the sandbags from the chest down.
+      const figure = scene.add.image(x, VIEW.wallTop + 40, `soldier_${def.id}`).setOrigin(0.5, 1)
+        .setDepth(DEPTH.parapet - 1).setScale(FIGURE_H / 320).setFlipX(side < 0);
+      if (def.role === 'driver') this.truck = new GunTruck(scene, enemies, combat, fx);
       const flash = scene.add.image(muzzle.x, muzzle.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.parapet + 3)
         .setScale(0.18).setTint(0xffc080).setVisible(false);
-      this.members.push({ def, level: s.level, flash, muzzle, timer: 1 + i * 0.7, flashLeft: 0 });
+      this.members.push({ def, level: s.level, flash, muzzle, timer: def.role === 'driver' ? 12 : 1 + i * 0.7, flashLeft: 0, figure });
     });
   }
 
@@ -63,10 +73,23 @@ export class SquadSystem {
     this.lineCooldown -= dt;
     if (active && !this.wasActive) this.announceReady();
     this.wasActive = active;
+    this.truck?.update(dt);
     for (const m of this.members) {
       m.flashLeft = Math.max(0, m.flashLeft - dt);
       m.flash.setVisible(m.flashLeft > 0);
       if (!active) continue;
+      if (m.def.role === 'driver') {
+        m.timer -= dt;
+        if (m.timer > 0 || this.truck?.driving) continue;
+        if (!this.enemies.live.some((z) => z.alive && z.targetable && z.z <= m.def.range)) {
+          m.timer = 1;
+          continue;
+        }
+        m.timer = recruitInterval(m.def, m.level);
+        this.truck?.pass(m.level);
+        this.onLine('DIESEL', m.def.lines[Math.floor(Math.random() * m.def.lines.length)]);
+        continue;
+      }
       if (m.def.role === 'engineer') {
         if (this.bunker.health < this.bunker.max && !this.bunker.destroyed) this.bunker.repair(recruitPower(m.def, m.level) * dt);
         continue;
@@ -200,7 +223,12 @@ export class SquadSystem {
   }
 
   clear(): void {
-    for (const m of this.members) m.flash.destroy();
+    for (const m of this.members) {
+      m.flash.destroy();
+      m.figure.destroy();
+    }
+    this.truck?.clear();
+    this.truck = null;
     this.members.length = 0;
   }
 }

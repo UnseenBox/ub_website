@@ -22,6 +22,9 @@ export const SUPPORT_SFX_FILES = {
   orbital_charge: `${ROOT}/satellite-beam.mp3`,
 } as const;
 
+/** The recorded meows (single meows cut from the supplied cat recordings): each play picks one. */
+export const MEOW_FILES = [1, 2, 3, 4, 5, 6].map((n) => `${ROOT}/meow-${n}.mp3`);
+
 /** Recordings only later missions use: they load a few seconds after the first fight starts. */
 const LATE = new Set([
   'shot_m32', 'rocket_impact', 'shutters_up', 'nuke', 'orbital_charge', 'siren', 'chopper_radio', 'shot_chain',
@@ -57,10 +60,12 @@ export function registerFoglineOverrides(): void {
   audio.registerOverride('ui_hover', `${ROOT}/hover.mp3`);
   audio.registerOverride('ui_click', `${ROOT}/click.mp3`);
 
-  // Supplied in-game music, wave cue and shambler groans. Each shambler groan picks one of
-  // the three recordings at random, as the synthesized set did.
-  audio.registerOverride('drone_loop', `${ROOT}/bg-music.mp3`);
+  // Supplied battle music: two tracks, taken in turn battle by battle (see battleMusic.ts). Then the
+  // wave cue and shambler groans. Each shambler groan picks one of the three recordings at random.
+  audio.registerOverride('bgm_1', `${ROOT}/bgm-1.mp3`);
+  audio.registerOverride('bgm_2', `${ROOT}/bgm-2.mp3`);
   audio.registerOverride('wave_start', `${ROOT}/wave-start.mp3`);
+  audio.registerOverride('meow', MEOW_FILES);
   audio.registerOverride('groan_shambler_0', `${ROOT}/zombie-1.mp3`);
   audio.registerOverride('groan_shambler_1', `${ROOT}/zombie-2.mp3`);
   audio.registerOverride('groan_shambler_2', `${ROOT}/zombie-3.mp3`);

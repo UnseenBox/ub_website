@@ -1,3 +1,4 @@
+import type { RecruitId } from './squad';
 // Eight-wave prototype campaign. Each group spawns `count` enemies, starting
 // `delay` seconds into the wave, one every `interval` seconds. `burst` spawns
 // that many at once per tick (pressure spikes).
@@ -17,9 +18,23 @@ export interface SpawnGroup {
   burst?: number;
 }
 
+/** A cage of captured cats out in the field (see systems/CatRescue.ts). */
+export interface CageDef {
+  /** Seconds into the wave it appears. */
+  at: number;
+  /** World position in metres. */
+  x: number;
+  z: number;
+  cats: number;
+  /** A gold cage holds this cat soldier (counted among `cats`). */
+  gold?: RecruitId;
+}
+
 export interface WaveDef {
   name: string;
   groups: SpawnGroup[];
+  /** Cages that appear during the wave. */
+  cages?: CageDef[];
   /** Multipliers applied to every enemy in the wave. */
   speedMul: number;
   healthMul: number;

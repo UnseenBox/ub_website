@@ -14,7 +14,7 @@ import { endlessWave, ownedSkins } from './Retention';
 
 const win = (over: Partial<MissionResult> = {}): MissionResult => ({
   victory: true, wavesCleared: 3, totalWaves: 3, kills: 60, headshots: 100, accuracy: 0.6,
-  bunkerFraction: 0.8, supportsUsed: [], earned: 3000, assetFraction: 1, saved: 4, vehicles: 4, ...over,
+  bunkerFraction: 0.8, supportsUsed: [], earned: 3000, assetFraction: 1, saved: 4, vehicles: 4, cats: 999, taken: 0, ...over,
 });
 
 function wonThrough(id: string): ProfileData {
@@ -66,12 +66,13 @@ describe('Act 4: The Fog Returns', () => {
     expect(ownedWeapons(p)).not.toContain('tesla');
     expect(weaponById('tesla').chain?.jumps).toBeGreaterThan(0);
     expect(p.recruits).toContain('vesna');
-    expect(RECRUITS).toHaveLength(6);
+    expect(RECRUITS).toHaveLength(7);
   });
 
-  it('lends Vesna on her mission', () => {
+  it('Vesna (Duchess) has joined once her gold-cage mission is won', () => {
     const p = wonThrough('a4m5');
-    expect(missionArsenal(p, MISSIONS.find((m) => m.id === 'a4m6')!).lent.has('recruit:vesna')).toBe(true);
+    expect(p.recruits).toContain('vesna');
+    expect(missionArsenal(p, MISSIONS.find((m) => m.id === 'a4m6')!).lent.has('recruit:vesna')).toBe(false);
   });
 
   it('Last Stand brings Lurkers late, once met', () => {

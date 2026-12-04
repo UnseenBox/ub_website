@@ -86,7 +86,7 @@ export type SurgeModifierId = 'night' | 'drops' | 'horde' | 'fast' | 'armoured' 
 
 export const SURGE_MODIFIERS: Record<SurgeModifierId, { name: string; text: string }> = {
   night: { name: 'NIGHT', text: 'Darkness; flares on Q' },
-  drops: { name: 'SUPPLY DROPS', text: 'Crates parachute in' },
+  drops: { name: 'FISH DROPS', text: 'Fish tins parachute in' },
   horde: { name: 'HORDE', text: '35% more of the dead' },
   fast: { name: 'QUICKENED', text: 'Everything moves faster' },
   armoured: { name: 'HARDENED', text: 'The dead take 30% more to drop' },
@@ -126,7 +126,7 @@ export const CODEX_TIERS: { kills: number; supplies: number }[] = [
   { kills: 500, supplies: 150 },
 ];
 
-/** Dr. Varga's notes: page 1 is the enemy's intel line, page 2 a tactic, page 3 what she knows. */
+/** Varga's notes: page 1 is the enemy's intel line, page 2 a tactic, page 3 what she knows. */
 export const FIELD_NOTES: Record<string, { tactic: string; lore: string }> = {
   shambler: {
     tactic: 'Slow, but they never stop. A clean headshot is cheaper than a magazine in the chest.',
@@ -149,12 +149,12 @@ export const FIELD_NOTES: Record<string, { tactic: string; lore: string }> = {
 
   lurker: {
     tactic: 'They come up between twenty and thirty metres out. Keep a gun on the near field, not just the fog.',
-    lore: 'The tide carried spores into the mud. The dead have been lying in it, waiting, for weeks.',
+    lore: 'The tide took the dead into the mud. They lie in it, waiting, for weeks.',
   },
 
   bloom: {
     tactic: 'Burst the four pods first; while one lives the Bloom shrugs off four fifths of every hit. It regrows them once.',
-    lore: "The Heart's last seed. If it had flowered, the spores would have reached the sea lanes.",
+    lore: "The Heart's last seed. Had it flowered, the fog would have reached the sea lanes.",
   },
   crimson_brute: {
     tactic: 'Bone covers the body. Shoot the head while it winds up, or load armour-piercing rounds.',
@@ -162,7 +162,7 @@ export const FIELD_NOTES: Record<string, { tactic: string; lore: string }> = {
   },
   pumpkin_brood: {
     tactic: 'It stops at range to spit. Shoot it while the belly is still, before the glob flies.',
-    lore: 'The spores grew a head on it, and the head grew a mouth. It has not stopped growing.',
+    lore: 'The fog grew a head on it, and the head grew a mouth. It has not stopped growing.',
   },
   hollow_hound: {
     tactic: 'Fast and low. Lead it with the shotgun near the wire; a head shot drops it from a gallop.',
@@ -176,9 +176,13 @@ export const FIELD_NOTES: Record<string, { tactic: string; lore: string }> = {
     tactic: 'Its smoke hides it until it is close. Shoot early, while it still glides in the open.',
     lore: 'The fog took a shape and kept it. Wind goes through it, but it does not.',
   },
+  snatcher: {
+    tactic: 'It ignores the wire and goes for a cage. Drop it before it reaches the fog and the cage falls free.',
+    lore: 'Varga says the fog sends them for the cats first, because cats are the only ones who see it coming.',
+  },
   stalker: {
     tactic: 'Fast and long-armed. Take it in the head before it reaches the wire; the lunge is the danger.',
-    lore: 'It ran for the coast the night the spores came in, and never stopped running.',
+    lore: 'It ran for the coast the night the fog came in, and never stopped running.',
   },
   gorger: {
     tactic: 'It stays out in the yard and slams the ground. Shoot the head while it winds up; the belly takes little.',
@@ -191,7 +195,7 @@ export const FIELD_NOTES: Record<string, { tactic: string; lore: string }> = {
   },
   heart: {
     tactic: 'It never moves. Kill what it calls, then put everything into the head while it winds up to spit.',
-    lore: 'Our first culture, grown in tank three. I named it. I am not going to write the name here.',
+    lore: 'The old songs call it the heart of the fog. My grandmother would not say its name.',
   },
   choir: {
     tactic: 'Its screams speed up the whole field. Use Focus when it starts to sing.',

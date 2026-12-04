@@ -1,9 +1,9 @@
-// The squad: survivors who join the line in Act 2 and fight from the side
+// The squad: cat soldiers freed from their gold cages, who fight from the side
 // firing positions of the bunker. They are always weaker than the player:
 // they cover a weak side, they never play the game for you.
 
-export type RecruitId = 'dot' | 'mara' | 'brick' | 'kestrel' | 'rook' | 'vesna';
-export type RecruitRole = 'engineer' | 'sniper' | 'gunner' | 'pilot' | 'grenadier' | 'mortar';
+export type RecruitId = 'dot' | 'mara' | 'brick' | 'kestrel' | 'rook' | 'vesna' | 'diesel';
+export type RecruitRole = 'engineer' | 'sniper' | 'gunner' | 'pilot' | 'grenadier' | 'mortar' | 'driver';
 
 export interface RecruitDef {
   id: RecruitId;
@@ -26,69 +26,80 @@ export interface RecruitDef {
 export const RECRUITS: RecruitDef[] = [
   {
     id: 'dot',
-    name: 'Dot Okafor',
+    name: 'Patches',
     role: 'engineer',
-    description: 'Engineer. Patches the bunker while the waves are on.',
+    description: 'Engineer. A calico with a welding torch. Patches the bunker while the waves are on.',
     power: 6,
     interval: 0,
     range: 0,
-    ready: 'On the left wall, patching as we go.',
-    lines: ['Holding it together, Warden.', 'Patching the left wall!', 'Sandbags up. Keep shooting.'],
+    ready: 'Patches on the left wall. I fix, you shoot.',
+    lines: ['Wall is patched. No thanks needed.', 'Hold still, sandbag. Hold STILL.', 'I have nine lives. The wall does not.'],
   },
   {
     id: 'mara',
-    name: 'Mara Ilic',
+    name: 'Ghost',
     role: 'sniper',
-    description: 'Sniper. Slow, deadly shots at the farthest threat. Spitters and Screamers first.',
+    description: 'Sniper. One blue eye, one green, and never a wasted shot. Spitters and Screamers first.',
     power: 170,
     interval: 2.6,
     range: 75,
-    ready: 'In position at the left window, covering the far field.',
-    lines: ['Got the screamer.', 'Long one down.', 'Watching the far field.'],
+    ready: 'Ghost at the left window. Nothing moves out there unseen.',
+    lines: ['Screamer down.', 'Long one. Gone.', 'I saw it before it saw me.'],
   },
   {
     id: 'brick',
-    name: 'Brick Mensah',
+    name: 'Meatball',
     role: 'gunner',
-    description: 'Gunner. Sprays anything that gets close to the wire.',
+    description: 'Gunner. A huge orange tom with a belt-fed gun. Sprays anything that gets near the wire.',
     power: 22,
     interval: 0.16,
     range: 16,
-    ready: 'On the right window. Nothing gets to the wire.',
-    lines: ['Too close! Too close!', 'Nothing gets over this wall.', 'Reloading. Cover me!'],
+    ready: 'Meatball on the right window. Meatball is READY.',
+    lines: ['Too close! Meatball is ANGRY!', 'Nothing gets over this wall.', 'Reloading! Somebody pet me later!'],
   },
   {
     id: 'kestrel',
-    name: 'Kestrel Hart',
+    name: 'Kestrel',
     role: 'pilot',
-    description: 'Pilot. Calls her gunship in to strafe the thickest lane.',
+    description: 'Pilot. A sleek grey cat in a red scarf. Calls her gunship in to strafe the thickest lane.',
     power: 70,
     interval: 38,
     range: 70,
-    ready: 'Gunship on standby. Circling the lane.',
-    lines: ['Coming in hot. Keep your heads down!', 'Rolling in on the lane.', 'Kestrel, off target. Going round again.'],
+    ready: 'Kestrel airborne. Circling the lane, whiskers to the wind.',
+    lines: ['Coming in hot. Heads down!', 'Rolling in on the lane.', 'Off target. Going round again.'],
   },
   {
     id: 'rook',
-    name: 'Rook Adeyemi',
+    name: 'Rook',
     role: 'grenadier',
-    description: 'Grenadier. Lobs grenades into the biggest crowd.',
+    description: 'Grenadier. A black cat with one eye and no fear. Lobs grenades into the biggest crowd.',
     power: 120,
     interval: 7,
     range: 45,
-    ready: 'Grenades ready. Waiting for a crowd.',
+    ready: 'Rook here. Grenades ready. Waiting for a crowd.',
     lines: ['Frag out!', 'That bunched them nicely.', 'Grenade! Down range!'],
   },
   {
     id: 'vesna',
-    name: 'Vesna Kral',
+    name: 'Duchess',
     role: 'mortar',
-    description: 'Mortar crew. Shells the farthest group before it reaches you.',
+    description: 'Mortar crew. A fluffy Persian in pearls who shells the farthest group, very politely.',
     power: 260,
     interval: 12,
     range: 90,
-    ready: 'Mortar laid on the far field. Ready when you are.',
-    lines: ['Shot out! Splash in five.', 'Adjusting fire.', 'Target the far field? Gladly.'],
+    ready: 'Duchess has the mortar laid. Do try to keep up.',
+    lines: ['Shot out, darling. Splash in five.', 'Adjusting fire. How tedious.', 'The far field? With pleasure.'],
+  },
+  {
+    id: 'diesel',
+    name: 'Diesel',
+    role: 'driver',
+    description: 'Driver. A scarred tabby in a trucker cap. Runs his gun truck across the field now and then.',
+    power: 18,
+    interval: 30,
+    range: 25,
+    ready: 'Diesel. Engine is warm, gun is loaded. Say when.',
+    lines: ['Coming through! Mind the paint!', 'Gun truck rolling!', 'Made it. Again. Barely.'],
   },
 ];
 

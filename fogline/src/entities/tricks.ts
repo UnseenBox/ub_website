@@ -369,3 +369,36 @@ export function breakTricks(z: Zombie): void {
   z.squash = 0;
   z.pop = 0;
 }
+
+/** Where a Snatcher has got to with its cage. */
+export interface CarryState {
+  phase: 'seek' | 'lift' | 'flee';
+  t: number;
+  z: number;
+  x: number;
+}
+
+/** How close (metres) a Snatcher must get to a cage to lift it. */
+const REACH = 1.3;
+
+/**
+ * One step of a Snatcher. While seeking it walks as any monster does (toward the cage, see
+ * Zombie.setGoal); here it only notices it has arrived. Then it lifts the cage, then runs for
+ * the fog. `picked` is true on the step it gets the cage up; `escaped` once it is past escapeZ.
+ */
+export function carryStep(
+  s: CarryState, dt: number, cage: { x: number; z: number } | null,
+  def: { pickup: number; fleeSpeed: number; escapeZ: number },
+): CarryState & { picked: boolean; escaped: boolean } {
+  if (s.phase === 'seek') {
+    const there = cage !== null && Math.abs(s.z - cage.z) <= REACH && Math.abs(s.x - cage.x) <= REACH;
+    return { ...s, phase: there ? 'lift' : 'seek', t: 0, picked: false, escaped: false };
+  }
+  if (s.phase === 'lift') {
+    const t = s.t + dt;
+    if (t < def.pickup) return { ...s, t, picked: false, escaped: false };
+    return { ...s, phase: 'flee', t: 0, picked: true, escaped: false };
+  }
+  const z = s.z + def.fleeSpeed * dt;
+  return { ...s, z, t: s.t + dt, picked: false, escaped: z >= def.escapeZ };
+}

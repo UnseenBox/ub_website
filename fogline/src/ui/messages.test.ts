@@ -59,7 +59,7 @@ describe('results and threat text', () => {
   });
 });
 
-import { gainChip, objectiveLabel } from './messages';
+import { catSpeaker, gainChip, objectiveLabel } from './messages';
 import { MISSIONS } from '../data/missions';
 
 describe('map and workshop labels', () => {
@@ -67,7 +67,7 @@ describe('map and workshop labels', () => {
     const find = (id: string) => MISSIONS.find((m) => m.id === id)!;
     expect(objectiveLabel(find('a1m1').objective)).toBe('HOLD');
     expect(objectiveLabel(MISSIONS.find((m) => m.objective.kind === 'protect' && m.objective.asset === 'mast')!.objective)).toBe('RELAY MAST');
-    expect(objectiveLabel(MISSIONS.find((m) => m.objective.kind === 'evacuate')!.objective)).toBe('SAVE 2/3 BUS');
+    expect(objectiveLabel(MISSIONS.find((m) => m.objective.kind === 'evacuate')!.objective)).toBe('SAVE 2/3 CAT BUS');
     expect(objectiveLabel(find('a2m2').objective)).toBe('DESTROY 3 NESTS');
     expect(objectiveLabel(find('a1m9').objective)).toBe('BOSS');
   });
@@ -105,5 +105,54 @@ describe('the objective strip', () => {
       { ...state, asset: 0.2, supportsUsed: ['nuke'] },
     );
     expect(chips.map((c) => c.tone)).toEqual(['red', 'red']);
+  });
+});
+
+describe('rescue missions on the map', () => {
+  it('reads FREE n CATS', () => {
+    expect(objectiveLabel({ kind: 'rescue', cats: 12 })).toBe('FREE 12 CATS');
+  });
+});
+
+describe('cats on the objective strip', () => {
+  const state: StripState = { asset: 1, nestsLeft: 3, saved: 0, lost: 0, headshots: 0, accuracy: null, supportsUsed: [] };
+
+  it('counts the cats freed once there are any', () => {
+    expect(stripChips({ kind: 'hold' }, null, { ...state, cats: 0 })).toEqual([{ icon: 'shield', text: 'HOLD', tone: 'plain' }]);
+    expect(stripChips({ kind: 'hold' }, null, { ...state, cats: 5 })).toEqual([
+      { icon: 'shield', text: 'HOLD', tone: 'plain' },
+      { icon: 'cat', text: '5', tone: 'gold' },
+    ]);
+  });
+
+  it('a rescue mission shows the cats against the goal', () => {
+    expect(stripChips({ kind: 'rescue', cats: 12 }, null, { ...state, cats: 4 })).toEqual([{ icon: 'cat', text: '4/12', tone: 'plain' }]);
+    expect(stripChips({ kind: 'rescue', cats: 12 }, null, { ...state, cats: 12 })).toEqual([{ icon: 'cat', text: '12/12', tone: 'green' }]);
+  });
+});
+
+describe('cat speakers on the radio', () => {
+  it('knows which radio names are cat soldiers and which picture they use', () => {
+    expect(catSpeaker('MEATBALL')).toBe('brick');
+    expect(catSpeaker('Patches')).toBe('dot');
+    expect(catSpeaker('JUNIPER')).toBe('juniper');
+    expect(catSpeaker('HALE')).toBeNull();
+  });
+});
+
+describe('rescue-first strip', () => {
+  const state: StripState = { asset: 1, nestsLeft: 3, saved: 0, lost: 0, headshots: 0, accuracy: null, supportsUsed: [] };
+
+  it('a battle with a cat goal leads with a big cat chip, home over goal', () => {
+    const chips = stripChips({ kind: 'hold' }, null, { ...state, cats: 2 }, 5);
+    expect(chips[0]).toEqual({ icon: 'cat', text: '2/5', tone: 'gold', size: 'big' });
+    expect(chips.filter((c) => c.icon === 'cat')).toHaveLength(1);
+    expect(stripChips({ kind: 'hold' }, null, { ...state, cats: 5 }, 5)[0].tone).toBe('green');
+  });
+
+  it('the twist chip follows the cats', () => {
+    const o = { kind: 'protect', asset: 'mast', name: 'RELAY MAST', x: 0, z: 20, health: 700, share: 0.3 } as const;
+    const chips = stripChips(o, null, { ...state, cats: 0 }, 4);
+    expect(chips.map((c) => c.icon)).toEqual(['cat', 'mast']);
   });
 });

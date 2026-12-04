@@ -18,6 +18,7 @@ import { backdrop } from '../rendering/Margins';
 import { skinTexture } from '../rendering/SkinArt';
 import { GunTile, gunPicture } from '../ui/gunTile';
 import { VIEW } from './config';
+import { CURRENCY } from '../ui/currency';
 
 const BUNKER = 'bunker';
 /** Left column, and where the detail column starts. */
@@ -182,7 +183,7 @@ export class WorkshopScene extends Phaser.Scene {
       w, h: 74, size: 34, icon: 'crate', iconColor: ok ? C.brass : C.dim, label: `BUY  ${cost}`, tone: ok ? 'buy' : 'off', onClick: () => this.purchase(id),
     }).c);
     if (!ok) {
-      add(text(this, x + w / 2, y + size - 92, `${cost - p.supplies} MORE SUPPLIES NEEDED`, { size: 19, font: STENCIL, color: C.red }).setOrigin(0.5));
+      add(text(this, x + w / 2, y + size - 92, `${cost - p.supplies} MORE ${CURRENCY.label} NEEDED`, { size: 19, font: STENCIL, color: C.red }).setOrigin(0.5));
     }
   }
 
@@ -192,7 +193,7 @@ export class WorkshopScene extends Phaser.Scene {
     profile.update((d) => { result = buyGun(d, id); });
     if (result !== 'ok') {
       audio.play('deny', { volume: 0.6 });
-      this.msg.setText('NOT ENOUGH SUPPLIES').setColor(css(C.red));
+      this.msg.setText(`NOT ENOUGH ${CURRENCY.label}`).setColor(css(C.red));
       return;
     }
     telemetry.track('buy', { item: id, supplies: profile.get().supplies, screen: 'armory' });
@@ -352,7 +353,7 @@ export class WorkshopScene extends Phaser.Scene {
       this.msg.setText(a ? `${attachmentById(a)!.name.toUpperCase()} ${result === 'bought' ? 'BOUGHT AND ' : ''}FITTED` : 'ATTACHMENT REMOVED').setColor(css(C.green));
     } else {
       audio.play('deny', { volume: 0.6 });
-      this.msg.setText(result === 'supplies' ? 'NOT ENOUGH SUPPLIES' : 'NOT AVAILABLE YET').setColor(css(C.red));
+      this.msg.setText(result === 'supplies' ? `NOT ENOUGH ${CURRENCY.label}` : 'NOT AVAILABLE YET').setColor(css(C.red));
     }
     this.draw();
   }
@@ -410,7 +411,7 @@ export class WorkshopScene extends Phaser.Scene {
       this.msg.setText(`${label} INSTALLED`).setColor(css(C.green));
     } else {
       audio.play('deny', { volume: 0.6 });
-      this.msg.setText(result === 'supplies' ? 'NOT ENOUGH SUPPLIES' : 'CANNOT UPGRADE').setColor(css(C.red));
+      this.msg.setText(result === 'supplies' ? `NOT ENOUGH ${CURRENCY.label}` : 'CANNOT UPGRADE').setColor(css(C.red));
     }
     this.draw();
   }

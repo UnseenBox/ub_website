@@ -8,7 +8,7 @@ import type { MissionDef } from '../data/missions';
 import { viewFor } from '../data/viewpoints';
 import { VIEW } from '../game/config';
 import { Battlefield } from '../systems/Battlefield';
-import { freshEnemies } from '../systems/Campaign';
+import { catsInMission, freshEnemies } from '../systems/Campaign';
 import type { ProfileData } from '../systems/Profile';
 import { enemyPortrait } from './portraits';
 import { prizeCards } from './rewardCards';
@@ -19,6 +19,8 @@ const PAD = 12;
 const SHOT_W = 320;
 const SHOT_H = Math.round((SHOT_W * VIEW.hudTop) / VIEW.width);
 const MONSTER_W = 132;
+/** The cages waiting there: a cage picture and how many cats are in them. */
+const CAGE_W = 96;
 export const NEXT_CARD_H = SHOT_H + PAD * 2;
 
 /** A small still of the next battlefield, painted exactly as it will be fought. */
@@ -60,6 +62,18 @@ export function nextFightCard(
     tag.c.setPosition(x + MONSTER_W / 2 - tag.w / 2, PAD + 5);
     items.push(tag.c);
     x += MONSTER_W + PAD;
+  }
+
+  // The cats waiting in that battle's cages (gold when a soldier is in one).
+  const cats = catsInMission(m);
+  if (cats > 0) {
+    const gold = m.waves.some((w) => (w.cages ?? []).some((c) => c.gold && !p.recruits.includes(c.gold)));
+    items.push(scene.add.rectangle(x, PAD, CAGE_W, SHOT_H, C.tile).setOrigin(0).setStrokeStyle(2, gold ? C.gold : C.lineStrong));
+    items.push(scene.add.image(x + CAGE_W / 2, PAD + SHOT_H - 34, gold ? 'cage_gold' : 'cage_closed').setOrigin(0.5, 1).setDisplaySize(CAGE_W - 20, CAGE_W - 20));
+    const count = chip(scene, { icon: 'cat', iconColor: C.gold, text: `${cats}`, size: 16 });
+    count.c.setPosition(x + CAGE_W / 2 - count.w / 2, PAD + SHOT_H - 30);
+    items.push(count.c);
+    x += CAGE_W + PAD;
   }
 
   const prizes = prizeCards(scene, p, m);

@@ -45,6 +45,8 @@ export class ObjectiveState {
   private timer = FIRST_VEHICLE;
   private rushing = false;
   private destroyed = false;
+  /** Cats freed so far (rescue missions). */
+  private cats = 0;
 
   /** Seconds to each nest's next spawn, by target id. */
   private nestTimers = new Map<number, number>();
@@ -87,6 +89,8 @@ export class ObjectiveState {
     const o = this.objective;
     if (o.kind === 'protect') return this.destroyed;
     if (o.kind === 'evacuate') return this.lost > o.vehicles - o.mustSave;
+    // A rescue is decided when the waves are over: too few cats freed by then and it is lost.
+    if (o.kind === 'rescue') return this.rushing && this.cats < o.cats;
     return false;
   }
 
@@ -95,6 +99,11 @@ export class ObjectiveState {
     const o = this.objective;
     if (o.kind === 'nests') return this.nestsLeft > 0;
     return o.kind === 'evacuate' && this.saved + this.lost < o.vehicles;
+  }
+
+  /** Cats freed so far (the battle's CatRescue tells it). */
+  setCats(n: number): void {
+    this.cats = n;
   }
 
   /** The waves are over: send the waiting vehicles now. */
@@ -160,13 +169,14 @@ export class ObjectiveState {
   }
 
   /** For the results: protected asset health, or vehicles saved. */
-  summary(): { assetFraction?: number; saved?: number; vehicles?: number } {
+  summary(): { assetFraction?: number; saved?: number; vehicles?: number; cats?: number } {
     const o = this.objective;
     if (o.kind === 'protect') {
       const t = this.targets[0];
       return { assetFraction: t ? t.hp / t.max : 0 };
     }
     if (o.kind === 'evacuate') return { saved: this.saved, vehicles: o.vehicles };
+    if (o.kind === 'rescue') return { cats: this.cats };
     return {};
   }
 
@@ -178,6 +188,7 @@ export class ObjectiveState {
       return `${t.name} ${Math.ceil((t.hp / t.max) * 100)}%`;
     }
     if (o.kind === 'nests') return `FOG NESTS LEFT ${this.nestsLeft}/${o.count}`;
+    if (o.kind === 'rescue') return `CATS FREED ${this.cats}/${o.cats}`;
     if (o.kind === 'evacuate') {
       const bus = this.targets.find((t) => t.alive);
       const onRoad = bus ? `  ·  ON THE ROAD ${Math.ceil((bus.hp / bus.max) * 100)}%` : '';

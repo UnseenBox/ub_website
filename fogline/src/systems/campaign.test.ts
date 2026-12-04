@@ -32,7 +32,8 @@ import { buildCatalog } from './Shop';
 
 const win = (over: Partial<MissionResult> = {}): MissionResult => ({
   victory: true, wavesCleared: 3, totalWaves: 3, kills: 60, headshots: 100, accuracy: 0.6,
-  bunkerFraction: 0.8, supportsUsed: [], earned: 3000, assetFraction: 1, saved: 4, vehicles: 4, ...over,
+  // A perfect win brings every cat home (rescue battles star on cats, not the bunker).
+  bunkerFraction: 0.8, supportsUsed: [], earned: 3000, assetFraction: 1, saved: 4, vehicles: 4, cats: 999, taken: 0, ...over,
 });
 
 class MemoryStore implements KeyValueStore {
@@ -156,7 +157,7 @@ describe('what a win leads to', () => {
   const finale = MISSIONS.filter((m) => m.act === 1)[8];
 
   it('names the monsters a mission brings that nothing before it did', () => {
-    expect(freshEnemies(m2)).toEqual(['stalker']);
+    expect(freshEnemies(m2)).toEqual(['stalker', 'snatcher']);
     expect(freshEnemies(MISSIONS[3])).toEqual(['brute']);
     expect(freshEnemies(MISSIONS[4])).toEqual([]);
     expect(freshEnemies(finale)).toEqual(['colossus']);
@@ -392,12 +393,12 @@ describe('campaign progress', () => {
     expect(nextUnlockHint(p)).toBeNull();
     expect(missionAfter(MISSIONS[MISSIONS.length - 1].id)).toBeNull();
     expect(gunsForSale(p)).toEqual(['m4', 'shotgun', 'tesla', 'm249', 'm82', 'm32']);
-    expect([...p.recruits].sort()).toEqual(['brick', 'dot', 'kestrel', 'mara', 'rook', 'vesna']);
+    expect([...p.recruits].sort()).toEqual(['brick', 'diesel', 'dot', 'kestrel', 'mara', 'rook', 'vesna']);
   });
 
   it('Act 2 needs enough Act 1 stars, not just the boss', () => {
     const p = defaultProfile();
-    for (const m of MISSIONS.filter((x) => x.act === 1)) applyResult(p, m, win({ headshots: 0, bunkerFraction: 0.1, assetFraction: 0, saved: 0 }));
+    for (const m of MISSIONS.filter((x) => x.act === 1)) applyResult(p, m, win({ headshots: 0, bunkerFraction: 0.1, assetFraction: 0, saved: 0, taken: 1 }));
     expect(starsBeforeAct(p, 2)).toBe(9);
     expect(isMissionUnlocked(p, 'a2m1')).toBe(false);
     expect(actOpen(p, 2)).toBe(false);
@@ -670,26 +671,26 @@ describe('Act 2 enemies', () => {
 
 describe('squad', () => {
   it('a recruit joins on a first clear, takes a window, and opens the Barracks', () => {
-    const p = wonThrough(9);
+    expect(focusUnlocked(wonThrough(9))).toBe(true);
+    const p = wonThrough(2);
     expect(barracksOpen(p)).toBe(false);
-    expect(focusUnlocked(p)).toBe(true);
-    const o = applyResult(p, missionById('a2m1')!, win());
+    const o = applyResult(p, missionById('a1m3')!, win());
     expect(o.unlockedRecruits).toEqual(['dot']);
     expect(p.squad).toEqual(['dot']);
     expect(p.recruitLevels.dot).toBe(1);
     expect(barracksOpen(p)).toBe(true);
   });
 
-  it('a mission lends its recruit on top of the squad', () => {
+  it('no mission lends a recruit: soldiers join from their gold cages', () => {
     const p = wonThrough(11);
     const a = missionArsenal(p, missionById('a2m3')!);
     expect(a.squad.map((s) => s.id)).toEqual(['dot', 'mara']);
-    expect(a.lent.has('recruit:mara')).toBe(true);
+    expect([...a.lent].some((x) => x.startsWith('recruit:'))).toBe(false);
   });
 
   it('training costs Supplies and stops at the max; only two can hold the windows', () => {
     const p = wonThrough(14);
-    expect([...p.recruits].sort()).toEqual(['brick', 'dot', 'mara']);
+    expect([...p.recruits].sort()).toEqual(['brick', 'diesel', 'dot', 'kestrel', 'mara']);
     expect(p.squad).toHaveLength(SQUAD_SLOTS);
     p.supplies = 100_000;
     const before = playerPower(p);
@@ -764,5 +765,22 @@ describe('monsters', () => {
   it('move an old save’s contract to the monster that took its place', () => {
     const meta = parseMeta({ daily: { day: '2026-11-26', contracts: [{ kind: 'enemy', param: 'runner', target: 35, progress: 4, reward: 70 }] } });
     expect(meta.daily.contracts[0]).toMatchObject({ param: 'hollow_hound', progress: 4 });
+  });
+});
+
+describe('mounted battles', () => {
+  it('a3m3 is flown and a5m3 is driven', () => {
+    expect(missionById('a3m3')!.modifiers?.mount).toBe('chopper');
+    expect(missionById('a5m3')!.modifiers?.mount).toBe('truck');
+  });
+
+  it('no mission still uses the chopper flag', () => {
+    for (const m of MISSIONS) expect('chopper' in (m.modifiers ?? {}), m.id).toBe(false);
+  });
+
+  it('a mounted battle takes no squad', () => {
+    const p = defaultProfile();
+    p.recruits = ['dot']; p.squad = ['dot'];
+    expect(missionArsenal(p, missionById('a5m3')!).squad).toEqual([]);
   });
 });

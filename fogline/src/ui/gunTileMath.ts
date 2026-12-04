@@ -17,7 +17,8 @@ const FRAME: Record<string, { cx: number; cy: number; side: number }> = {
 
 /** The square of a gun's picture that frames the gun, in the picture's own pixels. */
 export function gunCrop(id: string, width: number, height: number): { x: number; y: number; side: number } {
-  const f = FRAME[id] ?? { cx: 0.55, cy: 0.45, side: 0.55 };
+  // A cat soldier's portrait is shown whole.
+  const f = FRAME[id] ?? (id.startsWith('cat_') ? { cx: 0.5, cy: 0.5, side: 1 } : { cx: 0.55, cy: 0.45, side: 0.55 });
   const side = Math.min(width, height, Math.round(width * f.side));
   const within = (middle: number, size: number): number => Math.round(Math.max(0, Math.min(size - side, middle - side / 2)));
   return { x: within(width * f.cx, width), y: within(height * f.cy, height), side };

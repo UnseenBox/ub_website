@@ -1,4 +1,5 @@
 import { questById, type SideQuest } from '../data/quests';
+import { ACT_MAPS } from '../data/actCards';
 import { relicById, toolById } from '../data/tools';
 import { REPLAY_SHARE, questDone, questsOnMap } from '../systems/Quests';
 import Phaser from 'phaser';
@@ -8,7 +9,7 @@ import { VIEWS, viewFor } from '../data/viewpoints';
 import { makeCanvas, mulberry32, rand } from '../rendering/CanvasUtil';
 import {
   actOpen, acts, barracksOpen, currentAct, gunStatus, gunsForSale, isMissionUnlocked, isWon, needsLoadout, nextMission, playerPower,
-  starTotals, starsBeforeAct, threatRating, VETERAN, veteranMedals, veteranOpen, workshopOpen,
+  meridianHeld, starTotals, starsBeforeAct, threatRating, VETERAN, veteranMedals, veteranOpen, workshopOpen,
 } from '../systems/Campaign';
 import { profile } from '../systems/Profile';
 import { telemetry } from '../portal/telemetry';
@@ -33,64 +34,6 @@ export interface MapData {
   /** Radio lines after a win: one short line at a time while the fog lifts. */
   debrief?: { who: string; text: string }[];
 }
-
-/** Each act's map: its title and the intro card shown the first time it opens. */
-const ACT_MAPS: Record<number, { title: string; headline: string; card: string[] }> = {
-  1: {
-    title: 'HARLOW VALLEY',
-    headline: 'The fog is moving. Hold the Fogline.',
-    card: [
-      'Three weeks ago something went wrong at Meridian Station, at the head of Harlow Valley.',
-      'A grey fog rolled out of it. Wherever it touches, the dead get up and walk.',
-      '',
-      'The army threw a chain of bunkers across the valley to stop it. The soldiers call it the Fogline.',
-      'You are Warden, the last gunner on a failing line. Hold it while the valley gets out.',
-    ],
-  },
-  2: {
-    title: 'MILLBROOK',
-    headline: 'The line moves forward, into the town.',
-    card: [
-      'The farm line held, and Dr. Varga found something: when enough of the dead fall, the fog thins.',
-      'Command has stopped retreating. Today the Fogline moves forward, into Millbrook.',
-      '',
-      'Survivors are joining the line. Post them at the side windows and train them in the Barracks.',
-      'New dead walk here: spitters, screamers and worse. Something is singing on the river.',
-    ],
-  },
-  3: {
-    title: 'MERIDIAN',
-    headline: 'The Heart is the source. Push to the gate.',
-    card: [
-      'Dr. Varga has told the truth: Meridian grew the fog, to clean up battlefields. It learned to raise them.',
-      'At its centre is the first culture: the Heart. All of the fog comes from it.',
-      '',
-      'The valley is being evacuated by rail. Kestrel is flying again. Dot is building attachments for your guns.',
-      'The dead here are changing: Stalkers, and worse. Push through the quarry and the yard to the gate.',
-    ],
-  },
-  4: {
-    title: 'THE NORTH COAST',
-    headline: 'The spores came north. Burn the Bloom.',
-    card: [
-      'The Heart is dead, but its spores rode the river down to the sea. Saltmarsh harbour woke up last night.',
-      'Lurkers wait in the mud. Wraiths come in on the spray. Storms roll in off the water.',
-      '',
-      'Somewhere up the coast, at Fort Ashby, the Heart\'s last seed is flowering.',
-      'The Fogline moves north. One more push, Warden.',
-    ],
-  },
-  5: {
-    title: 'THE HIGH PASS',
-    headline: 'The fog went over the mountains. Stop it there.',
-    card: [
-      'The coast is clean, but the summit village of Hochfeld has stopped answering.',
-      'What was left of the fog climbed the pass, and everything that walks in it is climbing too.',
-      '',
-      'Beyond the pass are the cities. There is nowhere to fall back to.',
-    ],
-  },
-};
 
 const MAP_TEXTURE = 'valley_map';
 const actMissions = (act: number): MissionDef[] => MISSIONS.filter((m) => m.act === act);
@@ -145,10 +88,14 @@ export class MapScene extends Phaser.Scene {
     this.fog = this.add.renderTexture(-BLEED.x, 0, PANEL_X + BLEED.x, VIEW.height + BLEED.y).setOrigin(0);
     this.brush = this.make.image({ key: FOG_BRUSH, add: false });
     this.paintFog(p, data.reveal);
-    // The source of the fog shows faintly through it: the far goal of the campaign.
-    if (this.act < 3) this.add.text(MERIDIAN.x, MERIDIAN.y, '☣', { fontFamily: STENCIL, fontSize: '30px', color: '#d8c8a0' }).setOrigin(0.5).setAlpha(0.55);
+    // Meridian glows through the fog at the head of the valley, with the cats it still holds:
+    // the goal of the whole campaign.
+    const held = meridianHeld(p);
     if (this.act < 3) {
-      const label = this.add.text(MERIDIAN.x, MERIDIAN.y + 26, 'MERIDIAN STATION', { fontFamily: MONO, fontSize: '17px', color: '#d8d0b0' }).setOrigin(0.5).setAlpha(0.6);
+      const glow = this.add.image(MERIDIAN.x, MERIDIAN.y + 4, 'glow').setTint(0xffb040).setBlendMode(Phaser.BlendModes.ADD).setDisplaySize(130, 130).setAlpha(0.45);
+      this.tweens.add({ targets: glow, alpha: 0.2, yoyo: true, repeat: -1, duration: 1400, ease: 'Sine.InOut' });
+      this.add.image(MERIDIAN.x, MERIDIAN.y + 14, 'cage_closed').setOrigin(0.5, 1).setDisplaySize(40, 40).setAlpha(0.9);
+      const label = this.add.text(MERIDIAN.x, MERIDIAN.y + 30, `MERIDIAN · ${held} CATS HELD`, { fontFamily: MONO, fontSize: '16px', color: '#ffe2a0' }).setOrigin(0.5).setAlpha(0.9);
       // Kept clear of the side panel.
       label.x = Math.min(label.x, PANEL_X - 8 - label.width / 2);
     }
@@ -158,6 +105,8 @@ export class MapScene extends Phaser.Scene {
     const title = text(this, 18, 27, ACT_MAPS[this.act]?.title ?? 'THE VALLEY', { size: 28, font: STENCIL }).setOrigin(0, 0.5);
     this.drawActTabs(p, 36 + title.width);
     const totals: Part[] = [
+      chip(this, { icon: 'cat', iconColor: C.gold, text: `${p.cats.total}`, size: 18 }),
+      ...(this.act >= 3 && held > 0 ? [chip(this, { icon: 'lock', text: `${held} HELD`, size: 18 })] : []),
       chip(this, { icon: 'star', text: `${starTotals(p).earned}`, tone: 'gold', size: 18 }),
       chip(this, { icon: 'crate', iconColor: C.brass, text: `${p.supplies}`, size: 18 }),
     ];
@@ -387,7 +336,7 @@ export class MapScene extends Phaser.Scene {
     const name = add(text(this, x, y, m.name.toUpperCase(), { size: 38, font: STENCIL, wrap: w }));
     y += name.height + 4;
     // Where this one is fought from.
-    const place = add(text(this, x, y, m.modifiers?.chopper ? 'HELICOPTER DOOR' : VIEWS[viewFor(m)].name, { size: 15, color: C.soft, bold: true, spacing: 2 }));
+    const place = add(text(this, x, y, m.modifiers?.mount === 'chopper' ? 'HELICOPTER DOOR' : m.modifiers?.mount === 'truck' ? 'TRUCK TURRET' : VIEWS[viewFor(m)].name, { size: 15, color: C.soft, bold: true, spacing: 2 }));
     y += place.height + 10;
 
     const objective: IconName = m.objective.kind === 'hold' ? 'shield' : m.objective.kind === 'protect' ? 'mast'

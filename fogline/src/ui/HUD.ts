@@ -16,7 +16,8 @@ import { GunTile } from './gunTile';
 import {
   C, STENCIL, actionCard, centreRow, chip, css, flowRow, keycap, meter, radioChip, row, text, type Part, type Tone,
 } from './kit';
-import { appendLog, clipWords, tagStyle, wordCount, type StripChip } from './messages';
+import { appendLog, catSpeaker, clipWords, tagStyle, wordCount, type StripChip } from './messages';
+import { audio } from '../audio/AudioManager';
 import { enemyPortrait } from './portraits';
 import type { EnemyDef } from '../data/enemies';
 
@@ -340,7 +341,7 @@ export class HUD {
     if (key === this.stripKey) return;
     this.stripKey = key;
     for (const p of this.stripRow) p.c.destroy();
-    this.stripRow = chips.map((c) => chip(this.scene, { icon: c.icon, text: c.text, tone: c.tone, size: 22 }));
+    this.stripRow = chips.map((c) => chip(this.scene, { icon: c.icon, text: c.text, tone: c.tone, size: c.size === 'big' ? 34 : 22 }));
     if (total > 0) this.stripRow.push(chip(this.scene, { pips: { n: total, on: w.wave }, size: 22 }));
     else if (w.wave > 0) this.stripRow.push(chip(this.scene, { icon: 'wave', text: `${w.wave}`, size: 22 }));
     // Every chip the same height, so the strip reads as one row.
@@ -447,6 +448,8 @@ export class HUD {
     const stripLeft = VIEW.centerX - (this.stripWidth || 340) / 2;
     const wrap = Phaser.Math.Clamp(stripLeft - 26 - 124, 200, 430);
     const part = radioChip(this.scene, line.who, shown, wrap);
+    // A cat soldier's line comes with a little meow (or a purr, now and then).
+    if (catSpeaker(line.who)) audio.play(Math.random() < 0.3 ? 'purr' : 'meow', { volume: 0.25, rate: 0.9 + Math.random() * 0.3 });
     // On touch screens the pause and shop buttons own the top left corner.
     part.c.setPosition(22, this.d.touch() ? 86 : 22).setDepth(DEPTH.banner + 1);
     this.radioBox = part.c;

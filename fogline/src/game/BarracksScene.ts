@@ -8,9 +8,10 @@ import { icon, type IconName } from '../ui/icons';
 import { C, STENCIL, box, chip, css, meter, portraitTexture, pushButton, row, text, type Part } from '../ui/kit';
 import { backdrop } from '../rendering/Margins';
 import { VIEW } from './config';
+import { CURRENCY } from '../ui/currency';
 
 const ROLE_ICON: Record<RecruitRole, IconName> = {
-  engineer: 'wrench', sniper: 'head', gunner: 'bullet', pilot: 'heli', grenadier: 'blast', mortar: 'orbital',
+  engineer: 'wrench', sniper: 'head', gunner: 'bullet', pilot: 'heli', grenadier: 'blast', mortar: 'orbital', driver: 'truck',
 };
 
 /** The Barracks: train the squad with Supplies and post two of them at the side windows. */
@@ -111,7 +112,7 @@ export class BarracksScene extends Phaser.Scene {
       this.msg.setText('TRAINING COMPLETE').setColor(css(C.green));
     } else {
       audio.play('deny', { volume: 0.6 });
-      this.msg.setText(result === 'supplies' ? 'NOT ENOUGH SUPPLIES' : 'CANNOT TRAIN').setColor(css(C.red));
+      this.msg.setText(result === 'supplies' ? `NOT ENOUGH ${CURRENCY.label}` : 'CANNOT TRAIN').setColor(css(C.red));
     }
     this.draw();
   }
