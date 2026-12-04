@@ -20,7 +20,8 @@ import { CRAZY } from '../portal/flags';
 import type { IntroData } from '../data/storyBeats';
 
 /** The size of a menu entry, and the gap between entries. */
-const ENTRY = { x: 690, y: 150, w: 380, h: 60, step: 72 } as const;
+// On the right, so the caged cats on the left and the zombies in the middle of the painting stay in view.
+const ENTRY = { x: 872, y: 150, w: 380, h: 60, step: 72 } as const;
 
 interface Entry {
   label: string;
@@ -79,7 +80,7 @@ export class MenuScene extends Phaser.Scene {
     buildScreenFx(this);
 
     // The painting covers the whole screen, whatever its shape, and drifts a little with the pointer.
-    // The cat painting once it is supplied; the bunker painting until then.
+    // The caged cats at the broken farm (src/assets/cats/menu_bg_cats.webp); the bunker painting if absent.
     this.art = this.add.image(0, 0, hasRealPicture(this.textures, 'menu_bg_cats') ? 'menu_bg_cats' : MENU_BG_TEXTURE).setOrigin(0);
     const cover = (): void => {
       const k = Math.max(SCREEN.width / VIEW.width, SCREEN.height / VIEW.height);
@@ -92,7 +93,8 @@ export class MenuScene extends Phaser.Scene {
     cover();
     this.scale.on(Phaser.Scale.Events.RESIZE, cover);
     this.events.once('shutdown', () => this.scale.off(Phaser.Scale.Events.RESIZE, cover));
-    backdrop(this, 0x000000, 0.3);
+    // Only lightly darkened: the painting is the menu's selling point.
+    backdrop(this, 0x000000, 0.14);
 
     // A soft haze drifts over the painting, and the whole picture is pushed down a little.
     this.haze = this.add.tileSprite(-BLEED.x, -BLEED.y, MAX_SCREEN.width, MAX_SCREEN.height, 'clouds')
@@ -104,7 +106,7 @@ export class MenuScene extends Phaser.Scene {
     this.buildCorners();
 
     if (isTestMode()) {
-      this.add.text(VIEW.centerX, 430, 'TEST MODE — ALL WEAPONS & GEAR UNLOCKED', {
+      this.add.text(VIEW.centerX, 700, 'TEST MODE — ALL WEAPONS & GEAR UNLOCKED', {
         fontFamily: MONO, fontSize: '17px', color: '#c8a040', stroke: '#000', strokeThickness: 3,
       }).setOrigin(0.5);
     }
@@ -219,8 +221,18 @@ export class MenuScene extends Phaser.Scene {
     const channel = text(this, 26, 22, '● CH 03 · FOGLINE NET', { size: 13, color: C.threat, bold: true, font: MONO });
     this.tweens.add({ targets: channel, alpha: 0.35, duration: 900, yoyo: true, repeat: -1 });
     // The title: the menu picture carries no logo, so the name is set here, over the sky.
-    text(this, 60, 118, 'FOG LINE', { size: 96, font: STENCIL, color: C.title });
-    this.add.rectangle(64, 232, 360, 3, C.brass).setOrigin(0, 0.5);
+    const title = text(this, 60, 118, 'FOG LINE', { size: 96, font: STENCIL, color: C.title });
+    const underline = this.add.rectangle(64, 232, 360, 3, C.brass).setOrigin(0, 0.5);
+    // Held to the top of the screen, so on a tall screen the name stays in the sky above the cage.
+    const head = this.add.container(0, 0, [channel, title, underline]);
+    const totalsRow = this.add.container(0, 0).setDepth(10);
+    const lift = (): void => {
+      head.setY(-SCREEN.my);
+      totalsRow.setY(-SCREEN.my);
+    };
+    lift();
+    this.scale.on(Phaser.Scale.Events.RESIZE, lift);
+    this.events.once('shutdown', () => this.scale.off(Phaser.Scale.Events.RESIZE, lift));
     if (played) {
       const totals = [
         chip(this, { icon: 'star', text: `${starTotals(save).earned}`, tone: 'gold', size: 20 }),
@@ -230,7 +242,7 @@ export class MenuScene extends Phaser.Scene {
       if (waiting) totals.push(chip(this, { icon: 'radio', iconColor: C.red, text: `${waiting}`, tone: 'red', size: 20 }));
       let tx = VIEW.width - 22 - totals.reduce((w, t) => w + t.w + 8, -8);
       for (const t of totals) {
-        t.c.setPosition(tx, 22).setDepth(10);
+        totalsRow.add(t.c.setPosition(tx, 22));
         tx += t.w + 8;
       }
     }
