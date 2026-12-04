@@ -6,14 +6,15 @@
 
 import Phaser from 'phaser';
 import { audio } from '../audio/AudioManager';
-import { BEATS, type BeatFrame, type BeatId, type IntroData, type PanelDef, beatSeconds, panelShot, shotTransform } from '../data/storyBeats';
-import { BUBBLE, bubbleLayout } from '../ui/bubbleLayout';
+import { BEATS, type BeatFrame, type BeatId, type IntroData, beatSeconds, panelShot, shotTransform } from '../data/storyBeats';
+import { hasRealPicture } from '../rendering/CatPlaceholders';
 import { profile } from '../systems/Profile';
 import { telemetry } from '../portal/telemetry';
 import { icon } from '../ui/icons';
 import { C, STENCIL, text } from '../ui/kit';
 import { VIEW } from './config';
 import { comicPanels, type Panel } from './comicLayout';
+import { type Stage, buildStage } from './introStage';
 import { BLEED, MAX_SCREEN } from './screen';
 
 /** Seconds two pages overlap. */
@@ -31,14 +32,15 @@ interface PanelView {
   revealed: boolean;
   cover: Phaser.GameObjects.Rectangle;
   base: number;
-  /** The speech bubble that pops in with the panel, if it has one. */
-  bubble: Phaser.GameObjects.Container | null;
 }
 
 interface Page {
   root: Phaser.GameObjects.Container;
   frame: BeatFrame;
   panels: PanelView[];
+  /** The live scene, and whether its sound word has burst yet. */
+  stage?: Stage;
+  said?: boolean;
 }
 
 export class IntroScene extends Phaser.Scene {
@@ -127,17 +129,16 @@ export class IntroScene extends Phaser.Scene {
 
   /** One page: the black gutter, each panel's picture with its ink border and halftone, and the caption bar. */
   private buildPage(frame: BeatFrame, depth: number): Page {
+    // A live scene plays the page, unless a supplied picture has taken its place.
+    if (frame.vignette && !hasRealPicture(this.textures, frame.key)) return this.buildLivePage(frame, depth);
     const root = this.add.container(0, 0).setDepth(depth);
     root.add(this.add.rectangle(-BLEED.x, -BLEED.y, MAX_SCREEN.width, MAX_SCREEN.height, INK));
     const boxes = comicPanels(frame.panels, VIEW.width, VIEW.height, GUTTER);
-    // Each panel shows its own moment (the storyboard), or the page's picture cut by its camera.
-    const defs: PanelDef[] = frame.storyboard ?? boxes.map((_, i) => ({ key: frame.key, shot: panelShot(frame, i) }));
+    const src = this.textures.get(frame.key).getSourceImage() as { width: number; height: number };
     const panels: PanelView[] = boxes.map((box, i) => {
-      const def = defs[i];
-      const src = this.textures.get(def.key).getSourceImage() as { width: number; height: number };
       const mask = this.make.graphics({}, false);
       mask.fillStyle(0xffffff).fillRect(box.x, box.y, box.w, box.h);
-      const img = this.add.image(box.x, box.y, def.key).setOrigin(0.5);
+      const img = this.add.image(box.x, box.y, frame.key).setOrigin(0.5);
       img.setMask(mask.createGeometryMask());
       const dots = this.add.tileSprite(box.x, box.y, box.w, box.h, HALFTONE).setOrigin(0).setAlpha(0.16);
       dots.setMask(mask.createGeometryMask());
@@ -146,11 +147,9 @@ export class IntroScene extends Phaser.Scene {
       ink.lineStyle(2, PAPER, 0.85).strokeRect(box.x + 5, box.y + 5, box.w - 10, box.h - 10);
       const cover = this.add.rectangle(box.x, box.y, box.w, box.h, 0xffffff, 0).setOrigin(0);
       root.add([img, dots, ink, cover]);
-      const bubble = def.bubble ? this.makeBubble(box, def.bubble) : null;
-      if (bubble) root.add(bubble);
-      const view: PanelView = { box, img, start: (i * frame.seconds) / boxes.length, revealed: false, cover, base: 1, bubble };
+      const view: PanelView = { box, img, start: (i * frame.seconds) / boxes.length, revealed: false, cover, base: 1 };
       // The picture is scaled to its panel from its first shot; the page moves it from there.
-      const t = shotTransform(def.shot, src.width, src.height, box.w, box.h);
+      const t = shotTransform(panelShot(frame, i), src.width, src.height, box.w, box.h);
       img.setPosition(box.x + t.x, box.y + t.y).setScale(t.scale);
       view.base = t.scale;
       return view;
@@ -160,9 +159,21 @@ export class IntroScene extends Phaser.Scene {
     return { root, frame, panels };
   }
 
+  /** A page acted out live: the scene, an ink frame round it and the narration. */
+  private buildLivePage(frame: BeatFrame, depth: number): Page {
+    const stage = buildStage(this, frame.vignette!);
+    const root = this.add.container(0, 0, [stage.root]).setDepth(depth);
+    const ink = this.add.graphics();
+    ink.lineStyle(GUTTER * 2, INK, 1).strokeRect(0, 0, VIEW.width, VIEW.height);
+    ink.lineStyle(2, PAPER, 0.85).strokeRect(GUTTER + 4, GUTTER + 4, VIEW.width - 2 * (GUTTER + 4), VIEW.height - 2 * (GUTTER + 4));
+    root.add([ink, this.makeNarration({ x: GUTTER + 8, y: GUTTER + 8, w: VIEW.width - 4 * GUTTER, h: 200 }, frame.caption)]);
+    stage.update(0);
+    return { root, frame, panels: [], stage, said: false };
+  }
+
   /** A comic narration box: yellow, inked, with a hard shadow, in the top left of a panel. */
   private makeNarration(box: Panel, caption: string): Phaser.GameObjects.Container {
-    const t = text(this, 0, 0, caption, { size: 20, bold: true, color: 0x16120f, wrap: Math.min(box.w - 80, 520) }).setOrigin(0);
+    const t = text(this, 0, 0, caption, { size: 28, bold: true, color: 0x16120f, wrap: Math.min(box.w - 80, 760) }).setOrigin(0);
     const w = Math.ceil(t.width + 28), h = Math.ceil(t.height + 20);
     t.setPosition(14, 10);
     const g = this.add.graphics();
@@ -172,24 +183,19 @@ export class IntroScene extends Phaser.Scene {
     return this.add.container(box.x + 18, box.y + 18, [g, t]).setDepth(5);
   }
 
-  /** A speech bubble in the top right of a panel: paper, ink border and shadow, a tail pointing down and left. */
-  private makeBubble(box: Panel, b: { who: string; text: string }): Phaser.GameObjects.Container {
-    const laid = bubbleLayout(b.text, Math.min(box.w * 0.62, 460), 12);
-    const name = text(this, BUBBLE.pad, 12, b.who, { size: 15, bold: true, color: 0xb8321f, spacing: 2 }).setOrigin(0);
-    const body = text(this, BUBBLE.pad, 12 + name.height, laid.lines.join('\n'), { size: 20, font: '"Segoe UI", system-ui, sans-serif', color: 0x16120f }).setOrigin(0);
-    const w = Math.ceil(Math.max(name.width, body.width) + BUBBLE.pad * 2), h = Math.ceil(name.height + body.height + 24);
-    const g = this.add.graphics();
-    g.fillStyle(INK, 1).fillRoundedRect(5, 5, w, h, 16);
-    g.fillStyle(PAPER, 1).fillRoundedRect(0, 0, w, h, 16);
-    g.lineStyle(3, INK, 1).strokeRoundedRect(0, 0, w, h, 16);
-    g.fillStyle(PAPER, 1).fillTriangle(24, h - 2, 58, h - 2, 18, h + 30);
-    g.lineStyle(3, INK, 1).lineBetween(24, h, 18, h + 30).lineBetween(18, h + 30, 58, h);
-    return this.add.container(box.x + box.w - w - 22, box.y + 26, [g, name, body]).setDepth(6).setAlpha(0).setScale(0.6);
-  }
-
   /** Reveals each panel when its time comes, then moves its picture: a pan over one panel, a slow push in over several. */
   private animate(page: Page, t: number): void {
     const { frame } = page;
+    if (page.stage) {
+      page.stage.update(t);
+      if (!page.said && frame.word && t >= page.stage.wordAt) {
+        page.said = true;
+        // Under the title on the last page, so they do not collide.
+        this.burst(page, frame.word, VIEW.width * 0.7, VIEW.height * (frame.title ? 0.52 : 0.3));
+        this.cameras.main.shake(140, 0.003);
+      }
+      return;
+    }
     page.panels.forEach((p, i) => {
       if (!p.revealed && t >= p.start) this.reveal(page, p, i);
       if (!p.revealed) return;
@@ -214,13 +220,16 @@ export class IntroScene extends Phaser.Scene {
     this.tweens.add({ targets: p.cover, alpha: { from: 0.9, to: 0 }, duration: 220 });
     this.tweens.add({ targets: p.img, scale: { from: p.base * 1.12, to: p.base }, duration: 280, ease: 'Cubic.Out' });
     this.cameras.main.shake(120, 0.002);
-    if (p.bubble) this.tweens.add({ targets: p.bubble, alpha: 1, scale: 1, duration: 260, delay: 420, ease: 'Back.Out' });
     const word = i === 0 ? page.frame.word : undefined;
     if (!word) return;
-    const burst = text(this, p.box.x + p.box.w * 0.5, p.box.y + p.box.h * 0.3, word, { size: 84, font: STENCIL, color: C.title, shadow: 8 })
-      .setOrigin(0.5).setRotation(-0.12).setScale(0.3).setDepth(10);
-    page.root.add(burst);
-    this.tweens.add({ targets: burst, scale: 1.1, duration: 200, ease: 'Back.Out', onComplete: () => this.tweens.add({ targets: burst, scale: 1, duration: 120 }) });
+    this.burst(page, word, p.box.x + p.box.w * 0.5, p.box.y + p.box.h * 0.3);
+  }
+
+  /** A sound word bursting into the page. */
+  private burst(page: Page, word: string, x: number, y: number): void {
+    const t = text(this, x, y, word, { size: 84, font: STENCIL, color: C.title, shadow: 8 }).setOrigin(0.5).setRotation(-0.12).setScale(0.3).setDepth(10);
+    page.root.add(t);
+    this.tweens.add({ targets: t, scale: 1.1, duration: 200, ease: 'Back.Out', onComplete: () => this.tweens.add({ targets: t, scale: 1, duration: 120 }) });
   }
 
   private showTitle(word: string): void {

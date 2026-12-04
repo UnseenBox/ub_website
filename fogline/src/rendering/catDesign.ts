@@ -40,7 +40,7 @@ export const LOOKS: Record<string, CatLook> = {
 };
 
 /** The runners, a to d: ginger, grey tabby, black, white with brown patches. */
-const RUNNERS: CatLook[] = [
+export const RUNNERS: CatLook[] = [
   { coat: '#d17a2e', pale: '#f0b77a', dark: '#8a4a18', eyes: '#f0cf4a', pattern: 'tabby' },
   { coat: '#8b8d8a', pale: '#c9cbc6', dark: '#4e504d', eyes: '#f0cf4a', pattern: 'tabby' },
   { coat: '#1d1d1f', pale: '#3a3a3e', dark: '#0b0b0c', eyes: '#f0cf4a', pattern: 'solid' },
@@ -68,6 +68,12 @@ export function designFor(key: string): Design | null {
   const portrait = /^portrait_(\w+)$/.exec(key);
   if (portrait && LOOKS[portrait[1]]) return { kind: 'portrait', id: portrait[1] };
   return null;
+}
+
+/** A cage's bars and lock with nobody drawn inside: live cats are drawn behind it in battle. */
+export function paintCageBars(g: CanvasRenderingContext2D, w: number, h: number, gold: boolean): void {
+  g.clearRect(0, 0, w, h);
+  cage(g, w, h, gold ? 'gold' : 'closed', true);
 }
 
 /** Paints the designed picture for `a` into `g`. Returns false when the key has no design. */
@@ -117,7 +123,13 @@ function outlined(g: CanvasRenderingContext2D, fill: string, lw = 1.4): void {
 }
 
 /** A head facing the viewer, with ears, eyes, nose, and whatever its gear sits on. */
-function head(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, L: CatLook, gear: string[] = [], flat = false): void {
+/** A face's expression: eyes open, shut in a blink, shut happily, or wide; mouth open for a meow. */
+export interface Face {
+  eyes?: 'open' | 'blink' | 'happy' | 'wide';
+  mouth?: boolean;
+}
+
+export function head(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, L: CatLook, gear: string[] = [], flat = false, face: Face = {}): void {
   // Hood and helmet go behind the ears and the face.
   if (gear.includes('hood')) {
     g.beginPath();
@@ -190,10 +202,21 @@ function head(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, L:
   }
   g.restore();
   // Eyes: lit, with slit pupils.
+  const big = face.eyes === 'wide' ? 1.25 : 1;
   for (const s of [-1, 1]) {
     const ex = cx + s * r * 0.42, ey = cy - r * 0.08;
+    if (face.eyes === 'blink' || face.eyes === 'happy') {
+      // Shut: a curve, bent up when happy.
+      g.strokeStyle = INK;
+      g.lineWidth = r * 0.09;
+      g.beginPath();
+      g.moveTo(ex - r * 0.2, ey);
+      g.quadraticCurveTo(ex, ey + (face.eyes === 'happy' ? -r * 0.2 : r * 0.08), ex + r * 0.2, ey);
+      g.stroke();
+      continue;
+    }
     g.beginPath();
-    g.ellipse(ex, ey, r * 0.22, r * 0.2, 0, 0, Math.PI * 2);
+    g.ellipse(ex, ey, r * 0.22 * big, r * 0.2 * big, 0, 0, Math.PI * 2);
     g.fillStyle = s > 0 && L.eyeRight ? L.eyeRight : L.eyes;
     g.fill();
     g.strokeStyle = INK;
@@ -224,6 +247,11 @@ function head(g: CanvasRenderingContext2D, cx: number, cy: number, r: number, L:
   g.moveTo(cx, cy + r * 0.29);
   g.quadraticCurveTo(cx + r * 0.12, cy + r * 0.4, cx + r * 0.22, cy + r * 0.34);
   g.stroke();
+  if (face.mouth) {
+    g.beginPath();
+    g.ellipse(cx, cy + r * 0.46, r * 0.15, r * 0.13, 0, 0, Math.PI * 2);
+    inked(g, '#7a2626', r * 0.05);
+  }
   // Whiskers.
   g.lineWidth = r * 0.03;
   for (const s of [-1, 1]) {
@@ -610,7 +638,7 @@ function runningCat(g: CanvasRenderingContext2D, L: CatLook, phase: number, hidi
 
 // ---------- cages ----------
 
-function cage(g: CanvasRenderingContext2D, w: number, h: number, state: 'closed' | 'open' | 'gold' | 'carried'): void {
+function cage(g: CanvasRenderingContext2D, w: number, h: number, state: 'closed' | 'open' | 'gold' | 'carried', empty = false): void {
   const gold = state === 'gold';
   const bar = gold ? '#d9b24c' : '#6d5238';
   const hi = gold ? '#fff0b0' : '#a58561';
@@ -635,7 +663,7 @@ function cage(g: CanvasRenderingContext2D, w: number, h: number, state: 'closed'
     return;
   }
   // Cats inside: their faces at the bars.
-  if (state !== 'carried') {
+  if (state !== 'carried' && !empty) {
     for (const [x, L] of [[w * 0.36, LOOKS.dot], [w * 0.66, RUNNERS[1]]] as [number, CatLook][]) {
       g.save();
       g.translate(x - w * 0.12, h * 0.02);

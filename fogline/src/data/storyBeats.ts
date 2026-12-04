@@ -12,13 +12,8 @@ export interface Shot {
   zoom: number;
 }
 
-/** One panel of a storyboarded page: its own picture and shot, and what is said or shouted in it. */
-export interface PanelDef {
-  key: string;
-  shot: Shot;
-  /** A speech bubble from someone in the cast (at most 60 characters). */
-  bubble?: { who: string; text: string };
-}
+/** A live scene of the opening, played with the game's own field, monsters and cats. */
+export type Vignette = 'friend' | 'fog' | 'monsters' | 'taken' | 'lock' | 'home';
 
 export interface BeatFrame {
   key: string;
@@ -34,8 +29,8 @@ export interface BeatFrame {
   caption: string;
   /** The sound word drawn in a comic burst over the panel (e.g. "PURRRR"). */
   word?: string;
-  /** What each panel shows, in reading order. Without it the page's picture is cut by its camera. */
-  storyboard?: PanelDef[];
+  /** The opening's live scene for this page (a supplied picture under `key` replaces it). */
+  vignette?: Vignette;
 }
 
 /** What the intro scene plays and where it goes after. */
@@ -45,16 +40,16 @@ export interface IntroData {
 }
 
 const shot = (x: number, y: number, zoom: number): Shot => ({ x, y, zoom });
-const pane = (key: string, x: number, y: number, zoom: number, bubble?: PanelDef['bubble']): PanelDef => ({ key, shot: shot(x, y, zoom), bubble });
 
 export const BEATS: Record<BeatId, BeatFrame[]> = {
+  // The opening: one live scene and one plain sentence a page, so nobody is lost.
   intro: [
-    { key: 'intro_1', seconds: 5, from: shot(0.5, 0.5, 1.0), to: shot(0.55, 0.52, 1.12), sound: 'purr', panels: 2, caption: 'Rain on the Fogline. Juniper purred on the sandbags.', word: 'PURRRR', storyboard: [pane('intro_6', 0.5, 0.58, 1.0), pane('intro_1', 0.52, 0.7, 1.25, { who: 'HALE', text: 'Warden, the fog is moving. Stay sharp.' })] },
-    { key: 'intro_2', seconds: 4, from: shot(0.5, 0.45, 1.05), to: shot(0.5, 0.42, 1.3), sound: 'hiss', panels: 2, caption: 'Then her fur stood up. Something was out there.', word: 'HSSSS', storyboard: [pane('intro_2', 0.5, 0.42, 1.5), pane('intro_3', 0.5, 0.7, 1.05)] },
-    { key: 'intro_3', seconds: 6, from: shot(0.35, 0.5, 1.2), to: shot(0.65, 0.5, 1.2), sound: 'siren', panels: 3, caption: 'The fog rolled in. Farm by farm, the cats went quiet.', word: 'WHOOP!', storyboard: [pane('intro_3', 0.5, 0.5, 1.0), pane('intro_3', 0.28, 0.8, 2.0), pane('intro_3', 0.74, 0.8, 2.0)] },
-    { key: 'intro_4', seconds: 6, from: shot(0.45, 0.5, 1.25), to: shot(0.55, 0.55, 1.05), sound: 'bell', panels: 3, caption: 'A claw from the fog. A rusted cage. Her bell, ringing.', word: 'DING!', storyboard: [pane('intro_4', 0.35, 0.58, 1.0), pane('intro_4', 0.72, 0.32, 1.9), pane('intro_2', 0.5, 0.5, 1.0)] },
-    { key: 'intro_5', seconds: 3, from: shot(0.5, 0.5, 1.15), to: shot(0.5, 0.55, 1.35), sound: 'reload_m4', panels: 2, caption: 'Warden grabbed the rifle.', word: 'CHK-CHK!', storyboard: [pane('intro_5', 0.45, 0.68, 1.3), pane('intro_5', 0.82, 0.6, 1.9, { who: 'HALE', text: 'A cage in the field. Bring them home.' })] },
-    { key: 'intro_6', seconds: 4, from: shot(0.5, 0.55, 1.1), to: shot(0.5, 0.5, 1.0), sound: 'wave_start', title: 'FOGLINE', panels: 1, caption: 'Bring them home. Every one.', word: 'BOOM', storyboard: [pane('intro_6', 0.5, 0.55, 1.1)] },
+    { key: 'intro_1', vignette: 'friend', seconds: 5, from: shot(0.5, 0.5, 1.0), to: shot(0.52, 0.55, 1.1), sound: 'purr', panels: 1, caption: 'This is Juniper. She lives with you at the bunker.', word: 'PURRR' },
+    { key: 'intro_2', vignette: 'fog', seconds: 4, from: shot(0.5, 0.5, 1.1), to: shot(0.5, 0.5, 1.0), sound: 'wind_gust', panels: 1, caption: 'One night, a strange fog rolled over the valley.', word: 'WHOOSH' },
+    { key: 'intro_3', vignette: 'monsters', seconds: 5, from: shot(0.5, 0.5, 1.0), to: shot(0.5, 0.52, 1.1), sound: 'hiss', panels: 1, caption: 'Monsters came out of it, locking every cat in cages!', word: 'HSSS!' },
+    { key: 'intro_4', vignette: 'taken', seconds: 5, from: shot(0.5, 0.52, 1.1), to: shot(0.55, 0.5, 1.0), sound: 'bell', panels: 1, caption: 'They grabbed Juniper and dragged her into the fog!', word: 'DING!' },
+    { key: 'intro_5', vignette: 'lock', seconds: 5, from: shot(0.5, 0.5, 1.0), to: shot(0.5, 0.52, 1.06), sound: 'reload_m4', panels: 1, caption: 'Shoot the lock on a cage to open it.', word: 'BANG!' },
+    { key: 'intro_6', vignette: 'home', seconds: 4, from: shot(0.5, 0.55, 1.08), to: shot(0.5, 0.5, 1.0), sound: 'wave_start', title: 'FOGLINE', panels: 1, caption: 'Bring the cats home. Then find Juniper.', word: 'MEOW!' },
   ],
   bell: [
     { key: 'beat_bell', seconds: 4, from: shot(0.5, 0.5, 1.0), to: shot(0.55, 0.5, 1.1), sound: 'wind_gust', panels: 2, caption: 'Dawn on the north road.', word: 'WHOOSH' },

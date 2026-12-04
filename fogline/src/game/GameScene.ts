@@ -324,6 +324,7 @@ export class GameScene extends Phaser.Scene {
     };
     this.rescue.onHome = () => {
       this.refreshStrip();
+      this.squad?.cheerHome();
       showWord(this, VIEW.centerX + (Math.random() - 0.5) * 260, VIEW.wallTop - 60, hitWord('catHome', '', 0));
     };
     this.rescue.onTaken = (cats) => {

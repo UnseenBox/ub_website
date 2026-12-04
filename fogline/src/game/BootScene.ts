@@ -33,6 +33,7 @@ import { MAP_VALLEY_ART, MENU_BG_TEXTURE, MENU_BUTTON_FRAMES, MENU_BUTTONS_TEXTU
 import { buildValleyMap } from '../rendering/ValleyMap';
 import { CAT_ART, CAT_PICTURES } from '../data/catArt';
 import { makeCatPlaceholders } from '../rendering/CatPlaceholders';
+import { buildCatAnimSheets } from '../rendering/catAnim';
 import { startRoute } from './startRoute';
 import { sheetRequested } from './sheetKeys';
 
@@ -131,6 +132,7 @@ export class BootScene extends Phaser.Scene {
       buildWeaponTextures(this);
       buildFxTextures(this);
       makeCatPlaceholders(this.textures);
+      buildCatAnimSheets(this.textures);
       const z = buildZombieAtlas();
       const tex = this.textures.addCanvas(ZOMBIE_ATLAS, z.canvas)!;
       for (const f of z.frames) tex.add(f.name, 0, f.x, f.y, f.w, f.h);

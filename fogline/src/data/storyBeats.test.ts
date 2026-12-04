@@ -2,17 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { buildSoundBank } from '../audio/SoundBank';
 import { CAT_ART } from './catArt';
 import { MISSIONS } from './missions';
-import { BEATS, type BeatId, type PanelDef, beatAfter, beatSeconds, panelShot, shotTransform } from './storyBeats';
+import { BEATS, type BeatId, beatAfter, beatSeconds, panelShot, shotTransform } from './storyBeats';
 
-describe('the opening', () => {
-  it('the intro lasts 28 seconds and ends on the title', () => {
+describe('the opening tells one clear story', () => {
+  it('six pages in order: the friend, the fog, the monsters, Juniper taken, the lock, home', () => {
     const intro = BEATS.intro;
-    expect(intro.map((f) => [f.key, f.seconds])).toEqual([
-      ['intro_1', 5], ['intro_2', 4], ['intro_3', 6], ['intro_4', 6], ['intro_5', 3], ['intro_6', 4],
-    ]);
+    expect(intro.map((f) => f.vignette)).toEqual(['friend', 'fog', 'monsters', 'taken', 'lock', 'home']);
+    expect(intro.map((f) => f.key)).toEqual(['intro_1', 'intro_2', 'intro_3', 'intro_4', 'intro_5', 'intro_6']);
     expect(beatSeconds('intro')).toBe(28);
     expect(intro[intro.length - 1].title).toBe('FOGLINE');
     expect(intro.slice(0, -1).every((f) => !f.title)).toBe(true);
+  });
+
+  it('one picture and one plain sentence a page, naming Juniper, her taking and what to do', () => {
+    for (const f of BEATS.intro) {
+      expect(f.panels, f.key).toBe(1);
+      expect(f.caption.length, f.key).toBeLessThanOrEqual(60);
+      expect(f.caption.split('. ').length, f.key).toBeLessThanOrEqual(2);
+    }
+    const text = BEATS.intro.map((f) => f.caption).join(' ');
+    expect(BEATS.intro[0].caption).toContain('Juniper');
+    expect(text).toMatch(/took|grabbed/i);
+    expect(text).toMatch(/lock/i);
+    expect(text).toMatch(/home/i);
   });
 });
 
@@ -92,40 +104,9 @@ describe('comic pages', () => {
   });
 
   it('the camera sweeps across a page: the first panel starts at the frame\'s start, the last ends at its end', () => {
-    const f = BEATS.intro[2]; // three panels
+    const f = BEATS.collar[1]; // three panels
     expect(panelShot(f, 0)).toEqual(f.from);
     expect(panelShot(f, f.panels - 1)).toEqual(f.to);
     expect(panelShot(BEATS.intro[0], 0)).toEqual(BEATS.intro[0].from);
-  });
-});
-
-describe('the opening is storyboarded', () => {
-  const keys = new Set(CAT_ART.map((a) => a.key));
-  const apart = (a: PanelDef, b: PanelDef): boolean =>
-    a.key !== b.key || Math.abs(a.shot.zoom - b.shot.zoom) >= 0.4 || Math.hypot(a.shot.x - b.shot.x, a.shot.y - b.shot.y) >= 0.2;
-
-  it('every intro page has a storyboard with one distinct moment per panel', () => {
-    for (const f of BEATS.intro) {
-      expect(f.storyboard, f.key).toBeDefined();
-      const sb = f.storyboard!;
-      expect(sb.length, f.key).toBe(f.panels);
-      for (const p of sb) expect(keys.has(p.key), p.key).toBe(true);
-      for (let i = 0; i < sb.length; i++) for (let j = i + 1; j < sb.length; j++) expect(apart(sb[i], sb[j]), `${f.key} ${i}/${j}`).toBe(true);
-    }
-  });
-
-  it('speech bubbles are short, spoken by the cast, and the opening has at least one', () => {
-    const cast = ['HALE', 'VARGA', 'PATCHES', 'GHOST', 'MEATBALL', 'KESTREL', 'ROOK', 'DUCHESS', 'DIESEL'];
-    const bubbles = BEATS.intro.flatMap((f) => f.storyboard ?? []).filter((p) => p.bubble);
-    expect(bubbles.length).toBeGreaterThanOrEqual(1);
-    for (const p of bubbles) {
-      expect(cast).toContain(p.bubble!.who);
-      expect(p.bubble!.text.length).toBeLessThanOrEqual(60);
-      expect(/\blab\b/i.test(p.bubble!.text)).toBe(false);
-    }
-  });
-
-  it('the opening still lasts 28 seconds', () => {
-    expect(beatSeconds('intro')).toBe(28);
   });
 });

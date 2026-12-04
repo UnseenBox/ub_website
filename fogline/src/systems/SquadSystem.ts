@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { soldierPose } from './soldierMotion';
 import { audio } from '../audio/AudioManager';
 import { RecruitDef, RecruitId, recruitById, recruitInterval, recruitPower } from '../data/squad';
 import { VIEW } from '../game/config';
@@ -26,6 +27,11 @@ interface Member {
   flashLeft: number;
   /** The cat soldier's picture at the window. */
   figure: Phaser.GameObjects.Image;
+  /** Where the figure stands, which way it faces, and its recoil and hop, fading. */
+  baseX: number;
+  side: number;
+  recoil: number;
+  cheer: number;
 }
 
 const tmp = { x: 0, y: 0 };
@@ -40,6 +46,7 @@ export class SquadSystem {
   /** Radio chatter hook (set by the battle). */
   onLine: (who: string, text: string) => void = () => {};
   private lineCooldown = 12;
+  private clock = 0;
   private wasActive = false;
   /** Diesel's truck, when he is in the squad. */
   private truck: GunTruck | null = null;
@@ -64,7 +71,7 @@ export class SquadSystem {
       if (def.role === 'driver') this.truck = new GunTruck(scene, enemies, combat, fx);
       const flash = scene.add.image(muzzle.x, muzzle.y, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.parapet + 3)
         .setScale(0.18).setTint(0xffc080).setVisible(false);
-      this.members.push({ def, level: s.level, flash, muzzle, timer: def.role === 'driver' ? 12 : 1 + i * 0.7, flashLeft: 0, figure });
+      this.members.push({ def, level: s.level, flash, muzzle, timer: def.role === 'driver' ? 12 : 1 + i * 0.7, flashLeft: 0, figure, baseX: x, side, recoil: 0, cheer: 0 });
     });
   }
 
@@ -74,6 +81,8 @@ export class SquadSystem {
     if (active && !this.wasActive) this.announceReady();
     this.wasActive = active;
     this.truck?.update(dt);
+    this.clock += dt;
+    this.members.forEach((m, i) => this.move(m, i, dt));
     for (const m of this.members) {
       m.flashLeft = Math.max(0, m.flashLeft - dt);
       m.flash.setVisible(m.flashLeft > 0);
@@ -119,6 +128,22 @@ export class SquadSystem {
     }
   }
 
+  /** A cat got home: everyone at the windows hops for it. */
+  cheerHome(): void {
+    for (const m of this.members) if (m.cheer === 0) m.cheer = 0.001;
+  }
+
+  private move(m: Member, i: number, dt: number): void {
+    m.recoil = Math.max(0, m.recoil - dt * 6);
+    if (m.cheer > 0) {
+      m.cheer += dt / 0.55;
+      if (m.cheer >= 1) m.cheer = 0;
+    }
+    const p = soldierPose(this.clock, i, m.recoil, m.cheer);
+    const s = FIGURE_H / 320;
+    m.figure.setPosition(m.baseX + p.dx * m.side, VIEW.wallTop + 40 + p.dy).setScale(s * p.scaleX, s * p.scaleY).setAngle(p.angle * m.side);
+  }
+
   /** As a wave starts, each posted soldier radios that they are in position and ready to fire. */
   private announceReady(): void {
     this.members.forEach((m, i) => {
@@ -134,6 +159,7 @@ export class SquadSystem {
     else z.chestScreen(tmp);
     this.fx.tracer(m.muzzle.x, m.muzzle.y, tmp.x + (Math.random() - 0.5) * 6, tmp.y, sniper ? 1.2 : 0.7);
     m.flashLeft = 0.05;
+    m.recoil = 1;
     m.flash.setVisible(true);
     const pan = (m.muzzle.x - VIEW.centerX) / VIEW.centerX;
     audio.play(sniper ? 'shot_m82' : 'shot_m249', { volume: sniper ? 0.35 : 0.18, pan, rate: sniper ? 1.05 : 1.15 });
