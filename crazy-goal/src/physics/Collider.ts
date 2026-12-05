@@ -22,7 +22,8 @@ export type Surface =
   | 'gate'
   | 'cat'
   | 'keeper'
-  | 'rival';
+  | 'rival'
+  | 'laser';
 
 export const Layer = {
   Ball: 1,

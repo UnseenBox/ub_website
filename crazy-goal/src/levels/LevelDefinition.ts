@@ -124,6 +124,8 @@ type MechanicShape =
   | { type: 'mate'; x: number; y: number; run?: RunDef }
   /** A round pinball bumper: kicks the ball away hard with a flash and a ring. */
   | { type: 'bumper'; x: number; y: number }
+  /** A security laser between two emitters, lit for `on` seconds then dark for `off`; `phase` shifts its rhythm. */
+  | { type: 'laser'; x1: number; y1: number; x2: number; y2: number; on?: number; off?: number; phase?: number }
   /** A spinning bar that turns around its centre. `w` is its length, `speed` radians per second. */
   | { type: 'spinner'; x: number; y: number; w?: number; speed?: number }
   /** A fan blowing along `angle`: a gusty wind that pushes the ball while it is inside. */

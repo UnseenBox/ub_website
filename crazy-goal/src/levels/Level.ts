@@ -7,6 +7,7 @@ import { Cat } from '../mechanics/Cat';
 import { HUMAN_KEEPER, Keeper } from '../mechanics/Keeper';
 import { Fan } from '../mechanics/Fan';
 import { Glass } from '../mechanics/Glass';
+import { Laser } from '../mechanics/Laser';
 import { MATE, Mate, towardGoal } from '../mechanics/Mate';
 import type { Mechanic, MechEventKind, MechSink, StepInfo } from '../mechanics/Mechanic';
 import { Pipe } from '../mechanics/Pipe';
@@ -326,6 +327,9 @@ export class Level {
         break;
       case 'bumper':
         m = new Bumper(def, this.world);
+        break;
+      case 'laser':
+        m = new Laser(def, this.world);
         break;
       case 'spinner':
         m = new Spinner(def, this.world);

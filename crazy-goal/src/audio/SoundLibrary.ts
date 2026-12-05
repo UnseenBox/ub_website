@@ -112,6 +112,11 @@ export class SoundLibrary {
         // These speak through their own mechanic sound; here only the ball's part.
         ball(0.5);
         break;
+      case 'laser':
+        // A buzz off the beam: the ball's part, and a light metallic ping.
+        ball(0.4);
+        a.play('metal', { gain: 0.25 + 0.2 * s, rate: vary(1.7) });
+        break;
       case 'hedge':
         ball(0.5);
         a.play('sand', { gain: 0.3 + 0.3 * s, rate: vary(0.8) });
