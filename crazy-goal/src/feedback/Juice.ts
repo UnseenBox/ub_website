@@ -47,6 +47,8 @@ export class Juice {
   speedLines = 0;
   /** 0 to 1: coloured glow around the frame at high combo. */
   edgeGlow = 0;
+  /** 0 to 1: the red alarm round the frame after a guard spots the loot. */
+  alarm = 0;
   /** Live combo count, including the goal: one bounce is x2. */
   combo = 0;
   /** 1 right after the combo goes up, then decaying. Drives the HUD pulse. */
@@ -72,6 +74,7 @@ export class Juice {
     this.flashLeft = 0;
     this.speedLines = 0;
     this.edgeGlow = 0;
+    this.alarm = 0;
     this.combo = 0;
     this.comboPulse = 0;
     this.trickText = '';
@@ -180,6 +183,7 @@ export class Juice {
     }
     this.speedLines = damp(this.speedLines, 0, 2.6, realDt);
     this.edgeGlow = damp(this.edgeGlow, 0, 1.8, realDt);
+    this.alarm = damp(this.alarm, 0, 0.9, realDt);
     this.comboPulse = damp(this.comboPulse, 0, 7, realDt);
     this.scorePulse = damp(this.scorePulse, 0, 6, realDt);
     for (let i = 0; i < 3; i++) this.starPulse[i] = damp(this.starPulse[i], 0, 6, realDt);

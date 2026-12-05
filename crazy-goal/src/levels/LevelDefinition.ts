@@ -152,7 +152,7 @@ export type Tier = 1 | 2 | 3 | 4 | 5;
 /** The career stage a chance belongs to, 1 (the neighbourhood) to 5 (the World Final). */
 export type Stage = 1 | 2 | 3 | 4 | 5;
 /** Where a chance is played: the street, the dirt ground, a stadium, an arena or the final. */
-export type Venue = 'street' | 'dirt' | 'stadium' | 'arena' | 'final';
+export type Venue = 'street' | 'dirt' | 'stadium' | 'arena' | 'final' | 'museum';
 
 export type Theme = 'street' | 'pitch' | 'stadium' | 'beach' | 'court' | 'clay' | 'roof' | 'snow' | 'sunset' | 'night';
 

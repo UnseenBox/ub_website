@@ -5,7 +5,7 @@ import { C, rgba } from './Palette';
 import { moodOf, type Mood } from './StadiumArt';
 import { surfaceOf, venueOf } from './VenueArt';
 
-const SURFACE_COLOUR = { asphalt: '#4a4f57', dirt: '#a8794f', grass: '#3f9a4a' } as const;
+const SURFACE_COLOUR = { asphalt: '#4a4f57', dirt: '#a8794f', grass: '#3f9a4a', marble: '#e9e4da' } as const;
 
 /**
  * The pitch: grass inside the boards, mown in a pattern of its own for each match, chalked with

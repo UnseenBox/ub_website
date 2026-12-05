@@ -272,6 +272,11 @@ export function wireFeedback(g: Game): void {
         particles.dust(e.x, e.y, 0, 1, 14, C.stone);
         camera.addTrauma(0.25);
         break;
+      case 'spotted':
+        // A guard saw the loot: the alarm goes off round the screen.
+        g.juice.alarm = g.juice.reduced ? 0.6 : 1;
+        camera.addTrauma(0.2);
+        break;
       case 'hot':
         // The pass ran past a teammate: say why.
         popups.spawn('TOO HOT!', e.x, e.y - 56, 30, C.orange, 0.8);

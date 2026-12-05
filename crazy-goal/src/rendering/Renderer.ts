@@ -1,5 +1,5 @@
 import type { Game, ShotPath } from '../core/Game';
-import { clamp01, easeOutCubic, smoothstep, TAU } from '../core/math';
+import { clamp01, easeOutBack, easeOutCubic, smoothstep, TAU } from '../core/math';
 import { Tyre, TYRE_RADIUS } from '../mechanics/Tyre';
 import { BOOST_TRAIL, drawBoostOver, drawBoostUnder, drawMagnetField, drawScorch, drawSmoke } from './AbilityArt';
 import { drawAimBand, drawAimHandle, drawAimOver, drawGuidePath, drawKickBadge, drawTutorialGhost } from './AimArt';
@@ -11,6 +11,7 @@ import { drawCoin } from './CoinArt';
 import { drawTag } from './DuelArt';
 import type { Camera, ViewRect } from './Camera';
 import { drawGoalCue, drawGoalFrame, drawNet, paintGoalFloor } from './GoalArt';
+import { drawLoot, drawVault, isHeist, LOOT_TRAIL, paintMarble, paintMuseum, paintVaultFloor } from './HeistArt';
 import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows, solidsByDepth, type Solid } from './MechanicArt';
 import { cacheKey, cacheScale, coverRect } from './cacheScale';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
@@ -23,6 +24,8 @@ import { BOSS_CROWD_EXCITEMENT } from '../progression/Worlds';
 const CACHE_MARGIN = 90;
 /** How long the window must keep one size before the static layer is repainted for it. */
 const RESIZE_SETTLE_MS = 180;
+/** The red of the alarm round the screen's edge. */
+const ALARM_GLOW = '#ff2d3a';
 /** Backing stores wider than this cost more fill rate than they are worth. */
 const MAX_BACKING_WIDTH = 3200;
 
@@ -113,9 +116,15 @@ export class Renderer {
     const ctx = cache.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(k, 0, 0, k, -r.x * k, -r.y * k);
-    paintSurround(ctx, r, g.level, k);
-    paintPitch(ctx, g.level);
-    paintGoalFloor(ctx, g.level.goal);
+    if (isHeist(g.level.def)) {
+      paintMuseum(ctx, r, g.level);
+      paintMarble(ctx, g.level);
+      paintVaultFloor(ctx, g.level.goal);
+    } else {
+      paintSurround(ctx, r, g.level, k);
+      paintPitch(ctx, g.level);
+      paintGoalFloor(ctx, g.level.goal);
+    }
 
     // Shadows are drawn solid on a scratch canvas and laid down in one pass, so where two
     // of them overlap the ground does not get twice as dark.
@@ -170,8 +179,9 @@ export class Renderer {
       const r = this.cacheRect;
       ctx.drawImage(this.cache, r.x, r.y, r.w, r.h);
     }
-    // The crowd's cameras: calm while you aim, a storm after a goal.
-    drawCrowdFlashes(ctx, level, time, Math.max(g.state === 'goal' ? 1 : Math.min(1, g.goalFlash), level.def.boss ? BOSS_CROWD_EXCITEMENT : 0));
+    const heist = isHeist(level.def);
+    // The crowd's cameras: calm while you aim, a storm after a goal. A museum at night has no crowd.
+    if (!heist) drawCrowdFlashes(ctx, level, time, Math.max(g.state === 'goal' ? 1 : Math.min(1, g.goalFlash), level.def.boss ? BOSS_CROWD_EXCITEMENT : 0));
 
     const aiming = g.state === 'aiming';
     const bx = ball.renderX + g.aimDraw.x;
@@ -188,7 +198,7 @@ export class Renderer {
     const aura = lit
       ? 0.5 + 0.5 * smoothstep(280, 1500, ball.speed)
       : smoothstep(480, 1850, ball.speed) * (0.55 + 0.45 * Math.min(1, juice.combo / 6));
-    const trailColour = boost ? BOOST_TRAIL[boost] : juice.combo >= 2 ? juice.comboColor() : C.white;
+    const trailColour = boost ? BOOST_TRAIL[boost] : juice.combo >= 2 ? juice.comboColor() : heist ? LOOT_TRAIL : C.white;
     // Ground zones (water, wind, ice, ramps) are painted inside the boards only, never over the stands beyond.
     ctx.save();
     pitchPath(ctx, level);
@@ -220,8 +230,8 @@ export class Renderer {
     // A lofted ball above the blocks is drawn over all of them; on the ground it sorts by its place on the pitch.
     const lift = ball.body.z;
     const sortY = lift > 26 ? Number.POSITIVE_INFINITY : Math.max(ball.renderY, goal.lineY + 1);
-    for (const b of level.blocks) if (b.y < sortY && !b.gone) drawBlock(ctx, b, time);
-    for (const j of level.boundaryJoints) if (!j.kerb && j.y < sortY) drawBoundaryJoint(ctx, j);
+    for (const b of level.blocks) if (b.y < sortY && !b.gone) drawBlock(ctx, b, time, heist);
+    for (const j of level.boundaryJoints) if (!j.kerb && j.y < sortY) drawBoundaryJoint(ctx, j, heist);
     const solids = solidsByDepth(level.mechanics, this.solids);
     for (const m of solids) if (m.sortY < sortY) drawMechanicSolid(ctx, m, time, scene);
     const patch = look ? look.attacker : g.skin.patch;
@@ -237,16 +247,21 @@ export class Renderer {
       }
       drawBallAura(ctx, ball, bx, cy, auraColour, aura);
       if (lit) drawBoostUnder(ctx, ball, bx, cy, lit, time);
-      drawBall(ctx, ball, bx, cy, patch, g.skin.base, g.skin.texture ? ballTexture(g.skin.texture) : null);
+      // In a heist the ball is the loot: a diamond.
+      if (heist) drawLoot(ctx, bx, cy, ball.radius * easeOutBack(ball.spawn), time);
+      else drawBall(ctx, ball, bx, cy, patch, g.skin.base, g.skin.texture ? ballTexture(g.skin.texture) : null);
       if (lit) drawBoostOver(ctx, ball, bx, cy, lit, time);
       ctx.restore();
     };
     if (inGoal) paintBall();
-    drawNet(ctx, g.net);
-    drawGoalFrame(ctx, goal, g.goalFlash, look ? look.defender : C.blue);
+    if (heist) drawVault(ctx, goal, g.goalFlash, time);
+    else {
+      drawNet(ctx, g.net);
+      drawGoalFrame(ctx, goal, g.goalFlash, look ? look.defender : C.blue);
+    }
     if (!inGoal) paintBall();
-    for (const b of level.blocks) if (b.y >= sortY && !b.gone) drawBlock(ctx, b, time);
-    for (const j of level.boundaryJoints) if (!j.kerb && j.y >= sortY) drawBoundaryJoint(ctx, j);
+    for (const b of level.blocks) if (b.y >= sortY && !b.gone) drawBlock(ctx, b, time, heist);
+    for (const j of level.boundaryJoints) if (!j.kerb && j.y >= sortY) drawBoundaryJoint(ctx, j, heist);
     for (const m of solids) if (m.sortY >= sortY) drawMechanicSolid(ctx, m, time, scene);
 
     g.particles.draw(ctx);
@@ -284,6 +299,8 @@ export class Renderer {
     const motion = juice.reduced ? 0.3 : 1;
     drawSpeedLines(ctx, this.canvas.width, this.canvas.height, juice.speedLines * motion, time);
     drawEdgeGlow(ctx, this.canvas.width, this.canvas.height, juice.edgeGlow * motion, juice.comboColor());
+    // A guard has seen the loot: the screen's edge flashes red.
+    drawEdgeGlow(ctx, this.canvas.width, this.canvas.height, juice.alarm * (0.75 + 0.25 * Math.sin(time * 18)), ALARM_GLOW);
     drawCinematic(ctx, this.canvas.width, this.canvas.height, juice.cinematic);
 
     cam.applyHud(ctx);

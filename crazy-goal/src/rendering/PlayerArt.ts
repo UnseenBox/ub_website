@@ -5,6 +5,9 @@ import { C, FONT, rgba, SHADOW_ALPHA } from './Palette';
 
 export type Pose = 'idle' | 'run' | 'call' | 'kick' | 'cheer' | 'dive' | 'jump' | 'slide';
 
+/** A heist's people: the crew (striped top, red beanie, eye mask) and the guards (cap and flashlight). */
+export type Outfit = 'crew' | 'guard';
+
 /** One footballer as he is to be drawn this frame. */
 export interface Footballer {
   x: number;
@@ -20,6 +23,8 @@ export interface Footballer {
   air?: number;
   /** False when the caller has laid the shadow already, with `drawFootballerShadow`. */
   shadow?: boolean;
+  /** In a heist: what he wears. Left out, a football kit. */
+  outfit?: Outfit;
 }
 
 type Spot = readonly [number, number];
@@ -57,6 +62,10 @@ const SKIN = ['#f1c294', '#c98e5f', '#8d5a36', '#e2a676'] as const;
 const HAIR = ['#1c110b', '#4a2a17', '#121214', '#7a5022'] as const;
 // Made once: every player is drawn on every frame.
 const CROWN_LIGHT = rgba('#ffffff', 0.28);
+/** The crew's red beanie, the guards' navy cap and its darker peak. */
+const BEANIE = '#d6332e';
+const CAP = '#1b2a4a';
+const CAP_PEAK = '#101a30';
 const SHIRT_LIGHT = rgba('#ffffff', 0.18);
 const THROWN_GRASS = rgba('#d9ffc4', 0.75);
 const NUMBER_FONT = `900 12.5px ${FONT}`;
@@ -214,7 +223,7 @@ function arm(ctx: CanvasRenderingContext2D, shoulder: Spot, hand: Spot, kit: Kit
 }
 
 /** From above: hair over the back and the crown, a sliver of face and two eyes on the side he looks to. */
-function head(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, skin: string, hair: string): void {
+function head(ctx: CanvasRenderingContext2D, x: number, y: number, facing: number, skin: string, hair: string, outfit?: Outfit): void {
   ctx.beginPath();
   ctx.arc(x, y, HEAD, 0, TAU);
   ctx.strokeStyle = OUTLINE;
@@ -229,11 +238,31 @@ function head(ctx: CanvasRenderingContext2D, x: number, y: number, facing: numbe
   ctx.beginPath();
   ctx.arc(x, y, HEAD, facing + edge, facing + TAU - edge);
   ctx.quadraticCurveTo(x + cos * HEAD * 0.5, y + sin * HEAD * 0.5, x + Math.cos(facing + edge) * HEAD, y + Math.sin(facing + edge) * HEAD);
-  ctx.fillStyle = hair;
+  ctx.fillStyle = outfit === 'crew' ? BEANIE : outfit === 'guard' ? CAP : hair;
   ctx.fill();
 
-  ctx.fillStyle = OUTLINE;
+  if (outfit === 'crew') {
+    // The black eye mask across his face, eyes showing white through it.
+    ctx.beginPath();
+    ctx.arc(x, y, HEAD * 0.72, facing - 1.05, facing + 1.05);
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 4.2;
+    ctx.stroke();
+  } else if (outfit === 'guard') {
+    // The cap's peak, out over his face, and its badge.
+    ctx.beginPath();
+    ctx.ellipse(x + cos * HEAD * 0.75, y + sin * HEAD * 0.75, HEAD * 0.55, HEAD * 0.95, facing, -Math.PI / 2, Math.PI / 2);
+    ctx.fillStyle = CAP_PEAK;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x + cos * HEAD * 0.2, y + sin * HEAD * 0.2, 1.8, 0, TAU);
+    ctx.fillStyle = '#f2c14a';
+    ctx.fill();
+  }
+
+  ctx.fillStyle = outfit === 'crew' ? '#ffffff' : OUTLINE;
   for (const side of [-1, 1]) {
+    if (outfit === 'guard') break;
     ctx.beginPath();
     ctx.arc(x + cos * HEAD * 0.7 - sin * side * 3, y + sin * HEAD * 0.7 + cos * side * 3, 1.25, 0, TAU);
     ctx.fill();
@@ -270,7 +299,7 @@ export function drawFootballerShadow(ctx: CanvasRenderingContext2D, p: Footballe
  * number, and the head, each lifted a little up the screen like everything else that stands on this pitch.
  */
 export function drawFootballer(ctx: CanvasRenderingContext2D, p: Footballer): void {
-  const { x, y, facing, kit, pose, t, num } = p;
+  const { x, y, facing, kit, pose, t, num, outfit } = p;
   const keeper = kit === HOME_KEEPER || kit === AWAY_KEEPER;
   // Each man has his own looks and his own rhythm, so a team does not sway or stride as one.
   const who = (num ?? 0) * 3 + hashString(kit.shirt);
@@ -340,6 +369,18 @@ export function drawFootballer(ctx: CanvasRenderingContext2D, p: Footballer): vo
   ctx.ellipse(tx - 3.5, ty - 5, 7, 4.5, -0.6, 0, TAU);
   ctx.fillStyle = SHIRT_LIGHT;
   ctx.fill();
+  if (outfit === 'crew') {
+    // The burglar's striped top: bands across the body.
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(tx, ty, r.rx - 1, r.ry - 1, turn, 0, TAU);
+    ctx.clip();
+    ctx.translate(tx, ty);
+    ctx.rotate(turn);
+    ctx.fillStyle = kit.trim;
+    for (let k = -r.rx + 3; k < r.rx; k += 6) ctx.fillRect(k, -r.ry, 2.6, r.ry * 2);
+    ctx.restore();
+  }
   // The stripes over both shoulders.
   ctx.strokeStyle = kit.trim;
   ctx.lineWidth = 2.8;
@@ -351,7 +392,7 @@ export function drawFootballer(ctx: CanvasRenderingContext2D, p: Footballer): vo
 
   const [hx, hy] = at(r.head, r.sway * 1.25, r.lift + NECK);
 
-  if (num !== undefined) {
+  if (num !== undefined && !outfit) {
     // Looking down the screen, the back of the shirt is its far edge: the number comes in from it a little.
     const [nx, ny] = at(r.number + Math.max(0, sin) * 1.5, r.sway, r.lift);
     // Upright whichever way he faces, so it is never read upside down.
@@ -362,7 +403,18 @@ export function drawFootballer(ctx: CanvasRenderingContext2D, p: Footballer): vo
     ctx.fillText(String(num), nx, ny + 0.5, 14);
   }
 
-  head(ctx, hx, hy, facing, skin, hair);
+  head(ctx, hx, hy, facing, skin, hair, outfit);
+  if (outfit === 'guard' && up.length === 0) {
+    // His flashlight, held out in front in his right hand.
+    const hand = at(r.hands[1][0], r.hands[1][1], r.lift * 0.8);
+    const tip: Spot = [hand[0] + cos * 10, hand[1] + sin * 10];
+    line(ctx, hand, tip, OUTLINE, 7);
+    line(ctx, hand, tip, '#3b3f4c', 4.2);
+    ctx.beginPath();
+    ctx.arc(tip[0], tip[1], 3.2, 0, TAU);
+    ctx.fillStyle = '#fff3a6';
+    ctx.fill();
+  }
 
   if (up.length > 0) {
     const wave = Math.sin(t * 9 + (num ?? 0));

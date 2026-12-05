@@ -10,7 +10,8 @@ import { Keeper } from '../mechanics/Keeper';
 import { Mate } from '../mechanics/Mate';
 import type { Mechanic } from '../mechanics/Mechanic';
 import { Rival } from '../mechanics/Rival';
-import type { Footballer, Pose } from './PlayerArt';
+import { isHeist } from './HeistArt';
+import type { Footballer, Outfit, Pose } from './PlayerArt';
 
 /**
  * How each player on the pitch looks this frame, read from what his mechanic is doing. Nothing here is gameplay: what
@@ -60,6 +61,10 @@ interface Memory {
 
 const memories = new WeakMap<Mechanic, Memory>();
 
+/** The crew: a dark striped top. The guards: a navy uniform with gold trim. */
+const CREW_KIT: Kit = { shirt: '#1f2230', trim: '#f4f4f4', shorts: '#2a2d3d', number: '#ffffff' };
+const GUARD_KIT: Kit = { shirt: '#24365e', trim: '#f2c14a', shorts: '#1a2744', number: '#f2c14a' };
+
 /** What a frame asks of the picture, before any easing. */
 interface Want {
   x: number;
@@ -67,6 +72,8 @@ interface Want {
   pose: Pose;
   kit: Kit;
   num: number;
+  /** In a heist: what he wears instead of a football kit. */
+  outfit?: Outfit;
   /** Given how far he moved since the last frame: the way to face, or null to stay as he was. */
   facing: (dx: number, dy: number) => number | null;
   /** Where to face when there is nothing to carry on from. */
@@ -90,8 +97,9 @@ function wantOfMate(m: Mate, scene: PitchScene): Want {
     x: m.x,
     y: m.y,
     pose: m.running ? 'run' : scene.chance.canReceive(m.index, scene.state) ? 'call' : 'idle',
-    kit: teamKit(scene.level.def.stage),
+    kit: isHeist(level.def) ? CREW_KIT : teamKit(scene.level.def.stage),
     num: MATE_NUMBERS[m.index % MATE_NUMBERS.length],
+    outfit: isHeist(level.def) ? 'crew' : undefined,
     facing: (mx, my) => (!m.running ? watch : Math.hypot(mx, my) > 0.01 ? Math.atan2(my, mx) : null),
     rest: watch,
     ox: -Math.cos(watch) * back,
@@ -105,8 +113,9 @@ function wantOfRival(m: Rival, scene: PitchScene): Want {
     x: m.body.x,
     y: m.body.y,
     pose: m.anim,
-    kit: CLUBS[scene.level.def.rival ?? 'derb-lions'].kit,
+    kit: isHeist(scene.level.def) ? GUARD_KIT : CLUBS[scene.level.def.rival ?? 'derb-lions'].kit,
     num: RIVAL_NUMBERS[i % RIVAL_NUMBERS.length],
+    outfit: isHeist(scene.level.def) ? 'guard' : undefined,
     facing: () => m.facing,
     rest: m.facing,
     // The mechanic goes on turning a fallen slider towards the ball; the body on the grass does not.
@@ -170,5 +179,5 @@ export function footballerFor(m: Mechanic, scene: PitchScene, time: number): Foo
     k.x = want.x;
     k.y = want.y;
   }
-  return { x: want.x + k.ox, y: want.y + k.oy, facing: k.facing, kit: want.kit, pose: want.pose, t: time, num: want.num, air: k.air };
+  return { x: want.x + k.ox, y: want.y + k.oy, facing: k.facing, kit: want.kit, pose: want.pose, t: time, num: want.num, air: k.air, outfit: want.outfit };
 }

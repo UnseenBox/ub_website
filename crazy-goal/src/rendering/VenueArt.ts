@@ -13,10 +13,10 @@ import { paintStands } from './StadiumArt';
 /** The venue a level is played at. A level without one is a stadium match. */
 export const venueOf = (def: LevelDefinition): Venue => def.venue ?? 'stadium';
 
-export type Surface = 'asphalt' | 'dirt' | 'grass';
+export type Surface = 'asphalt' | 'dirt' | 'grass' | 'marble';
 
 /** What the playing ground is made of, from its venue. */
-export const surfaceOf = (venue: Venue): Surface => (venue === 'street' ? 'asphalt' : venue === 'dirt' ? 'dirt' : 'grass');
+export const surfaceOf = (venue: Venue): Surface => (venue === 'street' ? 'asphalt' : venue === 'dirt' ? 'dirt' : venue === 'museum' ? 'marble' : 'grass');
 
 /** How far out from the boards the surroundings are drawn. */
 const BAND = 70;

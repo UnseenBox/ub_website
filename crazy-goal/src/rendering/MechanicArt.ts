@@ -5,6 +5,8 @@ import { Bumper, BUMPER_RADIUS } from '../mechanics/Bumper';
 import { Cat, CAT_RADIUS } from '../mechanics/Cat';
 import { Fan } from '../mechanics/Fan';
 import { Glass } from '../mechanics/Glass';
+import { Keeper } from '../mechanics/Keeper';
+import { Laser } from '../mechanics/Laser';
 import { MATE, Mate } from '../mechanics/Mate';
 import type { Mechanic } from '../mechanics/Mechanic';
 import { Pipe, PIPE_RADIUS } from '../mechanics/Pipe';
@@ -15,6 +17,7 @@ import { Tyre, TYRE_RADIUS } from '../mechanics/Tyre';
 import { Sand, Slope } from '../mechanics/Zones';
 import { SUN_X, SUN_Y } from './ArenaArt';
 import { roundRect } from './DrawUtils';
+import { drawAlarm, drawCone, drawLaser, drawRobot, isHeist } from './HeistArt';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
 import { drawFootballer, drawFootballerShadow } from './PlayerArt';
 import { footballerFor, isFootballer, type PitchScene } from './playerLooks';
@@ -61,12 +64,19 @@ export function paintMechanicShadows(ctx: CanvasRenderingContext2D, mechanics: r
   }
 }
 
+/** In a heist the keeper is the vault's security robot. Mimi stays a cat. */
+const isRobot = (m: Mechanic, scene: PitchScene): m is Keeper => m instanceof Keeper && !(m instanceof Cat) && isHeist(scene.level.def);
+
 /** Things that lie flat: drawn straight after the ground, under every solid. */
 export function drawMechanicGround(ctx: CanvasRenderingContext2D, m: Mechanic, time: number, scene: PitchScene): void {
   const dressed = m.look ? lookDrawer(m.look) : null;
   // Mud lies flat: it is the whole drawing. A cat loose on the pitch casts a cat's shadow, not a footballer's.
   if (dressed && m instanceof Sand) return dressed(ctx, m, time);
   if (dressed && m instanceof Rival) return drawCatShadow(ctx, m.body.x, m.body.y);
+  // A guard's flashlight lights the floor in front of him, under everything that stands.
+  if (m instanceof Rival && m.sight) drawCone(ctx, m, time);
+  // The vault's robot lays his own shadow when he is drawn.
+  if (isRobot(m, scene)) return;
   // First, so that it lies on the ground under his shadow and under him.
   if (m instanceof Mate && scene.chance.canReceive(m.index, scene.state)) drawPassRing(ctx, m, time, scene.aimed === m.index);
   // Players move, so their shadows are laid live, here, and never in the cached layer.
@@ -139,8 +149,12 @@ export function drawMechanicSolid(ctx: CanvasRenderingContext2D, m: Mechanic, ti
     if (!(m instanceof Sand) && !(m instanceof Bumper && m.gone)) dressed(ctx, m, time);
     return;
   }
+  if (isRobot(m, scene)) return drawRobot(ctx, m, time);
   const player = footballerFor(m, scene, time);
-  if (player) drawFootballer(ctx, { ...player, shadow: false });
+  if (player) {
+    drawFootballer(ctx, { ...player, shadow: false });
+    if (m instanceof Rival) drawAlarm(ctx, m, time);
+  } else if (m instanceof Laser) drawLaser(ctx, m, time);
   else if (m instanceof Tyre) {
     if (!m.gone) drawTyre(ctx, m);
   } else if (m instanceof Bumper) {

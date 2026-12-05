@@ -80,7 +80,7 @@ function aimFrame(over: Partial<LevelDefinition>): string[] {
     aimDraw: { x: 0, y: 0 },
     duelLook: null,
     shownBoost: null,
-    juice: { combo: 0, comboColor: () => '#ffffff', speedLines: 0, edgeGlow: 0, cinematic: 0, flashAlpha: 0, reduced: false },
+    juice: { combo: 0, comboColor: () => '#ffffff', speedLines: 0, edgeGlow: 0, alarm: 0, cinematic: 0, flashAlpha: 0, reduced: false },
     goalFlash: 0,
     lastPath: { count: 0 },
     coinVisible: false,

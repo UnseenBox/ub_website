@@ -211,6 +211,10 @@ export class SoundLibrary {
         // A defender in the way: one dull thud.
         a.play('thud_soft', { gain: 0.5 + 0.4 * s, rate: vary(0.85) });
         break;
+      case 'spotted':
+        // A guard saw the loot. The whistle stands in for a siren for now.
+        a.play('whistle', { gain: 0.5, rate: 1.15, variant: 0 });
+        break;
     }
   }
 
