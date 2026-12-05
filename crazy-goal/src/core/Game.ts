@@ -28,6 +28,7 @@ import kickBallSfxUrl from '../../assets/sfx/kick the Ball.mp3?url';
 import metalSfxUrl from '../../assets/sfx/metal.mp3?url';
 import plankSfxUrl from '../../assets/sfx/planquw.mp3?url';
 import powerUpSfxUrl from '../../assets/sfx/power up.mp3?url';
+import aimChargeSfxUrl from '../../assets/sfx/aim charge.mp3?url';
 import stoneSfxUrl from '../../assets/sfx/rock.mp3?url';
 import tinSfxUrl from '../../assets/sfx/tin.mp3?url';
 import whistleSfxUrl from '../../assets/sfx/whistle.mp3?url';
@@ -409,8 +410,9 @@ export class Game {
     this.audio.loadClip('tin', tinSfxUrl);
     this.audio.loadClip('whistle', whistleSfxUrl);
     this.audio.loadClip('wood', woodSfxUrl);
-    // Heard at the first pull and in the store, so it cannot wait with the ability sounds.
+    // Heard in the store, and at the first pull, so neither can wait with the ability sounds.
     this.audio.loadClip('power_up', powerUpSfxUrl);
+    this.audio.loadClip('aim_charge', aimChargeSfxUrl);
     this.audio.loadClip('kick_ball', kickBallSfxUrl);
     // The rest waits until play has started, to keep the download before the first match small.
     loadAudioAfterPlayStarts({
@@ -1600,13 +1602,12 @@ export class Game {
   private beginAim(): void {
     this.shot.begin();
     this.preview.clear();
-    this.sounds.aimStart();
     this.setState('aiming');
     this.events.emit('AIM_STARTED', { x: this.ball.body.x, y: this.ball.body.y });
   }
 
   private cancelAim(): void {
-    this.audio.stop('power_up');
+    this.sounds.aimStop();
     const wasArmed = this.shot.armed;
     this.shot.cancel();
     this.preview.clear();
@@ -1615,7 +1616,7 @@ export class Game {
   }
 
   private releaseShot(): void {
-    this.audio.stop('power_up');
+    this.sounds.aimStop();
     const b = this.ball.body;
     const shot = this.shot.release(b.x, b.y);
     this.preview.clear();

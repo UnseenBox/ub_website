@@ -31,7 +31,7 @@ describe('late audio', () => {
     expect(r.clip).not.toHaveBeenCalled();
   });
 
-  // 'power up' is not one of them: it is the aim-start and store sound, so the game loads it at boot.
+  // 'power up' and the aim charge are not among them: the store and the first pull need them, so they load at boot.
   it('fetches the three ability sounds, and no other clip, 3 s after play starts', () => {
     const r = rig();
     r.play();

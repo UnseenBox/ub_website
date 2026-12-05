@@ -349,7 +349,7 @@ const AR: Readonly<Record<string, string>> = {
   'Two drains. Only one goes where you want.': 'فتحتان. واحدة فقط تأخذك حيث تريد.',
   'MARKET DAY': 'يوم السوق',
   'Crates, a scooter and a tyre. Shop carefully.': 'صناديق وسكوتر وعجلة. تسوّق بحذر.',
-  'BOLA': 'بولا',
+  'BOLA KINGS': 'بولا كينغز',
   'Ice, arrows, glass and the cat. Show off.': 'جليد وأسهم وزجاج والقطة. استعرض.',
   // The third dozen (PINBALL reuses the duel-street key below).
   'Red bumpers kick hard. Aim between them.': 'المصدات الحمراء تركل بقوة. صوّب بينها.',

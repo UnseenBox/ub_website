@@ -10,7 +10,7 @@ export const playables: Playable[] = [
   {
     id: "play_crazy-kora-matchday",
     slug: "crazy-kora-matchday",
-    title: "BOLA",
+    title: "BOLA KINGS",
     added: "2026-11-29",
     moods: ["quick", "friends", "phone"],
     src: "/arcade/crazy-kora-matchday/index.html",

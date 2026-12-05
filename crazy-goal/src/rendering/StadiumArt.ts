@@ -731,7 +731,7 @@ function paintExtraScreens(ctx: CanvasRenderingContext2D, mood: Mood, arena: Box
     ctx.stroke();
     ctx.fillStyle = rgba(mood.screen, 0.1);
     for (let lx = -w / 2 + 12; lx < w / 2 - 10; lx += 9) for (let ly = -h / 2 + 12; ly < h / 2 - 10; ly += 9) ctx.fillRect(lx, ly, 4, 4);
-    text(ctx, 'BOLA', 0, 2, { size: 28, color: mood.screen, align: 'center', baseline: 'middle', weight: 900, spacing: 4 });
+    text(ctx, 'BOLA KINGS', 0, 2, { size: 28, color: mood.screen, align: 'center', baseline: 'middle', weight: 900, spacing: 4 });
     ctx.restore();
   }
 }

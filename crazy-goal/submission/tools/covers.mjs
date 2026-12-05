@@ -1,4 +1,4 @@
-// Draws BOLA's three CrazyGames covers (1920x1080, 800x1200, 800x800) as vector art: the title only, no other words.
+// Draws BOLA KINGS' three CrazyGames covers (1920x1080, 800x1200, 800x800) as vector art: the title only, no other words.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -162,21 +162,21 @@ const title = (x, y, w) => `<g filter="drop-shadow(0 14px 16px rgba(0,0,0,.55))"
 
 const COVERS = [
   {
-    name: 'bola-landscape-1920x1080', w: 1920, h: 1080,
+    name: 'bola-kings-landscape-1920x1080', w: 1920, h: 1080,
     art: (w, h) =>
       background(w, h, 640) + goal(1490, 720, 1.28) + keeper(1480, 585, 0.9, 22) +
       shot([1000, 845], [1250, 770], [1215, 345], 116) + striker(760, 765, 1.12) +
       spark(1420, 220, 44) + spark(1020, 190, 26) + spark(1800, 340, 30) + title(36, 20, 590),
   },
   {
-    name: 'bola-portrait-800x1200', w: 800, h: 1200,
+    name: 'bola-kings-portrait-800x1200', w: 800, h: 1200,
     art: (w, h) =>
       background(w, h, 760) + goal(480, 860, 0.96) + shot([395, 1060], [640, 960], [590, 575], 88) +
       keeper(520, 765, 0.6, 26) + striker(225, 968, 0.8) +
       spark(720, 470, 30) + spark(380, 540, 22) + title(90, 4, 620),
   },
   {
-    name: 'bola-square-800x800', w: 800, h: 800,
+    name: 'bola-kings-square-800x800', w: 800, h: 800,
     art: (w, h) =>
       background(w, h, 500) + goal(545, 560, 0.76) + shot([335, 700], [520, 650], [600, 300], 76) +
       keeper(600, 500, 0.5, 22) + striker(200, 622, 0.6) +

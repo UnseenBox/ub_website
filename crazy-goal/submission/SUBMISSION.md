@@ -1,23 +1,20 @@
-# BOLA: CrazyGames Basic Launch submission
+# BOLA KINGS: CrazyGames Basic Launch submission
 
-Built 2026-11-30 from `crazy-goal/` (version 2.2.0). Requirements read from docs.crazygames.com the same day.
+Built 2026-11-30 from `crazy-goal/` (version 2.3.0). Requirements read from docs.crazygames.com the same day.
 
 ## Files to upload
 
 | What | File |
 | --- | --- |
-| Game build (zip, `index.html` at the root) | `bola-crazygames.zip` (1.5 MB, 41 files, 1.9 MB unzipped) |
-| Cover, landscape 1920x1080 | `covers/bola-landscape-1920x1080.png` |
-| Cover, portrait 800x1200 | `covers/bola-portrait-800x1200.png` |
-| Cover, square 800x800 | `covers/bola-square-800x800.png` |
-| Preview video, landscape (19.6 s, no sound) | `videos/bola-preview-landscape-1920x1080.mp4` |
-| Preview video, portrait (19.6 s, no sound) | `videos/bola-preview-portrait-1080x1620.mp4` |
+| Game build (zip, `index.html` at the root) | `bola-kings-crazygames.zip` (1.6 MB, 42 files, 2.0 MB unzipped) |
+| Cover, landscape 1920x1080 | `covers/bola-kings-landscape-1920x1080.png` |
+| Cover, portrait 800x1200 | `covers/bola-kings-portrait-800x1200.png` |
+| Cover, square 800x800 | `covers/bola-kings-square-800x800.png` |
+| Preview videos | **Not recorded for BOLA KINGS.** CrazyGames asks for a landscape and a portrait video with a submission; record them with `node submission/tools/video.mjs` (see Rebuild) |
 
 ## Submission form
 
-- **Title:** BOLA
-  - Risk: "bola" is a common word ("ball" in several languages), and CrazyGames' quality guidelines prefer a
-    distinctive name. If the review asks for a change, "Bola: Street Career" keeps the logo.
+- **Title:** BOLA KINGS (not checked against other games' names)
 - **Category:** Sports (soccer / football)
 - **Tags:** soccer, football, sports, 2D, skill, aiming, career, level-based, mobile, mouse
 - **Orientation:** landscape and portrait (both)
@@ -29,7 +26,7 @@ Built 2026-11-30 from `crazy-goal/` (version 2.2.0). Requirements read from docs
 
 ### Description
 
-> BOLA is a street football career in one flick. Pull back, let go, and bend, lob and bank the ball past defenders and
+> BOLA KINGS is a street football career in one flick. Pull back, let go, and bend, lob and bank the ball past defenders and
 > the keeper. Pass to a teammate and you kick again from their feet, so every chance is a little puzzle with more than
 > one answer.
 >
@@ -60,8 +57,8 @@ Built 2026-11-30 from `crazy-goal/` (version 2.2.0). Requirements read from docs
 
 | Requirement (Basic Launch) | Status |
 | --- | --- |
-| Initial download ≤ 50 MB (≤ 20 MB for the mobile homepage) | 1.4 MB to first gameplay, measured with the SDK; total 1.9 MB |
-| ≤ 1500 files, relative paths only | 41 files, relative |
+| Initial download ≤ 50 MB (≤ 20 MB for the mobile homepage) | 1.4 MB to first gameplay, measured with the SDK; total 2.0 MB |
+| ≤ 1500 files, relative paths only | 42 files, relative |
 | SDK gameplay start when play begins | Fires about 1.4 s after load on this machine; loading start/stop and stop events too |
 | No ads, no ad buttons without effect | No ad calls and no ad buttons on any screen checked (skip is free) |
 | Readable at CrazyGames frame sizes | 907x510 to 1920x1080, 800x450, 1080x607 and two phones: no clipped or off-screen items |

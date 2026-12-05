@@ -25,8 +25,14 @@ export class SoundLibrary {
     void dt;
   }
 
+  /** Pulling back: a soft swell under the ticks of the power ring. */
   aimStart(): void {
-    this.audio.play('power_up', { gain: 1 });
+    this.audio.play('aim_charge', { gain: 0.7 });
+  }
+
+  /** The pull is over, kicked or not. */
+  aimStop(): void {
+    this.audio.stop('aim_charge');
   }
 
   /** Letting go without shooting: the tension just slackens. */
@@ -52,9 +58,9 @@ export class SoundLibrary {
 
   /** A soft tick for each step of the power ring. */
   aimStep(step: number): void {
-    this.audio.play('tap', { gain: step >= 10 ? 0.34 : 0.13, rate: 1.5 + step * 0.07, variant: 0 });
+    this.audio.play('tap', { gain: step >= 10 ? 0.18 : 0.07, rate: 1.5 + step * 0.07, variant: 0 });
     if (step >= 10) {
-      this.audio.play('glass_tap', { gain: 0.26, rate: 1.8, variant: 0 });
+      this.audio.play('glass_tap', { gain: 0.12, rate: 1.8, variant: 0 });
     }
   }
 

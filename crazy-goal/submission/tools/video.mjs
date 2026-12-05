@@ -1,4 +1,4 @@
-// Records BOLA's CrazyGames preview videos from real play: the cover first, then goals from five stadiums, no cursor,
+// Records BOLA KINGS' CrazyGames preview videos from real play: the cover first, then goals from five stadiums, no cursor,
 // no sound. Needs the preview build (tools/shots/build.mjs), .shots/routes.json (goal routes) and ffmpeg.
 //   node submission/tools/video.mjs
 import { execFileSync } from 'node:child_process';
@@ -13,8 +13,8 @@ const MAX_SECONDS = 19.6;
 /** The chances shown, in order, by their place in the campaign. */
 const CLIPS = [25, 6, 34, 18, 54];
 const FORMATS = [
-  { name: 'bola-preview-landscape-1920x1080', w: 1920, h: 1080, cover: 'bola-landscape-1920x1080' },
-  { name: 'bola-preview-portrait-1080x1620', w: 1080, h: 1620, cover: 'bola-portrait-800x1200' },
+  { name: 'bola-kings-preview-landscape-1920x1080', w: 1920, h: 1080, cover: 'bola-kings-landscape-1920x1080' },
+  { name: 'bola-kings-preview-portrait-1080x1620', w: 1080, h: 1620, cover: 'bola-kings-portrait-800x1200' },
 ];
 
 const routes = JSON.parse(readFileSync(join(SHOTS, 'routes.json'), 'utf8'));
