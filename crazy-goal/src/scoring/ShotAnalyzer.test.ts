@@ -58,7 +58,7 @@ describe('the facts of the whole chance', () => {
     const a = new ShotAnalyzer();
     a.begin(aim, goal);
     const passes = [pass(0, 1)];
-    const r = a.finish(true, ball(), goal, true, { passes, matesTotal: 2, firstKick: false, rivalTouches: 3, mimi: false });
+    const r = a.finish(true, ball(), goal, true, { passes, matesTotal: 2, firstKick: false, rivalTouches: 3, mimi: false, spotted: false });
     expect([r.passes, r.matesTotal, r.firstKick, r.rivalTouches, r.mimi]).toEqual([passes, 2, false, 3, false]);
   });
 });

@@ -67,7 +67,7 @@ export function chance(s: ChanceSpec): LevelDefinition {
 
 export const mate = (at: Point, run?: { to: Point; speed: number }): MechanicDef => (run ? { type: 'mate', ...at, run: { ...run.to, speed: run.speed } } : { type: 'mate', ...at });
 
-export const rival = (at: Point, act?: RivalAct, o: { to?: Point; speed?: number; step?: number; look?: MechLook } = {}): MechanicDef => ({ type: 'rival', ...at, ...(act ? { act } : {}), ...o });
+export const rival = (at: Point, act?: RivalAct, o: { to?: Point; speed?: number; step?: number; look?: MechLook; sight?: { range: number; spread: number } } = {}): MechanicDef => ({ type: 'rival', ...at, ...(act ? { act } : {}), ...o });
 
 /** `n` defenders shoulder to shoulder across the way to goal. */
 export const wallOf = (centre: Point, n: number, act?: RivalAct): MechanicDef[] => Array.from({ length: n }, (_, i) => rival({ x: Math.round(centre.x + (i - (n - 1) / 2) * 48), y: centre.y }, act));

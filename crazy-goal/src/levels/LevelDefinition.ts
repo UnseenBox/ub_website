@@ -116,7 +116,7 @@ type MechanicShape =
    * A rival defender (see Rival.ts): stands, patrols to `to` at `speed`, presses `step` units closer on
    * every new kick, jumps for a lofted ball or slides at one on the ground.
    */
-  | { type: 'rival'; x: number; y: number; act?: RivalAct; to?: Point; speed?: number; step?: number }
+  | { type: 'rival'; x: number; y: number; act?: RivalAct; to?: Point; speed?: number; step?: number; sight?: { range: number; spread: number } }
   /**
    * A teammate (see Mate.ts): he takes a pass that reaches him slow and low enough. `run` sends him off once the
    * first kick is struck. Only a level with a `tier` has teammates.

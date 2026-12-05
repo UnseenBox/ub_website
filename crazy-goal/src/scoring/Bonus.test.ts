@@ -5,6 +5,11 @@ import { pass, shot } from './shot.fixture';
 describe('chance tasks', () => {
   const met = (id: Parameters<typeof bonusMet>[0], r: Parameters<typeof shot>[0]) => bonusMet(id, shot(r));
 
+  it('staying unseen', () => {
+    expect(met('unseen', { spotted: false })).toBe(true);
+    expect(met('unseen', { spotted: true })).toBe(false);
+  });
+
   it('a long ball and a through ball', () => {
     expect(met('long-ball', { passes: [pass(0, 1, { air: true, distance: 500 })] })).toBe(true);
     expect(met('long-ball', { passes: [pass(0, 1, { distance: 900 })] })).toBe(false);

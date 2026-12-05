@@ -2,6 +2,7 @@ import type { Boost } from '../abilities/Cards';
 import { BALL_TUNING } from '../ball/Ball';
 import { speedForPower } from '../ball/ShotController';
 import type { MechEventKind } from '../mechanics/Mechanic';
+import { Rival } from '../mechanics/Rival';
 import { circle, Layer, type Surface } from '../physics/Collider';
 import { airSpeed, KICK, launchVz } from '../physics/Flight';
 import { FIXED_DT } from '../physics/PhysicsWorld';
@@ -153,6 +154,7 @@ export function fireShot(def: LevelDefinition, index: number, angle: number, pow
         overKeeper: false,
         rivalTouches: touched.rival ?? 0,
         mimi: !(level.keeper && !(level.keeper instanceof Cat)),
+        spotted: level.mechanics.some((m) => m instanceof Rival && m.alerted),
       };
       const card = scoreShot(facts, 0, def.stars);
       return { angle, power, bounces, did: [...did].join('+'), seconds: +time.toFixed(2), total: card.total, stars: card.stars, lines: card.lines.map((l) => l.label).join(', '), air: kick.air, bend: kick.bend, coin, facts };

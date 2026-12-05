@@ -3,7 +3,7 @@ import type { RigidBody } from '../physics/RigidBody';
 
 /** What a mechanic can announce. Scoring, sound and particles all hang off these. */
 /** The last two are duel boosts at work: a burning ball going through something, the magnet taking hold. */
-export type MechEventKind = 'boing' | 'bumper' | 'spin' | 'wind' | 'pipe' | 'sand' | 'smash' | 'clink' | 'bell' | 'save' | 'scooter' | 'burn' | 'magnet' | 'control' | 'tackle' | 'hot';
+export type MechEventKind = 'boing' | 'bumper' | 'spin' | 'wind' | 'pipe' | 'sand' | 'smash' | 'clink' | 'bell' | 'save' | 'scooter' | 'burn' | 'magnet' | 'control' | 'tackle' | 'hot' | 'spotted';
 
 export interface MechEvent {
   kind: MechEventKind;

@@ -38,6 +38,7 @@ const AR: Readonly<Record<string, string>> = {
   'MISSION DONE +{n}': 'مهمة منجزة +{n}',
   'ALL MISSIONS DONE +{n}': 'كل المهام منجزة +{n}',
   'CAREER ROAD': 'طريق المسيرة',
+  'STAY UNSEEN': 'ابقَ دون أن تُرى',
   'KICKS LEFT: {n}': 'الركلات المتبقية: {n}',
   'THE NEIGHBOURHOOD': 'الحومة',
   'THE DIRT PITCH': 'ملعب التراب',

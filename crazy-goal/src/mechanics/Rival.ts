@@ -28,6 +28,12 @@ export const RIVAL = {
   pressGap: 48,
 } as const;
 
+/** A guard's flashlight: how far it reaches, and half the angle of its cone, in radians. */
+export interface Sight {
+  range: number;
+  spread: number;
+}
+
 /** Seconds spent turning round at each end of a patrol. */
 const TURN_PAUSE = 0.45;
 /** After a slide he lies there this long before he counts as up again. */
@@ -39,10 +45,16 @@ const DEFAULT_PRESS_STEP = 80;
  * A defender. A body the ball bounces off, with one behaviour: he stands, patrols between two points,
  * presses the ball a step closer on every new kick, jumps for a ball in the air or slides at one on the ground.
  * He plays fair like the keeper: he only reacts to what the ball is doing now.
+ *
+ * A guard with `sight` carries a flashlight: he keeps looking his own way, and a live ball low enough to see that
+ * crosses his cone alerts him. Alerted, he rushes the ball on every later kick, like a presser, until a retry.
  */
 export class Rival extends Mechanic {
   readonly body: RigidBody;
   readonly act: RivalAct;
+  readonly sight: Sight | null;
+  /** He has seen the ball this chance. */
+  alerted = false;
   /** The way he looks, in radians (0 is right, PI/2 is down the pitch, away from the goal). */
   facing = Math.PI / 2;
   anim: 'idle' | 'run' | 'jump' | 'slide' = 'idle';
@@ -74,9 +86,10 @@ export class Rival extends Mechanic {
   // Contact.
   private tackled = false;
 
-  constructor(def: { x: number; y: number; act?: RivalAct; to?: Point; speed?: number; step?: number }, world: PhysicsWorld) {
+  constructor(def: { x: number; y: number; act?: RivalAct; to?: Point; speed?: number; step?: number; sight?: Sight }, world: PhysicsWorld) {
     super();
     this.act = def.act ?? 'stand';
+    this.sight = def.sight ?? null;
     this.home = { x: def.x, y: def.y };
     this.to = def.to ?? null;
     this.speed = def.speed ?? DEFAULT_PATROL_SPEED;
@@ -105,6 +118,7 @@ export class Rival extends Mechanic {
     this.pressT = 0;
     this.facing = Math.PI / 2;
     this.anim = 'idle';
+    this.alerted = false;
     this.newKick();
     this.sortY = b.y;
   }
@@ -112,9 +126,10 @@ export class Rival extends Mechanic {
   /** A new kick inside the same chance: every reaction may fire again, and a presser steps up. */
   override touch(ball: RigidBody): void {
     this.newKick();
-    if (this.act !== 'press' && this.act !== 'slide') return;
+    const act = this.acting;
+    if (act !== 'press' && act !== 'slide') return;
     this.giveGround(ball);
-    if (this.act !== 'press') return;
+    if (act !== 'press') return;
     const b = this.body;
     const dx = ball.x - b.x;
     const dy = ball.y - b.y;
@@ -155,13 +170,32 @@ export class Rival extends Mechanic {
     this.slideTravel = 0;
   }
 
-  override move(dt: number, ball: RigidBody, live: boolean, _sink?: MechSink | null): void {
+  /** What he does now: an alerted guard rushes the ball whatever his post was. */
+  private get acting(): RivalAct {
+    return this.alerted ? 'press' : this.act;
+  }
+
+  /** True when `ball` is inside his lit cone and not above his reach. */
+  sees(ball: { x: number; y: number; z: number }): boolean {
+    const s = this.sight;
+    if (!s || ball.z > RIVAL.clear) return false;
+    const dx = ball.x - this.body.x;
+    const dy = ball.y - this.body.y;
+    const d = Math.hypot(dx, dy);
+    if (d > s.range) return false;
+    if (d < RIVAL_RADIUS) return true;
+    const off = Math.atan2(dy, dx) - this.facing;
+    return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= s.spread;
+  }
+
+  override move(dt: number, ball: RigidBody, live: boolean, sink?: MechSink | null): void {
     const b = this.body;
     b.vx = 0;
     b.vy = 0;
     let moving = false;
+    const act = this.acting;
 
-    switch (this.act) {
+    switch (act) {
       case 'patrol':
         moving = this.patrol(dt);
         break;
@@ -178,9 +212,15 @@ export class Rival extends Mechanic {
         break;
     }
 
-    if (live && !moving && this.act !== 'patrol') this.facing = Math.atan2(ball.y - b.y, ball.x - b.x);
-    if (this.act === 'jump' && this.jumpLeft > 0) this.anim = 'jump';
-    else if (this.act === 'slide' && this.slideLeft > 0) this.anim = 'slide';
+    // A guard on watch keeps looking his own way: turning to the ball would mean he always sees it.
+    const watching = this.sight !== null && !this.alerted;
+    if (live && !moving && act !== 'patrol' && !watching) this.facing = Math.atan2(ball.y - b.y, ball.x - b.x);
+    if (live && watching && this.sees(ball)) {
+      this.alerted = true;
+      sink?.({ kind: 'spotted', x: b.x, y: b.y, strength: 1 });
+    }
+    if (act === 'jump' && this.jumpLeft > 0) this.anim = 'jump';
+    else if (act === 'slide' && this.slideLeft > 0) this.anim = 'slide';
     else this.anim = moving ? 'run' : 'idle';
     this.sortY = b.y;
   }

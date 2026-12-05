@@ -34,6 +34,8 @@ export type BonusId =
   | 'through-ball'
   | 'one-two'
   | 'every-mate'
+  // The heist.
+  | 'unseen'
   | 'solo'
   | 'clean'
   | 'lob-keeper'
@@ -73,6 +75,7 @@ export const BONUS_OBJECTIVES: Readonly<Record<BonusId, BonusObjective>> = {
   'through-ball': { label: 'FIND THE RUNNER', kick: 'ground', met: (r) => r.passes.some((p) => p.runner) },
   'one-two': { label: 'PLAY A ONE-TWO', kick: 'ground', met: (r) => hasOneTwo(r.passes) },
   'every-mate': { label: 'USE EVERY TEAMMATE', kick: 'ground', met: (r) => r.matesTotal > 0 && new Set(r.passes.map((p) => p.to).filter((to) => to > 0)).size >= r.matesTotal },
+  unseen: { label: 'STAY UNSEEN', kick: 'ground', met: (r) => !r.spotted },
   solo: { label: 'SOLO GOAL', kick: 'ground', met: (r) => r.firstKick },
   clean: { label: 'TOUCH NO DEFENDER', kick: 'ground', met: (r) => r.rivalTouches === 0 },
   'lob-keeper': { label: 'LOB THE KEEPER', kick: 'air', met: (r) => r.overKeeper },

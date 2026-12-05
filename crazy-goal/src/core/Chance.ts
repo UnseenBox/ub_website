@@ -5,7 +5,7 @@ import type { Level } from '../levels/Level';
 import type { LevelDefinition, Point } from '../levels/LevelDefinition';
 import { Cat } from '../mechanics/Cat';
 import { MATE, type Mate } from '../mechanics/Mate';
-import { RIVAL } from '../mechanics/Rival';
+import { RIVAL, Rival } from '../mechanics/Rival';
 import type { MechEvent } from '../mechanics/Mechanic';
 import type { ChanceFacts } from '../scoring/ShotAnalyzer';
 import type { GameState } from './GameState';
@@ -122,6 +122,7 @@ export function chanceFacts(level: Level, chance: ChanceState): ChanceFacts {
     firstKick: chance.passes.length === 0,
     rivalTouches: chance.rivalTouches,
     mimi: level.keeper === null || level.keeper instanceof Cat,
+    spotted: level.mechanics.some((m) => m instanceof Rival && m.alerted),
   };
 }
 

@@ -416,3 +416,76 @@ describe('Rival in a level', () => {
     expect([0.05, 0.1, 0.15, 0.2, 0.3].some((p) => fireShot(def, 0, -90, p, 0, { air: true, bend: 0 }) !== null)).toBe(true);
   });
 });
+
+describe('a guard who can see', () => {
+  const SIGHT = { range: 250, spread: 0.6 };
+  const spotted = (events: MechEvent[]) => events.filter((e) => e.kind === 'spotted').length;
+  /** Runs him with the ball live, writing down what he announces. */
+  const watch = (r: Rival, ball: RigidBody, secs: number): MechEvent[] => {
+    const events: MechEvent[] = [];
+    for (let i = 0; i < Math.round(secs / FIXED_DT); i++) r.move(FIXED_DT, ball, true, (e) => events.push(e));
+    return events;
+  };
+
+  it('spots a live ball inside his cone, and says so once', () => {
+    const { r } = rival({ sight: SIGHT });
+    const events = watch(r, ballNear(0, 120), 0.5);
+    expect(r.alerted).toBe(true);
+    expect(spotted(events)).toBe(1);
+  });
+
+  it('does not see a ball behind him, beyond his range, or above his reach', () => {
+    for (const ball of [ballNear(0, -120), ballNear(0, 400), ballNear(0, 120, 0, 0, RIVAL.clear + 10)]) {
+      const { r } = rival({ sight: SIGHT });
+      expect(spotted(watch(r, ball, 0.5))).toBe(0);
+      expect(r.alerted).toBe(false);
+    }
+  });
+
+  it('does not see a ball that is waiting on its spot', () => {
+    const { r } = rival({ sight: SIGHT });
+    const events: MechEvent[] = [];
+    for (let i = 0; i < 30; i++) r.move(FIXED_DT, ballNear(0, 120), false, (e) => events.push(e));
+    expect(r.alerted).toBe(false);
+  });
+
+  it('keeps looking his own way until he is alerted, instead of turning to the ball', () => {
+    const { r } = rival({ sight: SIGHT });
+    watch(r, ballNear(0, -120), 0.5);
+    expect(r.facing).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('turns his cone with him as he patrols', () => {
+    const { r } = rival({ act: 'patrol', to: at(200, 0), speed: 200, sight: SIGHT });
+    hold(r, ballNear(0, -500), 0.3, false);
+    const b = r.body;
+    expect(r.sees(ballAt(b.x + 100, b.y, 0, 0, 0))).toBe(true);
+    expect(r.sees(ballAt(b.x - 100, b.y, 0, 0, 0))).toBe(false);
+    // Past the far end, turned round: the other way.
+    hold(r, ballNear(0, -500), 2, false);
+    expect(r.sees(ballAt(r.body.x - 100, r.body.y, 0, 0, 0))).toBe(true);
+    expect(r.sees(ballAt(r.body.x + 100, r.body.y, 0, 0, 0))).toBe(false);
+  });
+
+  it('rushes the ball on the next kick once alerted, like a presser', () => {
+    const { r } = rival({ sight: SIGHT });
+    const ball = ballNear(0, 200);
+    watch(r, ballNear(0, 120), 0.2);
+    r.touch(ball);
+    hold(r, ball, 0.6);
+    expect(Math.hypot(ball.x - r.body.x, ball.y - r.body.y)).toBeLessThan(200 - 40);
+  });
+
+  it('a retry clears the alarm', () => {
+    const { r } = rival({ sight: SIGHT });
+    watch(r, ballNear(0, 120), 0.2);
+    r.reset();
+    expect(r.alerted).toBe(false);
+  });
+
+  it('a guard without sight never sees anything', () => {
+    const { r } = rival();
+    expect(spotted(watch(r, ballNear(0, 120), 0.5))).toBe(0);
+    expect(r.sight).toBeNull();
+  });
+});

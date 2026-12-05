@@ -23,6 +23,7 @@ export const shot = (p: Partial<ShotResult> = {}): ShotResult => ({
   overKeeper: false,
   rivalTouches: 0,
   mimi: true,
+  spotted: false,
   ...p,
 });
 

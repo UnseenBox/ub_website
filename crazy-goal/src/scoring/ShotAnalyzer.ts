@@ -19,6 +19,8 @@ export interface ShotResult {
   touched: Readonly<Partial<Record<Surface, number>>>;
   /** What the mechanics did during the shot. */
   did: ReadonlySet<MechEventKind>;
+  /** A guard saw the loot at some point in this chance. */
+  spotted: boolean;
   /** There was a goalkeeper on this level. */
   keeper: boolean;
   /** Path length in world units. */
@@ -52,7 +54,7 @@ export interface ShotResult {
 }
 
 /** What the chance knows that one kick cannot. A shot on its own leaves it out. */
-export type ChanceFacts = Pick<ShotResult, 'passes' | 'matesTotal' | 'firstKick' | 'rivalTouches' | 'mimi'>;
+export type ChanceFacts = Pick<ShotResult, 'passes' | 'matesTotal' | 'firstKick' | 'rivalTouches' | 'mimi' | 'spotted'>;
 
 /** Watches a shot from launch to finish and reports what happened. */
 export class ShotAnalyzer {
@@ -142,7 +144,7 @@ export class ShotAnalyzer {
       maxHeight: this.maxHeight,
       turned: this.turned,
       overKeeper: this.overKeeper,
-      ...(chance ?? { passes: [], matesTotal: 0, firstKick: true, rivalTouches: this.rivals, mimi: true }),
+      ...(chance ?? { passes: [], matesTotal: 0, firstKick: true, rivalTouches: this.rivals, mimi: true, spotted: false }),
     };
   }
 }
