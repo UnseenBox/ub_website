@@ -38,7 +38,7 @@ export function chanceProblems(def: LevelDefinition, routes: readonly ChanceRout
   return problems;
 }
 
-const moves = (def: LevelDefinition): boolean => def.mechanics.some((m) => (m.type === 'rival' && m.act === 'patrol') || m.type === 'scooter' || m.type === 'spinner' || m.type === 'cat');
+const moves = (def: LevelDefinition): boolean => def.mechanics.some((m) => (m.type === 'rival' && m.act === 'patrol') || m.type === 'scooter' || m.type === 'spinner' || m.type === 'cat' || m.type === 'laser');
 
 /** What the player must choose differently for two routes to count as two: who gets it first, and how it is struck. */
 const signature = (r: ChanceRoute): string => `${r.receivers[0] ?? 'goal'}|${r.legs[0].kick.air ? 'air' : 'ground'}|${r.legs[0].kick.bend}`;

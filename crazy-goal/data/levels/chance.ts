@@ -1,5 +1,5 @@
 import type { ClubId } from '../clubs';
-import type { GuideDef, LevelDefinition, MechanicDef, MechLook, Point, Stage, Theme, Tier, WallDef } from '../../src/levels/LevelDefinition';
+import type { GuideDef, LevelDefinition, MechanicDef, MechLook, Point, Stage, Theme, Tier, Venue, WallDef } from '../../src/levels/LevelDefinition';
 import { stageDef } from '../career';
 import type { RivalAct } from '../../src/mechanics/Rival';
 import type { BonusId } from '../../src/scoring/Bonus';
@@ -34,6 +34,8 @@ export interface ChanceSpec {
   boss?: boolean;
   /** The career stage: its venue, look and name come from data/career.ts. */
   stage?: Stage;
+  /** Where it is played, when no stage says: the museum is a heist. */
+  venue?: Venue;
 }
 
 const THEMES: Readonly<Record<Tier, Theme>> = { 1: 'stadium', 2: 'stadium', 3: 'night', 4: 'stadium', 5: 'sunset' };
@@ -46,7 +48,7 @@ export function chance(s: ChanceSpec): LevelDefinition {
     name: s.name,
     hint: s.hint,
     world: s.stage ? stageDef(s.stage).name : PITCH[s.tier].name,
-    venue: s.stage ? stageDef(s.stage).venue : undefined,
+    venue: s.venue ?? (s.stage ? stageDef(s.stage).venue : undefined),
     ...pitchOf(s.tier),
     tier: s.tier,
     stage: s.stage,

@@ -65,6 +65,13 @@ function start(canvas: HTMLCanvasElement, overlay: HTMLElement): void {
     // A brand-new player is put straight into the first match, so they see it as the splash fades. It has to come
     // after loadingStop: the portal wants loading finished before it hears that play has started.
     game.startFirstMatch();
+    // Development only: ?sample=heist opens the City Museum heist sample.
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get('sample') === 'heist') {
+      void import('../data/levels/heistSample').then(({ HEIST_SAMPLE }) => {
+        if (game.state === 'menu') game.play();
+        game.loadTrial(HEIST_SAMPLE);
+      });
+    }
     requestAnimationFrame(dismissSplash);
   }, wait);
 
