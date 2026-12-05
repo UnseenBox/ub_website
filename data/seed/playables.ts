@@ -21,14 +21,14 @@ export const playables: Playable[] = [
       "ألغاز سرقة بنقرة واحدة",
     ),
     summary: L(
-      "Night falls on the City Museum and the diamond is yours to take. Drag back and let go to flick the loot past guards with flashlights, under blinking lasers and round the vault's security robot. Pass to your crew, bank it off the marble walls, lob it over a guard's head. Get seen and the alarm goes off: stay out of the light for the third star.",
-      "La nuit tombe sur le musée de la ville et le diamant n'attend que vous. Tirez en arrière et relâchez pour lancer le butin devant les gardes et leurs lampes torches, sous les lasers qui clignotent et autour du robot de sécurité du coffre. Passez à votre équipe, rebondissez sur les murs de marbre, lobez la tête d'un garde. Si l'on vous voit, l'alarme sonne : restez hors de la lumière pour la troisième étoile.",
-      "يحلّ الليل على متحف المدينة والماسة بانتظارك. اسحب للخلف ثم أفلت لتقذف الغنيمة متجاوزًا الحراس ومصابيحهم، تحت الليزر الذي يومض، وحول روبوت حماية الخزنة. مرّر لفريقك، ارتدّ بها عن جدران الرخام، وارفعها فوق رأس حارس. إن رآك أحد انطلق الإنذار: ابقَ بعيدًا عن الضوء لتنال النجمة الثالثة.",
+      "Night falls on the City Museum and the diamond is yours to take. Drag back and let go to flick the loot past guards with flashlights, under blinking lasers and round the vault's security robot. Pass to your crew, bank it off the marble walls, lob it over a guard's head. Get seen and the alarm goes off: stay out of the light for the third star. Eight jobs, from a ruby on a quiet night to the crown in a hall full of lasers.",
+      "La nuit tombe sur le musée de la ville et le diamant n'attend que vous. Tirez en arrière et relâchez pour lancer le butin devant les gardes et leurs lampes torches, sous les lasers qui clignotent et autour du robot de sécurité du coffre. Passez à votre équipe, rebondissez sur les murs de marbre, lobez la tête d'un garde. Si l'on vous voit, l'alarme sonne : restez hors de la lumière pour la troisième étoile. Huit coups, d'un rubis par une nuit calme à la couronne dans une salle pleine de lasers.",
+      "يحلّ الليل على متحف المدينة والماسة بانتظارك. اسحب للخلف ثم أفلت لتقذف الغنيمة متجاوزًا الحراس ومصابيحهم، تحت الليزر الذي يومض، وحول روبوت حماية الخزنة. مرّر لفريقك، ارتدّ بها عن جدران الرخام، وارفعها فوق رأس حارس. إن رآك أحد انطلق الإنذار: ابقَ بعيدًا عن الضوء لتنال النجمة الثالثة. ثماني مهام، من ياقوتة في ليلة هادئة إلى التاج في قاعة مليئة بالليزر.",
     ),
     desktopControls: L(
-      "Drag back to aim · let go to flick · R to restart · Esc to pause",
-      "Tirez en arrière pour viser · relâchez pour lancer · R pour recommencer · Échap pour la pause",
-      "اسحب للخلف للتصويب · أفلت للقذف · R للبدء من جديد · Esc للإيقاف المؤقت",
+      "Drag back to aim · let go to flick · R to restart · P to pause",
+      "Tirez en arrière pour viser · relâchez pour lancer · R pour recommencer · P pour la pause",
+      "اسحب للخلف للتصويب · أفلت للقذف · R للبدء من جديد · P للإيقاف المؤقت",
     ),
     phoneControls: L(
       "Works upright or sideways · drag anywhere to aim · lift your finger to flick",
