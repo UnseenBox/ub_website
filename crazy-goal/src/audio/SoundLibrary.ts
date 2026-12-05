@@ -1,4 +1,5 @@
 import type { Boost, Trick } from '../abilities/Cards';
+import { SNEAKY } from '../edition';
 import type { MissKind } from '../goal/GoalDetector';
 import type { MechEventKind } from '../mechanics/Mechanic';
 import type { Surface } from '../physics/Collider';
@@ -299,6 +300,12 @@ export class SoundLibrary {
     void bounces;
     void stars;
     void newBest;
+    // SNEAKY FLICK: the loot drops into the vault with a chime, not a stadium's roar.
+    if (SNEAKY) {
+      this.audio.play('power_up', { gain: 0.9 });
+      this.audio.play('bell', { gain: 0.3, rate: 2, variant: 0, at: 0.08 });
+      return;
+    }
     this.boom(0.55, 0);
     if (!this.audio.play('goal', { gain: 1 })) {
       // Fallback if the clip hasn't loaded: a simple net hit.

@@ -419,8 +419,8 @@ export class Game {
     loadAudioAfterPlayStarts({
       onFirstPlay: (run) => portal.onFirstGameplayStart(run),
       onGoal: (run) => this.events.on('GOAL_SCORED', run),
-      // Crowd cheering as background music (loops on the music bus).
-      music: () => this.audio.loadMusic(bgMusicUrl),
+      // Crowd cheering as background music (loops on the music bus). A museum at night has no crowd: SNEAKY FLICK skips it.
+      music: () => (SNEAKY ? Promise.resolve() : this.audio.loadMusic(bgMusicUrl)),
       // The ability (boost) sounds.
       clip: (name, url) => this.audio.loadClip(name, url),
     });
