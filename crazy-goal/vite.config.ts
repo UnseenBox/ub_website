@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -47,14 +47,40 @@ function crazySdkTag(enabled: boolean): Plugin {
   };
 }
 
+/**
+ * SNEAKY FLICK's page (`--mode sneaky`): its own title, description, language key and splash, in place of BOLA KINGS'.
+ * The splash is sneaky/splash.html, swapped in whole for the stadium one.
+ */
+function sneakyPage(enabled: boolean): Plugin {
+  return {
+    name: 'sneaky-page',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        if (!enabled) return html;
+        const start = html.indexOf('<div id="app-loading"');
+        const end = html.indexOf('<script>', start);
+        if (start < 0 || end < 0) throw new Error('sneaky-page: the splash was not found in index.html');
+        const splash = readFileSync(join(__dirname, 'sneaky', 'splash.html'), 'utf8');
+        return (html.slice(0, start) + splash.trimStart() + '    ' + html.slice(end))
+          .replaceAll('crazy-goal-lang', 'sneaky-flick-lang')
+          .replace(/<title>[^<]*<\/title>/, '<title>SNEAKY FLICK</title>')
+          .replace(/<meta name="description" content="[^"]*" \/>/, '<meta name="description" content="SNEAKY FLICK: flick the diamond past the guards, under the flashlights and through the lasers, into the vault. Stay out of the light." />')
+          .replace('aria-label="BOLA KINGS play field"', 'aria-label="SNEAKY FLICK play field"')
+          .replace('content="#0b1022"', 'content="#0d0a18"');
+      },
+    },
+  };
+}
+
 // Relative base so the build runs from any static path (itch.io, portals, a sub-folder).
 // The CrazyGames build (`--mode crazygames`, see .env.crazygames) goes to its own folder
 // so the zip for the portal is packed from there.
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [posterSaver(), crazySdkTag(mode === 'crazygames')],
+  plugins: [posterSaver(), crazySdkTag(mode === 'crazygames'), sneakyPage(mode === 'sneaky')],
   // Duels talk to the website's API. In development that is the site running locally.
   server: { port: 5191, proxy: { '/api': 'http://localhost:3210' } },
   preview: { port: 4191 },
-  build: { target: 'es2020', assetsInlineLimit: 0, outDir: mode === 'crazygames' ? 'dist-crazygames' : mode === 'y8' ? 'dist-y8' : 'dist' },
+  build: { target: 'es2020', assetsInlineLimit: 0, outDir: mode === 'crazygames' ? 'dist-crazygames' : mode === 'y8' ? 'dist-y8' : mode === 'sneaky' ? 'dist-sneaky' : 'dist' },
 }));

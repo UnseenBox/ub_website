@@ -1,3 +1,4 @@
+import { STORE } from '../edition';
 import type { Boost } from '../abilities/Cards';
 import { SKINS } from '../ball/Skins';
 import { noUpgrades, UPGRADE_MAX, type UpgradeLevels } from '../progression/Upgrades';
@@ -6,7 +7,7 @@ import { CLUB_START, xpToNext, type Club } from '../progression/Club';
 import { WORLD_COUNT } from '../progression/Worlds';
 import { freshLeague, parseLeague, type League } from '../progression/League';
 
-const KEY = 'crazy-goal-save';
+const KEY = `${STORE}save`;
 /**
  * Version 2 added the economy and onboarding fields; version 3 moved to the two worlds of chances. A save is never
  * wiped for being a different version: older ones are migrated, newer ones keep every field this build understands.

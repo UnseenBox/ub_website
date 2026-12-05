@@ -3,7 +3,7 @@ import { LEVELS } from '../../data/levels/matches';
 import type { LevelDefinition } from '../levels/LevelDefinition';
 import { PhysicsWorld } from '../physics/PhysicsWorld';
 import { Rival } from '../mechanics/Rival';
-import { conePoints, isHeist } from './HeistArt';
+import { cardWord, conePoints, isHeist } from './HeistArt';
 import { surfaceOf } from './VenueArt';
 
 const SIGHT = { range: 250, spread: 0.5 };
@@ -14,6 +14,12 @@ describe('the heist look', () => {
     const at = (venue: LevelDefinition['venue']): boolean => isHeist({ ...LEVELS[0], venue } as LevelDefinition);
     expect(at('museum')).toBe(true);
     for (const venue of ['street', 'dirt', 'stadium', 'arena', 'final', undefined] as const) expect(at(venue)).toBe(false);
+  });
+
+  it('says the score card the heist way in the museum, and the football way elsewhere', () => {
+    const museum = { ...LEVELS[0], venue: 'museum' } as LevelDefinition;
+    expect([cardWord(museum, 'GOAL'), cardWord(museum, 'OFF THE KEEPER'), cardWord(museum, 'BOOMERANG')]).toEqual(['IN THE VAULT', 'OFF THE ROBOT', 'BOOMERANG']);
+    expect(cardWord(LEVELS[0], 'GOAL')).toBe('GOAL');
   });
 
   it('puts a marble floor in the museum', () => {

@@ -1,6 +1,8 @@
+import { STORE } from '../edition';
+
 export type Lang = 'en' | 'ar';
 
-const KEY = 'crazy-goal-lang';
+const KEY = `${STORE}lang`;
 
 /**
  * Arabic for every string the game shows, keyed by the English it replaces. Code keeps
@@ -40,6 +42,18 @@ const AR: Readonly<Record<string, string>> = {
   'CAREER ROAD': 'طريق المسيرة',
   'STAY UNSEEN': 'ابقَ دون أن تُرى',
   'THE DIAMOND': 'الماسة',
+  'LOOTED!': 'غنيمة!',
+  'IN THE VAULT': 'في الخزنة',
+  'PINBALL JOB': 'عملية بينبول',
+  'OFF THE ROBOT': 'من الروبوت',
+  'PAST THE ROBOT': 'تجاوز الروبوت',
+  'OVER THE ROBOT': 'فوق الروبوت',
+  'OFF A GUARD': 'من حارس',
+  'THROUGH PASS': 'تمريرة بينية',
+  'LONG THROW': 'رمية طويلة',
+  'OFF THE VAULT DOOR': 'من باب الخزنة',
+  'LOOT VALUE': 'قيمة الغنيمة',
+  'x{n} SNEAKY COMBO': 'كومبو خفي x{n}',
   'CITY MUSEUM': 'متحف المدينة',
   'Grab it. Stay out of the light.': 'اخطفها. ابقَ بعيدًا عن الضوء.',
   'KICKS LEFT: {n}': 'الركلات المتبقية: {n}',

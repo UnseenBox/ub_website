@@ -11,6 +11,7 @@
     "dev:phone": "vite --host",
     "build": "tsc --noEmit && vite build",
     "build:crazygames": "tsc --noEmit && vite build --mode crazygames",
+    "build:sneaky": "tsc --noEmit && vite build --mode sneaky",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

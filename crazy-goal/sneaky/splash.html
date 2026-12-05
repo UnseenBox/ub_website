@@ -1,0 +1,179 @@
+    <div id="app-loading" aria-hidden="true">
+      <style>
+        /* SNEAKY FLICK's splash: a museum hall at night, a guard's flashlight sweeping it, a laser across the floor. */
+        #app-loading {
+          background: radial-gradient(ellipse 120% 80% at 50% 0%, #3a2450 0%, #1a1230 45%, #07060f 100%);
+          background-color: #0d0a18;
+        }
+        .sf-floor {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          height: 38%;
+          background:
+            repeating-conic-gradient(rgba(255, 255, 255, 0.07) 0 25%, rgba(0, 0, 0, 0) 0 50%) 0 0 / 64px 64px,
+            linear-gradient(#2a2238, #120e1c);
+          transform: perspective(380px) rotateX(38deg);
+          transform-origin: 50% 100%;
+        }
+        .sf-frame {
+          position: absolute;
+          top: 9%;
+          width: 15vmin;
+          height: 11vmin;
+          border: 1.2vmin solid #c9971c;
+          box-shadow: inset 0 0 0 0.5vmin #f2c14a, 0 1vmin 2vmin rgba(0, 0, 0, 0.6);
+          background: linear-gradient(#86b7d8 0 55%, #4d8a4a 55%);
+          opacity: 0.55;
+        }
+        .sf-frame-l { left: 8%; }
+        .sf-frame-r { right: 8%; background: #2d2a3a; }
+        .sf-beam {
+          position: absolute;
+          left: 50%;
+          top: -10%;
+          width: 140vmax;
+          height: 140vmax;
+          margin-left: -70vmax;
+          background: conic-gradient(from 160deg at 50% 0%, rgba(255, 233, 140, 0) 0deg, rgba(255, 233, 140, 0.2) 12deg, rgba(255, 233, 140, 0.32) 20deg, rgba(255, 233, 140, 0.2) 28deg, rgba(255, 233, 140, 0) 40deg);
+          transform-origin: 50% 0%;
+          animation: sf-sweep 3.4s ease-in-out infinite alternate;
+          pointer-events: none;
+        }
+        @keyframes sf-sweep {
+          from { transform: rotate(-26deg); }
+          to { transform: rotate(26deg); }
+        }
+        .sf-laser {
+          position: absolute;
+          left: 6%;
+          right: 6%;
+          bottom: 21%;
+          height: 3px;
+          border-radius: 3px;
+          background: #ff2d55;
+          box-shadow: 0 0 10px 3px rgba(255, 45, 85, 0.65);
+          animation: sf-blink 2.2s steps(1) infinite;
+        }
+        @keyframes sf-blink {
+          0%, 54% { opacity: 1; }
+          55%, 100% { opacity: 0.08; }
+        }
+        .sf-stack {
+          position: absolute;
+          inset: 0;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 2.2vmin;
+          padding: 0 6vw;
+        }
+        .sf-logo {
+          width: min(78vw, 62vmin, 460px);
+          height: auto;
+          filter: drop-shadow(0 1.4vmin 2.4vmin rgba(0, 0, 0, 0.55));
+          animation: sf-in 0.65s cubic-bezier(0.2, 1.6, 0.4, 1) 0.05s both;
+        }
+        @keyframes sf-in {
+          from { transform: scale(0.6) translateY(4vmin); opacity: 0; }
+          to { transform: none; opacity: 1; }
+        }
+        .sf-lane {
+          position: relative;
+          width: min(70vw, 360px);
+          height: 26px;
+          margin-top: 1vmin;
+        }
+        .sf-track {
+          position: absolute;
+          left: 0;
+          right: 0;
+          top: 9px;
+          height: 8px;
+          border-radius: 8px;
+          background: rgba(255, 255, 255, 0.12);
+          overflow: hidden;
+        }
+        .sf-fill {
+          height: 100%;
+          width: 100%;
+          background: linear-gradient(90deg, #4ad7f0, #c8f6ff);
+          transform-origin: 0 50%;
+          animation: sf-load 2.4s cubic-bezier(0.3, 0.6, 0.3, 1) both;
+        }
+        .sf-gem {
+          position: absolute;
+          top: 0;
+          left: 0;
+          width: 26px;
+          height: 26px;
+          margin-left: -13px;
+          animation: sf-roll 2.4s cubic-bezier(0.3, 0.6, 0.3, 1) both;
+        }
+        @keyframes sf-load {
+          from { transform: scaleX(0.04); }
+          to { transform: scaleX(0.96); }
+        }
+        @keyframes sf-roll {
+          from { left: 4%; }
+          to { left: 96%; }
+        }
+        .sf-tip {
+          margin: 0;
+          color: #c9b8e8;
+          font-size: clamp(11px, 2.4vmin, 16px);
+          letter-spacing: 0.08em;
+          text-align: center;
+        }
+        .sf-tip-ar { display: none; font-family: 'Lalezar', 'Bungee', system-ui, sans-serif; letter-spacing: 0; font-size: clamp(14px, 3vmin, 20px); }
+        :lang(ar) .sf-tip-en { display: none; }
+        :lang(ar) .sf-tip-ar { display: block; }
+        /* A phone on its side: the laser runs low, under the loading line and the tip. */
+        @media (max-height: 500px) {
+          .sf-laser { bottom: 7%; }
+          .sf-stack { gap: 1.4vmin; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .sf-beam, .sf-laser, .sf-logo, .sf-fill, .sf-gem { animation: none; }
+        }
+      </style>
+      <div class="sf-frame sf-frame-l"></div>
+      <div class="sf-frame sf-frame-r"></div>
+      <div class="sf-floor"></div>
+      <div class="sf-beam"></div>
+      <div class="sf-laser"></div>
+      <div class="sf-stack">
+        <svg class="sf-logo" viewBox="0 0 360 250" role="img" aria-label="Sneaky Flick" focusable="false">
+          <defs>
+            <linearGradient id="sf-ice" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset="0.55" stop-color="#c8f6ff" /><stop offset="1" stop-color="#4ad7f0" /></linearGradient>
+            <linearGradient id="sf-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff38a" /><stop offset="0.5" stop-color="#ffc83a" /><stop offset="1" stop-color="#f09a0c" /></linearGradient>
+          </defs>
+          <!-- The bandit's mask, its eyes glinting. -->
+          <path d="M108 30 C140 12 220 12 252 30 C262 36 262 58 250 66 C232 78 206 72 194 58 C188 52 172 52 166 58 C154 72 128 78 110 66 C98 58 98 36 108 30 Z" fill="#14101f" stroke="#000" stroke-width="3" />
+          <path d="M96 40 L70 30 M96 48 L66 58" stroke="#14101f" stroke-width="7" stroke-linecap="round" />
+          <ellipse cx="141" cy="46" rx="17" ry="10" fill="#fff" />
+          <ellipse cx="219" cy="46" rx="17" ry="10" fill="#fff" />
+          <circle cx="146" cy="47" r="5.5" fill="#14101f" />
+          <circle cx="224" cy="47" r="5.5" fill="#14101f" />
+          <text x="183" y="153" text-anchor="middle" font-size="84" textLength="324" lengthAdjust="spacingAndGlyphs" font-family="'Bungee', 'Arial Black', sans-serif" fill="#0a3a52">SNEAKY</text>
+          <text x="180" y="148" text-anchor="middle" font-size="84" textLength="324" lengthAdjust="spacingAndGlyphs" font-family="'Bungee', 'Arial Black', sans-serif" fill="url(#sf-ice)" stroke="#0a3a52" stroke-width="2">SNEAKY</text>
+          <text x="176" y="237" text-anchor="middle" font-size="92" textLength="250" lengthAdjust="spacingAndGlyphs" font-family="'Bungee', 'Arial Black', sans-serif" fill="#6b3c00">FLICK</text>
+          <text x="173" y="232" text-anchor="middle" font-size="92" textLength="250" lengthAdjust="spacingAndGlyphs" font-family="'Bungee', 'Arial Black', sans-serif" fill="url(#sf-gold)" stroke="#6b3c00" stroke-width="2">FLICK</text>
+          <!-- The diamond, flicked off the end. -->
+          <g transform="translate(318 176) rotate(18)">
+            <path d="M-22 -8 L-12 -20 L12 -20 L22 -8 L0 22 Z" fill="#6fd8f0" stroke="#0a3a52" stroke-width="3.5" stroke-linejoin="round" />
+            <path d="M-22 -8 L22 -8 M-12 -20 L-6 -8 L0 22 M12 -20 L6 -8 L0 22" fill="none" stroke="#0a3a52" stroke-width="1.6" stroke-opacity="0.7" />
+            <path d="M-12 -20 L-6 -8 L6 -8 L12 -20 Z" fill="#e9fdff" />
+          </g>
+          <path d="M296 150 l4 -10 l4 10 l10 4 l-10 4 l-4 10 l-4 -10 l-10 -4 Z" fill="#fff" />
+        </svg>
+        <div class="sf-lane">
+          <div class="sf-track"><div class="sf-fill"></div></div>
+          <svg class="sf-gem" viewBox="-24 -24 48 48" focusable="false"><path d="M-20 -6 L-11 -18 L11 -18 L20 -6 L0 20 Z" fill="#6fd8f0" stroke="#0a3a52" stroke-width="3.5" stroke-linejoin="round" /><path d="M-11 -18 L-5 -6 L5 -6 L11 -18 Z" fill="#e9fdff" /></svg>
+        </div>
+        <p class="sf-tip sf-tip-en">STAY OUT OF THE LIGHT</p>
+        <p class="sf-tip sf-tip-ar">ابقَ بعيدًا عن الضوء</p>
+      </div>
+    </div>

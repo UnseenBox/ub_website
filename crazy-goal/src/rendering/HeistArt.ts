@@ -19,6 +19,24 @@ import { venueOf } from './VenueArt';
 /** True for the levels drawn as a heist. */
 export const isHeist = (def: LevelDefinition): boolean => venueOf(def) === 'museum';
 
+/** The score card's football words, said the heist way. Anything not here reads the same in both. */
+const HEIST_WORDS: Readonly<Record<string, string>> = {
+  GOAL: 'IN THE VAULT',
+  'PINBALL GOAL': 'PINBALL JOB',
+  'OFF THE KEEPER': 'OFF THE ROBOT',
+  'PAST THE KEEPER': 'PAST THE ROBOT',
+  'LOB THE KEEPER': 'OVER THE ROBOT',
+  'OFF THE DEFENDER': 'OFF A GUARD',
+  'THROUGH BALL': 'THROUGH PASS',
+  'LONG BALL': 'LONG THROW',
+  'IN OFF THE POST': 'OFF THE VAULT DOOR',
+  'CRAZY SCORE': 'LOOT VALUE',
+  'x{n} CRAZY COMBO': 'x{n} SNEAKY COMBO',
+};
+
+/** A score card word for this level: the heist's own word in the museum, the football one everywhere else. */
+export const cardWord = (def: LevelDefinition, label: string): string => (isHeist(def) ? (HEIST_WORDS[label] ?? label) : label);
+
 const INK = '#141826';
 const GOLD = '#e8b931';
 const GOLD_DARK = '#9c7414';

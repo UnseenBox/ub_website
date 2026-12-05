@@ -1,3 +1,5 @@
+import { STORE } from '../edition';
+
 /**
  * Per-tab session memory. A reload (the player's own, the language-change boot, the
  * portal's Arabic switch) starts the page again; without this, every reload would
@@ -24,7 +26,7 @@ export function firstScreen(snapshot: SessionSnapshot | null, everScored: boolea
   return snapshot.screen === 'levels' ? 'levels' : 'game';
 }
 
-const KEY = 'crazy-goal-session';
+const KEY = `${STORE}session`;
 const SCREENS: readonly string[] = ['menu', 'levels', 'game', 'pause'];
 
 export function saveSession(snapshot: SessionSnapshot): void {

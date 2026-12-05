@@ -2,11 +2,13 @@ import displayUrl from './assets/fonts/bungee-latin.woff2?url';
 import displayExtUrl from './assets/fonts/bungee-latin-ext.woff2?url';
 import shadeUrl from './assets/fonts/bungee-shade-latin.woff2?url';
 import arabicUrl from './assets/fonts/lalezar-arabic.woff2?url';
+import { HEIST_SAMPLE } from '../data/levels/heistSample';
 import { LEVELS } from '../data/levels/matches';
 import { Game } from './core/Game';
 import { guardPage } from './core/pageGuard';
 import { lang, rtl } from './core/i18n';
 import { installTestHooks } from './debug/TestHooks';
+import { SNEAKY } from './edition';
 import { isCrazyGames, isPortal, portal } from './portal/Portal';
 import './styles.css';
 import './ui/night.css';
@@ -64,14 +66,9 @@ function start(canvas: HTMLCanvasElement, overlay: HTMLElement): void {
     portal.loadingStop();
     // A brand-new player is put straight into the first match, so they see it as the splash fades. It has to come
     // after loadingStop: the portal wants loading finished before it hears that play has started.
-    game.startFirstMatch();
-    // Development only: ?sample=heist opens the City Museum heist sample.
-    if (import.meta.env.DEV && new URLSearchParams(location.search).get('sample') === 'heist') {
-      void import('../data/levels/heistSample').then(({ HEIST_SAMPLE }) => {
-        if (game.state === 'menu') game.play();
-        game.loadTrial(HEIST_SAMPLE);
-      });
-    }
+    // SNEAKY FLICK opens straight into the museum job. In development, ?sample=heist opens it in any build.
+    if (SNEAKY || (import.meta.env.DEV && new URLSearchParams(location.search).get('sample') === 'heist')) openJob(game);
+    else game.startFirstMatch();
     requestAnimationFrame(dismissSplash);
   }, wait);
 
@@ -80,6 +77,12 @@ function start(canvas: HTMLCanvasElement, overlay: HTMLElement): void {
   const friend = isPortal ? null : new URLSearchParams(location.search).get('duel');
   if (friend) void game.duel.open(friend);
 
+}
+
+/** The City Museum job, the one level of SNEAKY FLICK for now. */
+function openJob(game: Game): void {
+  if (game.state === 'menu') game.play();
+  game.loadTrial(HEIST_SAMPLE);
 }
 
 function loadFaces(): void {

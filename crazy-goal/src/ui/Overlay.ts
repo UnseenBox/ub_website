@@ -1,3 +1,4 @@
+import { SNEAKY } from '../edition';
 import { ICONS, type IconName } from './GameIcons';
 import starUrl from '../assets/ui/arcade-star.png';
 import coinUrl from '../assets/ui/arcade-coin.png';
@@ -348,8 +349,8 @@ export class Overlay {
       el('h2', 'panel-title', 'PAUSED'),
       pauseButton('btn btn-primary', 'RESUME', ICONS.play, handlers.resume),
       pauseButton('btn btn-sun', 'RESTART SHOT', ICONS.replay, handlers.restart),
-      pauseButton('btn btn-navy', 'STADIUMS', ICONS.goal, handlers.levels),
-      pauseButton('btn btn-red', 'HOME', ICONS.home, handlers.home),
+      // SNEAKY FLICK is one job: there are no stadiums and no home to go back to.
+      ...(SNEAKY ? [] : [pauseButton('btn btn-navy', 'STADIUMS', ICONS.goal, handlers.levels), pauseButton('btn btn-red', 'HOME', ICONS.home, handlers.home)]),
       this.rewardButton,
       pauseButton('btn btn-ghost', 'SETTINGS', ICONS.gear, () => this.showSettings()),
     );
@@ -1004,6 +1005,8 @@ export class Overlay {
     this.result.classList.toggle('is-frenzy', oneTry);
     this.doubleButton.hidden = !(visible && double);
     this.nextButton.textContent = tr(hasNext ? 'NEXT MATCH' : 'STADIUMS');
+    // SNEAKY FLICK has no stadiums: with nothing next, AGAIN is the only way on.
+    this.nextButton.hidden = SNEAKY && !hasNext;
   }
 
   hide(): void {

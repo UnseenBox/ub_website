@@ -1,3 +1,4 @@
+import { cardWord, isHeist } from '../rendering/HeistArt';
 import type { DuelScore, Game } from '../core/Game';
 import { rtl, tr } from '../core/i18n';
 import { clamp01, easeOutBack, easeOutCubic, lerp, TAU } from '../core/math';
@@ -657,9 +658,12 @@ export class Hud {
     ctx.textBaseline = 'middle';
     // The GOOOOL! lettering is a picture, drawn at the middle of the banner.
     const goolW = 380;
-    const art = gooolPicture();
-    const goolH = art.complete && art.naturalWidth > 0 ? (goolW * art.naturalHeight) / art.naturalWidth : 0;
-    if (goolH > 0) ctx.drawImage(art, -goolW / 2, -goolH / 2, goolW, goolH);
+    // In the museum the loot is in the vault: LOOTED!, in gold, instead of the football lettering.
+    const heist = isHeist(g.level.def);
+    const art = heist ? null : gooolPicture();
+    const goolH = art && art.complete && art.naturalWidth > 0 ? (goolW * art.naturalHeight) / art.naturalWidth : 0;
+    if (art && goolH > 0) ctx.drawImage(art, -goolW / 2, -goolH / 2, goolW, goolH);
+    else if (heist) signText(ctx, 'LOOTED!', 0, 0, C.sun, '#5a1a28', 12, '#14101f');
     else signText(ctx, 'GOAL!', 0, 0, C.sun, C.greenNight, 12, C.greenHi);
     // The best thing about the goal gets its own line before the score card takes over.
     const headline = g.celebration.card?.headline ?? '';
@@ -667,7 +671,7 @@ export class Hud {
     if (sub > 0) {
       ctx.globalAlpha = sub;
       ctx.font = `900 40px ${FONT}`;
-      signText(ctx, headline, 0, goolH > 0 ? goolH / 2 + 30 : 116, C.white, C.terraDark, 5);
+      signText(ctx, cardWord(g.level.def, headline), 0, goolH > 0 ? goolH / 2 + 30 : 116, C.white, C.terraDark, 5);
     }
     ctx.restore();
     ctx.textBaseline = 'alphabetic';
@@ -761,7 +765,7 @@ export class Hud {
     ctx.stroke();
     ctx.restore();
 
-    text(ctx, 'CRAZY SCORE', inner, y + 32, { size: 13, color: '#ffffff', spacing: 3 });
+    text(ctx, cardWord(g.level.def, 'CRAZY SCORE'), inner, y + 32, { size: 13, color: '#ffffff', spacing: 3 });
     text(ctx, tr('{n} M', { n: card.metres }), innerR, y + 32, { size: 11.5, color: 'rgba(255, 255, 255, 0.85)', align: 'right', weight: 700, spacing: 1 });
 
     for (let i = 0; i < n; i++) {
@@ -771,7 +775,7 @@ export class Hud {
       const slide = (1 - easeOutCubic(a)) * 22;
       const ly = y + 58 + i * LINE_H + 22;
       const line = card.lines[i];
-      text(ctx, line.label, inner - slide, ly, { size: 15, color: '#ffffff', alpha: a * appear });
+      text(ctx, cardWord(g.level.def, line.label), inner - slide, ly, { size: 15, color: '#ffffff', alpha: a * appear });
       text(ctx, `+${formatScore(line.points)}`, innerR, ly, { size: 15, color: C.sun, align: 'right', alpha: a * appear });
     }
 
@@ -782,7 +786,7 @@ export class Hud {
       roundRect(ctx, inner - 8, ty, CARD_W - CARD_PAD * 2 + 16, 30, 9);
       ctx.fillStyle = rgba(CARD.bandTop, 0.22);
       ctx.fill();
-      text(ctx, tr('x{n} CRAZY COMBO', { n: card.combo }), inner + 4, ty + 21, { size: 13, color: '#ffffff', spacing: 1, alpha: tail });
+      text(ctx, tr(cardWord(g.level.def, 'x{n} CRAZY COMBO'), { n: card.combo }), inner + 4, ty + 21, { size: 13, color: '#ffffff', spacing: 1, alpha: tail });
       text(ctx, `x${card.multiplier.toFixed(2)}`, innerR - 4, ty + 21, { size: 13, color: C.sun, align: 'right', alpha: tail });
     }
     if (hasCombo) ty += 42;

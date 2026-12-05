@@ -1,3 +1,4 @@
+import { STORE } from '../edition';
 import { BOOST_COSTS } from '../abilities/Cards';
 import type { Game } from '../core/Game';
 import { SAVE_KEY, type KeyStore } from '../save/SaveManager';
@@ -585,10 +586,10 @@ export class Portal {
   applyLocale(): void {
     if (!isCrazyGames) return;
     try {
-      if (sessionStorage.getItem(LOCALE_KEY) || localStorage.getItem('crazy-goal-lang')) return;
+      if (sessionStorage.getItem(LOCALE_KEY) || localStorage.getItem(`${STORE}lang`)) return;
       const locale = this.locale();
       if (locale && locale.toLowerCase().startsWith('ar')) {
-        localStorage.setItem('crazy-goal-lang', 'ar');
+        localStorage.setItem(`${STORE}lang`, 'ar');
         sessionStorage.setItem(LOCALE_KEY, '1');
         location.reload();
       }

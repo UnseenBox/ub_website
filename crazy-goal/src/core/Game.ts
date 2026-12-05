@@ -93,6 +93,7 @@ import { EventBus, type GameEvents } from './EventBus';
 import { GameLoop } from './GameLoop';
 import type { GameState } from './GameState';
 import { Time } from './Time';
+import { SNEAKY } from '../edition';
 
 /** The world area a following camera holds: wide windows get the landscape box, phones the portrait one. */
 const FOLLOW_VIEW = { landscape: { w: 1500, h: 1150 }, portrait: { w: 880, h: 1150 } };
@@ -1241,6 +1242,12 @@ export class Game {
 
   /** Back to the title card, on the furthest solo houma reached. */
   returnToMenu(): void {
+    // SNEAKY FLICK has no menu behind the job: going home starts the job again.
+    if (SNEAKY) {
+      this.setPaused(false);
+      this.loadTrial(this.level.def);
+      return;
+    }
     portal.gameplayStop();
     this.rush = null;
     this.matchday = null;
@@ -1474,6 +1481,11 @@ export class Game {
     }
     if (this.matchday) {
       this.matchdayOnward();
+      return;
+    }
+    // SNEAKY FLICK's one job: onward is the job again.
+    if (SNEAKY) {
+      this.loadTrial(this.level.def);
       return;
     }
     if (this.level.index + 1 >= this.levels.length) {
@@ -2022,6 +2034,8 @@ export class Game {
 
   /** Today's gift and the next visit's, or null once today's is claimed. */
   private giftInfo(onMenu = false): GiftInfo | null {
+    // SNEAKY FLICK is one job, with no coins to spend: no gift.
+    if (SNEAKY) return null;
     const day = this.today();
     const gift = onMenu ? giftForMenu(this.save.data.gifts, day, hasScored(this.save.data)) : giftToday(this.save.data.gifts, day);
     return gift && { gift, tomorrow: giftTomorrow(this.save.data.gifts, day) };
@@ -2188,7 +2202,8 @@ export class Game {
     const task = this.level.def.task;
     const mask = task ? starMask(card.total, this.level.def.stars[0], bonusMet(task, facts)) : 0;
     if (task) card = { ...card, stars: starCount(oneOff ? mask : this.record.mask | mask) };
-    this.goalFirstClear = campaign && firstClear;
+    // Only a campaign level moves on by itself: a trial or the SNEAKY FLICK job has nothing after it.
+    this.goalFirstClear = campaign && firstClear && this.level.index >= 0;
     if (campaign && firstClear) this.missionEvent({ kind: 'clear' });
     this.goalDoubled = false;
     this.missStreak = 0;
@@ -2468,7 +2483,8 @@ export class Game {
     else if (this.goalFirstClear && this.advanceT < 0) this.advanceT = 0;
     const double = want && this.doubleOffer();
     const oneOff = this.rush !== null || this.matchday !== null;
-    this.overlay.setResult(want, oneOff || (this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, oneOff);
+    // A level outside the campaign (a trial, the SNEAKY FLICK job) has no next one to go on to.
+    this.overlay.setResult(want, oneOff || (this.level.index >= 0 && this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, oneOff);
     if (double) this.events.emit('AD_OFFERED', { kind: 'double' });
     if (want && !force) {
       if (!this.paused) this.offerBallToast();
