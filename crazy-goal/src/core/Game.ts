@@ -94,6 +94,8 @@ import { GameLoop } from './GameLoop';
 import type { GameState } from './GameState';
 import { Time } from './Time';
 import { SNEAKY } from '../edition';
+import { HeistRun } from '../heist/HeistRun';
+import { HEIST_JOBS } from '../../data/levels/heistJobs';
 
 /** The world area a following camera holds: wide windows get the landscape box, phones the portrait one. */
 const FOLLOW_VIEW = { landscape: { w: 1500, h: 1150 }, portrait: { w: 880, h: 1150 } };
@@ -366,6 +368,10 @@ export class Game {
   private buttonsUp = false;
   /** Set once per shot as the ball closes on the goal mouth: starts the goal-cam slow motion. */
   private goalCine = false;
+  /** SNEAKY FLICK's jobs and how far the player has got; null in every other build. */
+  readonly heist: HeistRun | null = SNEAKY ? new HeistRun(HEIST_JOBS, jobStore()) : null;
+  /** When the current job was opened (game seconds), for its title card; -1 when it has none. */
+  jobIntroAt = -1;
   private shotEvents: number[] = [];
   private shotMovers: number[] = [];
   private readonly magnetField = (b: RigidBody): void => {
@@ -842,6 +848,8 @@ export class Game {
 
   /** Any definition as a solo match outside the campaign (no save, no next): GOAL RUSH, and development. */
   loadTrial(def: LevelDefinition): void {
+    // A SNEAKY FLICK job opens with its number and name for a moment.
+    this.jobIntroAt = this.heist !== null && def === this.heist.current() ? this.time.elapsed : -1;
     this.shotRule = 'free';
     this.onShotEnd = null;
     this.clearDuelState();
@@ -1483,9 +1491,9 @@ export class Game {
       this.matchdayOnward();
       return;
     }
-    // SNEAKY FLICK's one job: onward is the job again.
+    // SNEAKY FLICK: onward is the next job once it is open, or this one again.
     if (SNEAKY) {
-      this.loadTrial(this.level.def);
+      this.loadTrial(this.heist?.next() ?? this.level.def);
       return;
     }
     if (this.level.index + 1 >= this.levels.length) {
@@ -2202,8 +2210,10 @@ export class Game {
     const task = this.level.def.task;
     const mask = task ? starMask(card.total, this.level.def.stars[0], bonusMet(task, facts)) : 0;
     if (task) card = { ...card, stars: starCount(oneOff ? mask : this.record.mask | mask) };
-    // Only a campaign level moves on by itself: a trial or the SNEAKY FLICK job has nothing after it.
-    this.goalFirstClear = campaign && firstClear && this.level.index >= 0;
+    // SNEAKY FLICK's job: a first win opens the next one.
+    const jobOpened = campaign && this.heist !== null && this.level.def === this.heist.current() && this.heist.clear(card.stars);
+    // A campaign level moves on by itself, and so does a job that has just opened the next; a trial has nothing after it.
+    this.goalFirstClear = (campaign && firstClear && this.level.index >= 0) || (jobOpened && this.heist!.hasNext());
     if (campaign && firstClear) this.missionEvent({ kind: 'clear' });
     this.goalDoubled = false;
     this.missStreak = 0;
@@ -2483,8 +2493,9 @@ export class Game {
     else if (this.goalFirstClear && this.advanceT < 0) this.advanceT = 0;
     const double = want && this.doubleOffer();
     const oneOff = this.rush !== null || this.matchday !== null;
-    // A level outside the campaign (a trial, the SNEAKY FLICK job) has no next one to go on to.
-    this.overlay.setResult(want, oneOff || (this.level.index >= 0 && this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, oneOff);
+    // A trial has no next one to go on to; a SNEAKY FLICK job has, once it is won.
+    const jobNext = this.heist !== null && this.level.def === this.heist.current() && this.heist.hasNext();
+    this.overlay.setResult(want, oneOff || jobNext || (this.level.index >= 0 && this.level.index + 1 < this.levels.length && this.isUnlocked(this.level.index + 1)), double, oneOff);
     if (double) this.events.emit('AD_OFFERED', { kind: 'double' });
     if (want && !force) {
       if (!this.paused) this.offerBallToast();
@@ -2522,5 +2533,14 @@ export class Game {
       else this.resetShot();
     }
     this.abilities.refresh(BOOST_COSTS);
+  }
+}
+
+/** localStorage, or null where the browser refuses it (a locked-down iframe): the run then just forgets. */
+function jobStore(): Storage | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage;
+  } catch {
+    return null;
   }
 }

@@ -32,6 +32,12 @@ const HEIST_WORDS: Readonly<Record<string, string>> = {
   'IN OFF THE POST': 'OFF THE VAULT DOOR',
   'CRAZY SCORE': 'LOOT VALUE',
   'x{n} CRAZY COMBO': 'x{n} SNEAKY COMBO',
+  // The star tasks.
+  'SMASH THE GLASS AND SCORE': 'SMASH A CASE',
+  'USE EVERY TEAMMATE': 'USE THE WHOLE CREW',
+  'TOUCH NO DEFENDER': 'TOUCH NO GUARD',
+  'OFF A DEFENDER': 'OFF A GUARD',
+  'SOLO GOAL': 'ONE FLICK',
 };
 
 /** A score card word for this level: the heist's own word in the museum, the football one everywhere else. */

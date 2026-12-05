@@ -79,10 +79,10 @@ function start(canvas: HTMLCanvasElement, overlay: HTMLElement): void {
 
 }
 
-/** The City Museum job, the one level of SNEAKY FLICK for now. */
+/** SNEAKY FLICK opens on the furthest City Museum job reached; any other build's ?sample=heist on THE DIAMOND. */
 function openJob(game: Game): void {
   if (game.state === 'menu') game.play();
-  game.loadTrial(HEIST_SAMPLE);
+  game.loadTrial(game.heist?.start() ?? HEIST_SAMPLE);
 }
 
 function loadFaces(): void {

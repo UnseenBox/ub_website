@@ -33,6 +33,8 @@ let layout: ReadonlyMap<string, string> | null = null;
   .catch(() => {
     /* not allowed in this frame: the card shows the QWERTY letters */
   });
+/** Seconds a job's title stays up. */
+const JOB_TITLE_FOR = 2.6;
 const cap = (code: string, fallback: string): string => layout?.get(code)?.toUpperCase() ?? fallback;
 
 /** A finger, not a mouse: no keyboard card, even before the first touch. */
@@ -208,6 +210,7 @@ export class Hud {
       // A lesson teaches without them: the stars are for later.
       if (!g.guideDef() && !bar) this.drawTargets(ctx, g, u, left, colTop);
     }
+    if (g.jobIntroAt >= 0 && (g.state === 'ready' || g.state === 'aiming') && !g.paused) this.drawJobTitle(ctx, g, u);
     if (g.state === 'missed') this.drawMiss(ctx, g, u);
     if (g.banner && g.banner.t < g.banner.dur) this.drawBannerText(ctx, g, u);
     if (g.state === 'flight') this.drawComboBadge(ctx, g, u);
@@ -384,6 +387,30 @@ export class Hud {
     ctx.textBaseline = 'middle';
     signText(ctx, banner.text, 0, 0, banner.good ? C.sun : C.white, C.navy, 6);
     ctx.restore();
+    ctx.textBaseline = 'alphabetic';
+  }
+
+  /** SNEAKY FLICK: `JOB 2/8` over the job's name, up for a moment as the job opens, a third of the way down the view. */
+  private drawJobTitle(ctx: CanvasRenderingContext2D, g: Game, u: number): void {
+    const run = g.heist;
+    if (!run) return;
+    const t = g.time.elapsed - g.jobIntroAt;
+    if (t < 0 || t > JOB_TITLE_FOR) return;
+    const view = g.camera.visible;
+    const name = tr(g.level.def.name);
+    const size = 40 * Math.min(u, 1.3);
+    ctx.font = `900 ${size}px ${FONT}`;
+    const fit = Math.min(1, (view.w * 0.86) / ctx.measureText(name).width);
+    ctx.save();
+    ctx.translate(view.x + view.w / 2, view.y + view.h * 0.3);
+    ctx.globalAlpha = clamp01(t / 0.15) * clamp01((JOB_TITLE_FOR - t) / 0.5);
+    ctx.scale(fit * easeOutBack(clamp01(t / 0.3), 1.8), fit * easeOutBack(clamp01(t / 0.3), 1.8));
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    signText(ctx, name, 0, 0, C.white, C.navy, 6);
+    text(ctx, tr('JOB {n}/{of}', run.place()), 0, -size * 0.95, { size: size * 0.42, color: C.sun, align: 'center', baseline: 'middle', weight: 900, spacing: 2 });
+    ctx.restore();
+    ctx.globalAlpha = 1;
     ctx.textBaseline = 'alphabetic';
   }
 
@@ -862,7 +889,7 @@ export class Hud {
       if (solo) {
         if (next) {
           // `★★ AT 1,400`, then the nudge toward it; a task star names its task instead.
-          const label = next.task ? tr(BONUS_OBJECTIVES[next.task].label) : tr('AT {n}', { n: formatScore(next.target ?? 0) });
+          const label = next.task ? tr(cardWord(g.level.def, BONUS_OBJECTIVES[next.task].label)) : tr('AT {n}', { n: formatScore(next.target ?? 0) });
           ctx.font = `900 14px ${FONT}`;
           const lw = ctx.measureText(label).width;
           const sw = next.star * 14 + 4;

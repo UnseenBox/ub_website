@@ -2,6 +2,7 @@ import { CLUBS } from '../../data/clubs';
 import type { Game } from '../core/Game';
 import { tr } from '../core/i18n';
 import { formatScore } from '../rendering/DrawUtils';
+import { cardWord } from '../rendering/HeistArt';
 import { MATCHDAY, awayGoals, matchdayFor } from '../progression/Daily';
 import { RUSH } from '../progression/Rush';
 import { BONUS_OBJECTIVES } from '../scoring/Bonus';
@@ -36,7 +37,8 @@ export function targetSegs(g: Game): TargetSeg[] {
   const { stars: earned, mask } = g.record;
   // A chance with a task shows its three goals, each lit once won; other levels light the stars counted so far.
   const task = g.level.def.task;
-  const labels = [tr('GOAL'), formatScore(two), task ? tr(BONUS_OBJECTIVES[task].label) : formatScore(three)];
+  const word = (label: string): string => tr(cardWord(g.level.def, label));
+  const labels = [word('GOAL'), formatScore(two), task ? word(BONUS_OBJECTIVES[task].label) : formatScore(three)];
   const won = (n: number): boolean => (task ? (mask & (1 << (n - 1))) !== 0 : earned >= n);
   const next = [1, 2, 3].find((n) => !won(n)) ?? 3;
   return ([1, 2, 3] as const).map((n) => ({ stars: n, label: labels[n - 1], won: won(n), next: n === next && !won(n) }));

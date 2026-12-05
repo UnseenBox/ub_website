@@ -22,6 +22,12 @@ describe('the heist look', () => {
     expect(cardWord(LEVELS[0], 'GOAL')).toBe('GOAL');
   });
 
+  it('names the star tasks of the jobs without a footballer in them', () => {
+    const museum = { ...LEVELS[0], venue: 'museum' } as LevelDefinition;
+    const words = ['SMASH THE GLASS AND SCORE', 'USE EVERY TEAMMATE', 'TOUCH NO DEFENDER', 'OFF A DEFENDER', 'SOLO GOAL', 'LOB THE KEEPER'].map((w) => cardWord(museum, w));
+    expect(words).toEqual(['SMASH A CASE', 'USE THE WHOLE CREW', 'TOUCH NO GUARD', 'OFF A GUARD', 'ONE FLICK', 'OVER THE ROBOT']);
+  });
+
   it('puts a marble floor in the museum', () => {
     expect(surfaceOf('museum')).toBe('marble');
   });

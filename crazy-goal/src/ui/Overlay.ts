@@ -1004,7 +1004,7 @@ export class Overlay {
     // In a run a shot is one-off: the card offers the next chance only, no AGAIN.
     this.result.classList.toggle('is-frenzy', oneTry);
     this.doubleButton.hidden = !(visible && double);
-    this.nextButton.textContent = tr(hasNext ? 'NEXT MATCH' : 'STADIUMS');
+    this.nextButton.textContent = tr(hasNext ? (SNEAKY ? 'NEXT JOB' : 'NEXT MATCH') : 'STADIUMS');
     // SNEAKY FLICK has no stadiums: with nothing next, AGAIN is the only way on.
     this.nextButton.hidden = SNEAKY && !hasNext;
   }
