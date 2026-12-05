@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script>
+      // Keep the splash in the player's language even before the bundle runs.
+      try {
+        document.documentElement.lang = localStorage.getItem('sneaky-flick-lang') === 'ar' ? 'ar' : 'en';
+      } catch {
+        /* private mode: default English */
+      }
+    </script>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d0a18" />
+    <meta name="description" content="SNEAKY FLICK: flick the diamond past the guards, under the flashlights and through the lasers, into the vault. Stay out of the light." />
+    <title>SNEAKY FLICK</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23fff' stroke='%231b2540' stroke-width='2.5'/%3E%3Cpath d='M16 10l5.7 4.1-2.2 6.7h-7l-2.2-6.7z' fill='%231b2540'/%3E%3C/svg%3E" />
+    <style>@font-face{font-family:Bungee;src:url(./assets/bungee-latin-Dfnurram.woff2)format("woff2");font-weight:100 900;font-display:swap}#app-loading{--ink:#1b2540;--gold:#ffd23f;z-index:100;background:#0b1022 radial-gradient(120% 70% at 50% -10%,#23366e 0%,#121c3d 45%,#070b1a 100%);font-family:Bungee,Arial Black,Trebuchet MS,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Noto Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif;transition:opacity .45s ease-out,visibility .45s;position:fixed;top:0;bottom:0;left:0;right:0;overflow:hidden}#app-loading.is-done{opacity:0;visibility:hidden;pointer-events:none}.ld-crowd{opacity:.75;background:radial-gradient(circle at 3px 3px,#ffffff8c 1.5px,#0000 2.2px) 0 0/10px 9px,radial-gradient(circle at 6px 5px,#ff6e5099 1.5px,#0000 2.2px) 3px 2px/13px 11px,radial-gradient(circle at 4px 4px,#ffd23f8c 1.5px,#0000 2.2px) 7px 5px/15px 12px,radial-gradient(circle at 5px 5px,#7cc4ff8c 1.5px,#0000 2.2px) 1px 8px/12px 14px;height:62%;position:absolute;top:0;left:0;right:0;-webkit-mask-image:linear-gradient(#0000 0%,#000 35% 82%,#0000 100%);mask-image:linear-gradient(#0000 0%,#000 35% 82%,#0000 100%)}.ld-flash{left:var(--x);top:var(--y);opacity:0;width:22px;height:22px;animation:ld-flash 2.6s ease-out var(--d) infinite;background:radial-gradient(circle,#fff 0 2.5px,#ffffff80 3.5px,#0000 7px),linear-gradient(90deg,#0000 45%,#fffff0e6 50%,#0000 55%),linear-gradient(#0000 45%,#fffff0e6 50%,#0000 55%);margin:-11px 0 0 -11px;position:absolute}@keyframes ld-flash{0%,70%,to{opacity:0;transform:scale(.4)}76%{opacity:1;transform:scale(1.2)}86%{opacity:0;transform:scale(.8)}}.ld-beam{transform-origin:50% 0;pointer-events:none;background:conic-gradient(from 168deg at 50% 0,#0000 0deg,#fff6cd33 9deg,#fff6cd14 20deg,#0000 26deg);width:120vmax;height:120vmax;position:absolute;top:-6%}.ld-beam-l{animation:5.5s ease-in-out infinite alternate ld-sweep-l;left:calc(6% - 60vmax)}.ld-beam-r{animation:6.2s ease-in-out infinite alternate ld-sweep-r;right:calc(6% - 60vmax)}@keyframes ld-sweep-l{0%{transform:rotate(-26deg)}to{transform:rotate(-8deg)}}@keyframes ld-sweep-r{0%{transform:rotate(26deg)}to{transform:rotate(8deg)}}.ld-lamp{background:radial-gradient(circle,#fffbe8 0 3px,#0000 3.5px) 3px 2px/10px 9px,#1b2540;border-radius:6px;width:54px;height:22px;position:absolute;top:3%;box-shadow:0 0 40px 14px #fff6cd59}.ld-lamp-l{left:6%;transform:rotate(18deg)}.ld-lamp-r{right:6%;transform:rotate(-18deg)}.ld-pitch{transform-origin:50% 100%;background:radial-gradient(45% 70% at 50% 30%,#fffad238,#0000 70%),repeating-linear-gradient(90deg,#32a64c 0 6%,#29933f 6% 12%);border-top:5px solid #ffffffb3;height:46%;position:absolute;bottom:-2%;left:-50%;right:-50%;transform:perspective(700px)rotateX(46deg);box-shadow:inset 0 30px 50px #04140873,0 -20px 60px #3cc85a2e}.ld-pitch:before{content:"";aspect-ratio:1;border:5px solid #ffffffbf;border-radius:50%;width:26%;position:absolute;top:46%;left:50%;transform:translate(-50%,-50%)}.ld-pitch:after{content:"";background:#ffffffbf;height:5px;margin-top:-2.5px;position:absolute;top:46%;left:0;right:0}.ld-stack{text-align:center;align-content:center;justify-items:center;gap:clamp(8px,2vmin,16px);display:grid;position:absolute;top:0;bottom:46px;left:0;right:0}.ld-logo{aspect-ratio:364/300;filter:drop-shadow(0 10px 16px #0000008c);width:min(56vw,30vh,260px);animation:.65s cubic-bezier(.2,1.6,.4,1) 50ms both ld-logo-in,3.2s ease-in-out .7s infinite ld-float;display:block;overflow:visible}@keyframes ld-logo-in{0%{opacity:0;transform:rotate(-8deg)scale(1.6)}}@keyframes ld-float{50%{transform:translateY(-6px)rotate(-1.5deg)}}.ld-hero{width:clamp(64px,14vmin,104px);height:clamp(92px,21vmin,150px);position:relative}.ld-bounce{animation:.62s cubic-bezier(.33,0,.66,0) infinite alternate ld-bounce;position:absolute;top:0;left:0;right:0}.ld-ball{aspect-ratio:1;filter:drop-shadow(0 4px 6px #00000059);width:100%;animation:1.25s linear infinite ld-spin;display:block}.ld-shadow{background:radial-gradient(closest-side,#0000008c,#0000);border-radius:50%;height:12%;animation:.62s cubic-bezier(.33,0,.66,0) infinite alternate ld-shadow;position:absolute;bottom:0;left:12%;right:12%}@keyframes ld-bounce{0%{transform:translateY(0)}to{transform:translateY(calc(clamp(92px,21vmin,150px) - clamp(64px,14vmin,104px) - 6px))}}@keyframes ld-shadow{0%{opacity:.45;transform:scale(.45)}to{opacity:1;transform:scale(1.05)}}@keyframes ld-spin{to{transform:rotate(360deg)}}.ld-lane{width:min(340px,74vw);margin-top:6px;padding-right:40px;position:relative}.ld-track{background:#ffffff1f;border-radius:999px;height:14px;position:relative;box-shadow:inset 0 2px #0006,0 0 0 2px #ffffff2e}.ld-fill{background:linear-gradient(90deg,#ffe680,#f5a01c);border-radius:999px;width:6%;height:100%;animation:2.2s ease-out forwards ld-fill;box-shadow:0 0 14px #ffc83acc,inset 0 2px #fff9}@keyframes ld-fill{0%{width:6%}to{width:100%}}.ld-roller{width:32px;height:32px;animation:2.2s ease-out forwards ld-roll;position:absolute;top:-9px;left:0}.ld-roller svg{filter:drop-shadow(0 3px 3px #00000073);width:100%;height:100%;animation:.5s linear infinite ld-spin;display:block}@keyframes ld-roll{0%{left:0}to{left:calc(100% - 64px)}}.ld-goal{width:46px;position:absolute;top:-26px;right:0}.ld-title{letter-spacing:.04em;color:#fff;-webkit-text-stroke:.16em #0b3a17;paint-order:stroke fill;text-shadow:0 3px #0b3a17,0 0 24px #ffd23f59;margin:2px 0 0;font-size:clamp(20px,4.4vmin,30px)}.ld-title span{color:var(--gold)}.ld-title:after{content:"";animation:1.15s steps(4,end) infinite ld-dots}@keyframes ld-dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}.ld-tip{letter-spacing:.04em;color:#ffffffb3;margin:-4px 0 0;font-size:clamp(12px,2.2vmin,15px)}.ld-tip-ar,:lang(ar) .ld-tip-en{display:none}:lang(ar) .ld-tip-ar{display:block}.ld-ticker{white-space:nowrap;padding:10px 0 calc(10px + var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)));background:radial-gradient(circle,#ffffff12 1px,#0000 1.4px) 0 0/4px 4px,linear-gradient(#05070f,#0b1022);border-top:3px solid #2a3a6a;position:absolute;bottom:0;left:0;right:0;overflow:hidden;box-shadow:0 -8px 24px #00000080}.ld-ticker-track{will-change:transform;width:max-content;animation:18s linear infinite ld-ticker;display:inline-flex}.ld-ticker-track>span{letter-spacing:.08em;color:#ffc83a;text-shadow:0 0 8px #ffc83acc;padding-right:.4em;font-size:clamp(13px,2.2vmin,16px)}@keyframes ld-ticker{0%{transform:translate(0)}to{transform:translate(-50%)}}.ld-ticker-ar,:lang(ar) .ld-ticker-en{display:none}:lang(ar) .ld-ticker-ar{display:inline}:lang(ar) .ld-tip,:lang(ar) .ld-ticker-track>span{letter-spacing:0;font-family:Lalezar,Segoe UI,Tahoma,system-ui,-apple-system,BlinkMacSystemFont,Roboto,Noto Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif}@media (max-height:460px){.ld-hero{width:54px;height:74px}@keyframes ld-bounce{to{transform:translateY(14px)}}.ld-stack{gap:6px}}@media (prefers-reduced-motion:reduce){.ld-beam,.ld-flash,.ld-logo,.ld-bounce,.ld-ball,.ld-shadow,.ld-roller,.ld-roller svg,.ld-ticker-track{animation:none}.ld-fill{width:70%;animation:none}.ld-roller{left:calc(70% - 32px)}}</style>
+    <script type="module" crossorigin src="./assets/index-Brfh__Nq.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BWP8f_TL.css">
+  </head>
+  <body>
+    <div id="app-loading" aria-hidden="true">
+      <style>#app-loading{background:#0d0a18 radial-gradient(120% 80% at 50% 0,#3a2450 0%,#1a1230 45%,#07060f 100%)}.sf-floor{background:repeating-conic-gradient(#ffffff12 0 25%, #0000 0 50%) 0 0 / 64px 64px, linear-gradient(#2a2238, #120e1c);transform-origin:50% 100%;height:38%;position:absolute;bottom:0;left:0;right:0;transform:perspective(380px)rotateX(38deg)}.sf-frame{opacity:.55;background:linear-gradient(#86b7d8 0 55%,#4d8a4a 55%);border:1.2vmin solid #c9971c;width:15vmin;height:11vmin;position:absolute;top:9%;box-shadow:inset 0 0 0 .5vmin #f2c14a,0 1vmin 2vmin #0009}.sf-frame-l{left:8%}.sf-frame-r{background:#2d2a3a;right:8%}.sf-beam{transform-origin:50% 0;pointer-events:none;background:conic-gradient(from 160deg at 50% 0,#ffe98c00 0deg,#ffe98c33 12deg,#ffe98c52 20deg,#ffe98c33 28deg,#ffe98c00 40deg);width:140vmax;height:140vmax;margin-left:-70vmax;animation:3.4s ease-in-out infinite alternate sf-sweep;position:absolute;top:-10%;left:50%}@keyframes sf-sweep{0%{transform:rotate(-26deg)}to{transform:rotate(26deg)}}.sf-laser{background:#ff2d55;border-radius:3px;height:3px;animation:2.2s step-end infinite sf-blink;position:absolute;bottom:21%;left:6%;right:6%;box-shadow:0 0 10px 3px #ff2d55a6}@keyframes sf-blink{0%,54%{opacity:1}55%,to{opacity:.08}}.sf-stack{flex-direction:column;justify-content:center;align-items:center;gap:2.2vmin;padding:0 6vw;display:flex;position:absolute;top:0;bottom:0;left:0;right:0}.sf-logo{filter:drop-shadow(0 1.4vmin 2.4vmin #0000008c);width:min(78vw,62vmin,460px);height:auto;animation:.65s cubic-bezier(.2,1.6,.4,1) 50ms both sf-in}@keyframes sf-in{0%{opacity:0;transform:scale(.6)translateY(4vmin)}to{opacity:1;transform:none}}.sf-lane{width:min(70vw,360px);height:26px;margin-top:1vmin;position:relative}.sf-track{background:#ffffff1f;border-radius:8px;height:8px;position:absolute;top:9px;left:0;right:0;overflow:hidden}.sf-fill{transform-origin:0;background:linear-gradient(90deg,#4ad7f0,#c8f6ff);width:100%;height:100%;animation:2.4s cubic-bezier(.3,.6,.3,1) both sf-load}.sf-gem{width:26px;height:26px;margin-left:-13px;animation:2.4s cubic-bezier(.3,.6,.3,1) both sf-roll;position:absolute;top:0;left:0}@keyframes sf-load{0%{transform:scaleX(.04)}to{transform:scaleX(.96)}}@keyframes sf-roll{0%{left:4%}to{left:96%}}.sf-tip{color:#c9b8e8;letter-spacing:.08em;text-align:center;margin:0;font-size:clamp(11px,2.4vmin,16px)}.sf-tip-ar{letter-spacing:0;font-family:Lalezar,Bungee,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Noto Sans,Ubuntu,Cantarell,Helvetica Neue,sans-serif;font-size:clamp(14px,3vmin,20px);display:none}:lang(ar) .sf-tip-en{display:none}:lang(ar) .sf-tip-ar{display:block}@media (max-height:500px){.sf-laser{bottom:7%}.sf-stack{gap:1.4vmin}}@media (prefers-reduced-motion:reduce){.sf-beam,.sf-laser,.sf-logo,.sf-fill,.sf-gem{animation:none}}</style>
+      <div class="sf-frame sf-frame-l"></div>
+      <div class="sf-frame sf-frame-r"></div>
+      <div class="sf-floor"></div>
+      <div class="sf-beam"></div>
+      <div class="sf-laser"></div>
+      <div class="sf-stack">
+        <svg class="sf-logo" viewBox="0 0 360 250" role="img" aria-label="Sneaky Flick" focusable="false">
+          <defs>
+            <linearGradient id="sf-ice" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" /><stop offset="0.55" stop-color="#c8f6ff" /><stop offset="1" stop-color="#4ad7f0" /></linearGradient>
+            <linearGradient id="sf-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff38a" /><stop offset="0.5" stop-color="#ffc83a" /><stop offset="1" stop-color="#f09a0c" /></linearGradient>
+          </defs>
+          <!-- The bandit's mask, its eyes glinting. -->
+          <path d="M108 30 C140 12 220 12 252 30 C262 36 262 58 250 66 C232 78 206 72 194 58 C188 52 172 52 166 58 C154 72 128 78 110 66 C98 58 98 36 108 30 Z" fill="#14101f" stroke="#000" stroke-width="3" />
+          <path d="M96 40 L70 30 M96 48 L66 58" stroke="#14101f" stroke-width="7" stroke-linecap="round" />
+          <ellipse cx="141" cy="46" rx="17" ry="10" fill="#fff" />
+          <ellipse cx="219" cy="46" rx="17" ry="10" fill="#fff" />
+          <circle cx="146" cy="47" r="5.5" fill="#14101f" />
+          <circle cx="224" cy="47" r="5.5" fill="#14101f" />
+          <text x="183" y="153" text-anchor="middle" font-size="84" textLength="324" lengthAdjust="spacingAndGlyphs" font-family="'Bungee', 'Arial Black', sans-serif" fill="#0a3a52">SNEAKY</text>
+          <text x="180" y="148" text-anchor="middle" font-size="84" textLength="324" lengthAdjust="spacingAndGlyphs" font-family="'Bungee', 'Arial Black', sans-serif" fill="url(#sf-ice)" stroke="#0a3a52" stroke-width="2">SNEAKY</text>
+          <text x="176" y="237" text-anchor="middle" font-size="92" textLength="250" lengthAdjust="spacingAndGlyphs" font-family="'Bungee', 'Arial Black', sans-serif" fill="#6b3c00">FLICK</text>
+          <text x="173" y="232" text-anchor="middle" font-size="92" textLength="250" lengthAdjust="spacingAndGlyphs" font-family="'Bungee', 'Arial Black', sans-serif" fill="url(#sf-gold)" stroke="#6b3c00" stroke-width="2">FLICK</text>
+          <!-- The diamond, flicked off the end. -->
+          <g transform="translate(318 176) rotate(18)">
+            <path d="M-22 -8 L-12 -20 L12 -20 L22 -8 L0 22 Z" fill="#6fd8f0" stroke="#0a3a52" stroke-width="3.5" stroke-linejoin="round" />
+            <path d="M-22 -8 L22 -8 M-12 -20 L-6 -8 L0 22 M12 -20 L6 -8 L0 22" fill="none" stroke="#0a3a52" stroke-width="1.6" stroke-opacity="0.7" />
+            <path d="M-12 -20 L-6 -8 L6 -8 L12 -20 Z" fill="#e9fdff" />
+          </g>
+          <path d="M296 150 l4 -10 l4 10 l10 4 l-10 4 l-4 10 l-4 -10 l-10 -4 Z" fill="#fff" />
+        </svg>
+        <div class="sf-lane">
+          <div class="sf-track"><div class="sf-fill"></div></div>
+          <svg class="sf-gem" viewBox="-24 -24 48 48" focusable="false"><path d="M-20 -6 L-11 -18 L11 -18 L20 -6 L0 20 Z" fill="#6fd8f0" stroke="#0a3a52" stroke-width="3.5" stroke-linejoin="round" /><path d="M-11 -18 L-5 -6 L5 -6 L11 -18 Z" fill="#e9fdff" /></svg>
+        </div>
+        <p class="sf-tip sf-tip-en">STAY OUT OF THE LIGHT</p>
+        <p class="sf-tip sf-tip-ar">ابقَ بعيدًا عن الضوء</p>
+      </div>
+    </div>
+    <script>
+      // If the bundle never boots (failed load, offline), don't trap the player on the splash.
+      window.setTimeout(function () {
+        var splash = document.getElementById('app-loading');
+        if (splash) {
+          splash.classList.add('is-done');
+          window.setTimeout(function () { splash.remove(); }, 550);
+        }
+      }, 6000);
+    </script>
+    <div id="app">
+      <canvas id="game" aria-label="SNEAKY FLICK play field"></canvas>
+      <div id="overlay"></div>
+    </div>
+  </body>
+</html>
