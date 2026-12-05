@@ -7,7 +7,7 @@ import { TrajectoryPreview } from '../ball/TrajectoryPreview';
 import type { LevelDefinition, MechanicDef, Point } from '../levels/LevelDefinition';
 import { Level } from '../levels/Level';
 import { MATE } from '../mechanics/Mate';
-import { RIVAL } from '../mechanics/Rival';
+import { RIVAL, Rival } from '../mechanics/Rival';
 import type { MechEvent } from '../mechanics/Mechanic';
 import { airSpeed } from '../physics/Flight';
 import { ChanceState, RECEIVE_HOLD, chanceFacts, isLive, kickSpot, mateOnLine, nextKick, openMates, receivePass, touchesFor, type PassFact } from './Chance';
@@ -422,7 +422,7 @@ describe('the facts a chance hands to scoring', () => {
   it('reports the passes, the mates besides the starter, the first kick and the keeper', () => {
     const level = new Level(def({ mechanics: [mate(4, 8), mate(-4, 8), { type: 'keeper', speed: 160 }] }));
     const chance = new ChanceState(3);
-    expect(chanceFacts(level, chance)).toEqual({ passes: [], matesTotal: 2, firstKick: true, rivalTouches: 0, mimi: false });
+    expect(chanceFacts(level, chance)).toEqual({ passes: [], matesTotal: 2, firstKick: true, rivalTouches: 0, mimi: false, spotted: false });
     chance.kicked();
     chance.received(pass(0, 1));
     const facts = chanceFacts(level, chance);
@@ -430,6 +430,13 @@ describe('the facts a chance hands to scoring', () => {
     chance.reset();
     // The facts are a copy: a restart does not rewrite a goal already scored.
     expect(facts.passes).toHaveLength(1);
+  });
+
+  it('knows when a guard saw the loot', () => {
+    const level = new Level(def({ mechanics: [{ type: 'rival', x: 800, y: 400, sight: { range: 200, spread: 0.6 } }] }));
+    expect(chanceFacts(level, new ChanceState(1)).spotted).toBe(false);
+    (level.mechanics[0] as Rival).alerted = true;
+    expect(chanceFacts(level, new ChanceState(1)).spotted).toBe(true);
   });
 
   it('knows Mimi from a man in goal', () => {
