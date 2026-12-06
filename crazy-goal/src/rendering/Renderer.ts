@@ -11,7 +11,13 @@ import { drawCoin } from './CoinArt';
 import { drawTag } from './DuelArt';
 import type { Camera, ViewRect } from './Camera';
 import { drawGoalCue, drawGoalFrame, drawNet, paintGoalFloor } from './GoalArt';
-import { drawLoot, drawVault, isHeist, LOOT_TRAIL, paintMarble, paintMuseum, paintVaultFloor } from './HeistArt';
+import { isHeist } from './HeistArt';
+import { drawGetaway, GETAWAY_LEAD, lootCaught } from './heist/GetawayArt';
+import { coversOf, drawCover } from './heist/CoverArt';
+import { drawLootOf, LOOT_TRAILS } from './heist/LootArt';
+import { drawSteal, stealing } from './heist/StealArt';
+import { drawExitDoor, paintDoorway, paintFloor, paintSurrounds } from './heist/RoomArt';
+import { heistLookOf, placeOf } from '../heist/places';
 import { drawMechanicGround, drawMechanicSolid, paintMechanicShadows, solidsByDepth, type Solid } from './MechanicArt';
 import { cacheKey, cacheScale, coverRect } from './cacheScale';
 import { C, rgba, SHADOW_ALPHA } from './Palette';
@@ -117,9 +123,10 @@ export class Renderer {
     if (!ctx) return;
     ctx.setTransform(k, 0, 0, k, -r.x * k, -r.y * k);
     if (isHeist(g.level.def)) {
-      paintMuseum(ctx, r, g.level);
-      paintMarble(ctx, g.level);
-      paintVaultFloor(ctx, g.level.goal);
+      const place = placeOf(g.level.def);
+      paintSurrounds(ctx, r, g.level, place);
+      paintFloor(ctx, g.level, place);
+      paintDoorway(ctx, g.level.goal, place);
     } else {
       paintSurround(ctx, r, g.level, k);
       paintPitch(ctx, g.level);
@@ -180,6 +187,14 @@ export class Renderer {
       ctx.drawImage(this.cache, r.x, r.y, r.w, r.h);
     }
     const heist = isHeist(level.def);
+    const look = heist ? heistLookOf(level.def) : null;
+    const place = heist ? placeOf(level.def) : null;
+    const walls = place ? place.wall : null;
+    // Seconds since the loot went out of the door, or null before.
+    const since = heist && g.state === 'goal' && g.celebration.active ? g.celebration.t + GETAWAY_LEAD : null;
+    // Seconds into the lift of the loot at the start of a try; it stops the moment the player does anything.
+    const steal = heist && g.state === 'ready' && g.stealAt >= 0 ? time - g.stealAt : null;
+    const covers = place ? coversOf(level.def) : [];
     // The crowd's cameras: calm while you aim, a storm after a goal. A museum at night has no crowd.
     if (!heist) drawCrowdFlashes(ctx, level, time, Math.max(g.state === 'goal' ? 1 : Math.min(1, g.goalFlash), level.def.boss ? BOSS_CROWD_EXCITEMENT : 0));
 
@@ -188,7 +203,7 @@ export class Renderer {
     const by = ball.renderY + g.aimDraw.y;
 
     // Ground level.
-    const look = g.duelLook;
+    const duel = g.duelLook;
     const boost = g.shownBoost;
     const juice = g.juice;
     // A burning ball stops burning once it has gone through something.
@@ -198,7 +213,7 @@ export class Renderer {
     const aura = lit
       ? 0.5 + 0.5 * smoothstep(280, 1500, ball.speed)
       : smoothstep(480, 1850, ball.speed) * (0.55 + 0.45 * Math.min(1, juice.combo / 6));
-    const trailColour = boost ? BOOST_TRAIL[boost] : juice.combo >= 2 ? juice.comboColor() : heist ? LOOT_TRAIL : C.white;
+    const trailColour = boost ? BOOST_TRAIL[boost] : juice.combo >= 2 ? juice.comboColor() : look ? LOOT_TRAILS[look.loot] : C.white;
     // Ground zones (water, wind, ice, ramps) are painted inside the boards only, never over the stands beyond.
     ctx.save();
     pitchPath(ctx, level);
@@ -213,7 +228,7 @@ export class Renderer {
     ctx.restore();
     for (const b of level.blocks) if (b.gone) drawScorch(ctx, b.x, b.y, b.w, b.h, b.angle);
     if (boost === 'magnet') drawMagnetField(ctx, goal, time, bx, by, level.magnetOn && !aiming && g.state !== 'ready');
-    drawPath(ctx, g.lastPath, look ? look.attacker : C.chalk);
+    drawPath(ctx, g.lastPath, duel ? duel.attacker : C.chalk);
     drawGoalCue(ctx, goal, time, g.state === 'ready' || aiming ? 1 : 0.35);
     // In a chance a man stands behind the ball, where a short pull ends: there the handle goes over the players.
     const handleOnTop = level.mates.length > 0;
@@ -230,11 +245,12 @@ export class Renderer {
     // A lofted ball above the blocks is drawn over all of them; on the ground it sorts by its place on the pitch.
     const lift = ball.body.z;
     const sortY = lift > 26 ? Number.POSITIVE_INFINITY : Math.max(ball.renderY, goal.lineY + 1);
-    for (const b of level.blocks) if (b.y < sortY && !b.gone) drawBlock(ctx, b, time, heist);
-    for (const j of level.boundaryJoints) if (!j.kerb && j.y < sortY) drawBoundaryJoint(ctx, j, heist);
+    if (place) for (const c of covers) if (c.y < sortY) drawCover(ctx, c, place);
+    for (const b of level.blocks) if (b.y < sortY && !b.gone) drawBlock(ctx, b, time, walls);
+    for (const j of level.boundaryJoints) if (!j.kerb && j.y < sortY) drawBoundaryJoint(ctx, j, walls);
     const solids = solidsByDepth(level.mechanics, this.solids);
     for (const m of solids) if (m.sortY < sortY) drawMechanicSolid(ctx, m, time, scene);
-    const patch = look ? look.attacker : g.skin.patch;
+    const patch = duel ? duel.attacker : g.skin.patch;
     const paintBall = (): void => {
       // Up in the air the ball is drawn higher on the screen, a little bigger, above its shadow.
       const cy = by - lift;
@@ -247,21 +263,27 @@ export class Renderer {
       }
       drawBallAura(ctx, ball, bx, cy, auraColour, aura);
       if (lit) drawBoostUnder(ctx, ball, bx, cy, lit, time);
-      // In a heist the ball is the loot: a diamond.
-      if (heist) drawLoot(ctx, bx, cy, ball.radius * easeOutBack(ball.spawn), time);
+      // In a heist the ball is the loot; once the thief at the door has caught it, he carries it.
+      if (look) {
+        if (!lootCaught(since) && !stealing(steal)) drawLootOf(ctx, look.loot, bx, cy, ball.radius * easeOutBack(ball.spawn), time);
+      }
       else drawBall(ctx, ball, bx, cy, patch, g.skin.base, g.skin.texture ? ballTexture(g.skin.texture) : null);
       if (lit) drawBoostOver(ctx, ball, bx, cy, lit, time);
       ctx.restore();
     };
+    // The street outside the exit: the getaway car and the thief waiting in the doorway.
+    if (look && place) drawGetaway(ctx, goal, look, place, since, time);
+    if (look && place && steal !== null) drawSteal(ctx, level.def.ballStart, look, place, steal, time);
     if (inGoal) paintBall();
-    if (heist) drawVault(ctx, goal, g.goalFlash, time);
+    if (place) drawExitDoor(ctx, goal, place, g.goalFlash, time);
     else {
       drawNet(ctx, g.net);
-      drawGoalFrame(ctx, goal, g.goalFlash, look ? look.defender : C.blue);
+      drawGoalFrame(ctx, goal, g.goalFlash, duel ? duel.defender : C.blue);
     }
     if (!inGoal) paintBall();
-    for (const b of level.blocks) if (b.y >= sortY && !b.gone) drawBlock(ctx, b, time, heist);
-    for (const j of level.boundaryJoints) if (!j.kerb && j.y >= sortY) drawBoundaryJoint(ctx, j, heist);
+    if (place) for (const c of covers) if (c.y >= sortY) drawCover(ctx, c, place);
+    for (const b of level.blocks) if (b.y >= sortY && !b.gone) drawBlock(ctx, b, time, walls);
+    for (const j of level.boundaryJoints) if (!j.kerb && j.y >= sortY) drawBoundaryJoint(ctx, j, walls);
     for (const m of solids) if (m.sortY >= sortY) drawMechanicSolid(ctx, m, time, scene);
 
     g.particles.draw(ctx);
@@ -286,10 +308,10 @@ export class Renderer {
     }
     drawSmoke(ctx, level.def.arena, g.smoke, time);
     g.popups.draw(ctx);
-    if (look) {
+    if (duel) {
       // Name tags: whose goal this is, and whose ball.
-      drawTag(ctx, look.goalTag, goal.cx, goal.backTopY - 4, look.defender);
-      if (look.ballTag && by > goal.lineY + 60 && (g.state === 'ready' || g.state === 'replay')) drawTag(ctx, look.ballTag, bx, by - ball.radius - (lit === 'fire' ? 34 : 4), look.attacker, Math.sin(time * 5) * 2);
+      drawTag(ctx, duel.goalTag, goal.cx, goal.backTopY - 4, duel.defender);
+      if (duel.ballTag && by > goal.lineY + 60 && (g.state === 'ready' || g.state === 'replay')) drawTag(ctx, duel.ballTag, bx, by - ball.radius - (lit === 'fire' ? 34 : 4), duel.attacker, Math.sin(time * 5) * 2);
     }
     if (g.debug.enabled) g.debug.drawWorld(ctx, g);
 
@@ -301,7 +323,8 @@ export class Renderer {
     drawEdgeGlow(ctx, this.canvas.width, this.canvas.height, juice.edgeGlow * motion, juice.comboColor());
     // A guard has seen the loot: the screen's edge flashes red.
     drawEdgeGlow(ctx, this.canvas.width, this.canvas.height, juice.alarm * (0.75 + 0.25 * Math.sin(time * 18)), ALARM_GLOW);
-    drawCinematic(ctx, this.canvas.width, this.canvas.height, juice.cinematic);
+    // A heist keeps the whole screen for the getaway in the street; the letterbox would hide the car.
+    if (!heist) drawCinematic(ctx, this.canvas.width, this.canvas.height, juice.cinematic);
 
     cam.applyHud(ctx);
     g.hud.draw(ctx, g);

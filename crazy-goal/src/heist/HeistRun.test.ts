@@ -87,4 +87,26 @@ describe('the heist run', () => {
     expect(run.clear(2)).toBe(true);
     expect(run.next()?.id).toBe(HEIST_JOBS[1].id);
   });
+
+  it('lets the menu pick any job already opened, and nothing past it', () => {
+    const run = new HeistRun(jobs(4), memory({ 'sneaky-flick-jobs': JSON.stringify({ reached: 2, stars: {} }) }));
+    run.start();
+    expect(run.isOpen(0)).toBe(true);
+    expect(run.isOpen(2)).toBe(true);
+    expect(run.isOpen(3)).toBe(false);
+    expect(run.pick(0)?.id).toBe(HEIST_JOBS[0].id);
+    expect(run.label()).toBe('JOB 1/4');
+    expect(run.pick(3)).toBeNull();
+    expect(run.current().id).toBe(HEIST_JOBS[0].id);
+    expect(run.pick(-1)).toBeNull();
+  });
+
+  it('wins a replayed early job without moving the furthest job back', () => {
+    const run = new HeistRun(jobs(4), memory({ 'sneaky-flick-jobs': JSON.stringify({ reached: 3, stars: {} }) }));
+    run.start();
+    run.pick(0);
+    expect(run.clear(3)).toBe(false);
+    expect(run.isOpen(3)).toBe(true);
+    expect(run.stars(HEIST_JOBS[0].id)).toBe(3);
+  });
 });

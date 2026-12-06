@@ -1,0 +1,284 @@
+/* SNEAKY FLICK's main menu: navy and gold over the live heist, dimmed behind it. */
+
+.hm {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  /* Centred while it fits; scrolls from the top when it does not (a grid's centring would cut the top off). */
+  display: flex;
+  padding: max(14px, var(--safe-area-inset-top, env(safe-area-inset-top))) 14px max(14px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom)));
+  background: radial-gradient(ellipse at 50% 30%, rgba(20, 24, 38, 0.55), rgba(8, 10, 18, 0.88));
+  font-family: var(--display);
+  overflow-y: auto;
+}
+
+.hm[hidden] {
+  display: none;
+}
+
+.hm-panel {
+  margin: auto;
+  width: min(100%, 620px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 2.2vmin, 18px);
+}
+
+.hm-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  animation: hm-drop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.hm-mask {
+  width: clamp(84px, 16vmin, 130px);
+  filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.45));
+  animation: hm-peek 3.2s ease-in-out infinite;
+}
+
+.hm-mask svg,
+.hm-job-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hm-name {
+  margin: 0;
+  font-size: clamp(34px, 8.6vmin, 70px);
+  line-height: 0.95;
+  letter-spacing: 0.02em;
+  color: #ffd23f;
+  text-align: center;
+  -webkit-text-stroke: 2px #141826;
+  text-shadow:
+    0 4px 0 #d6332e,
+    0 8px 0 #141826,
+    0 12px 18px rgba(0, 0, 0, 0.5);
+}
+
+.hm-play {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: min(100%, 320px);
+  padding: 0.55em 1.6em 0.6em;
+  border: 0;
+  border-radius: 20px;
+  cursor: pointer;
+  color: #141826;
+  background: linear-gradient(180deg, #ffe27a 0%, #ffd23f 50%, #f2b81f 100%);
+  box-shadow:
+    0 7px 0 #a8761a,
+    0 12px 24px rgba(0, 0, 0, 0.45),
+    inset 0 2px 0 rgba(255, 255, 255, 0.6);
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out;
+  animation: hm-pulse 1.6s ease-in-out infinite;
+}
+
+.hm-play:active {
+  transform: translateY(5px);
+  box-shadow:
+    0 2px 0 #a8761a,
+    inset 0 2px 0 rgba(255, 255, 255, 0.6);
+}
+
+.hm-play-label {
+  font-size: clamp(30px, 6.4vmin, 48px);
+  font-weight: 900;
+  line-height: 1;
+}
+
+.hm-play-sub {
+  font-size: clamp(11px, 2vmin, 15px);
+  opacity: 0.8;
+  letter-spacing: 0.04em;
+}
+
+.hm-heading {
+  margin: 4px 0 0;
+  font-size: clamp(15px, 2.8vmin, 22px);
+  color: #e6e9f2;
+  letter-spacing: 0.12em;
+}
+
+.hm-jobs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(8px, 1.6vmin, 12px);
+}
+
+@media (max-aspect-ratio: 4/5) {
+  .hm-jobs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.hm-job {
+  position: relative;
+  font: inherit;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 6px 8px;
+  border: 3px solid #2c3450;
+  border-radius: 16px;
+  cursor: pointer;
+  color: #f4f4f4;
+  background: linear-gradient(180deg, #232a40 0%, #171c2c 100%);
+  box-shadow: 0 5px 0 #0b0e18, inset 0 -4px 0 var(--car, #d6332e);
+  transition: transform 0.08s ease-out, border-color 0.15s;
+}
+
+.hm-job:not(:disabled):hover {
+  transform: translateY(-2px);
+  border-color: #ffd23f;
+}
+
+.hm-job:not(:disabled):active {
+  transform: translateY(3px);
+}
+
+.hm-job.is-locked {
+  cursor: default;
+  opacity: 0.6;
+  box-shadow: 0 5px 0 #0b0e18;
+}
+
+.hm-job-n {
+  position: absolute;
+  top: 6px;
+  inset-inline-start: 8px;
+  font-size: 13px;
+  color: #ffd23f;
+}
+
+.hm-job-art {
+  width: clamp(36px, 7vmin, 54px);
+}
+
+.hm-job-name {
+  font-size: clamp(11px, 1.9vmin, 14px);
+  line-height: 1.1;
+  text-align: center;
+}
+
+.hm-job-place {
+  font-size: clamp(8px, 1.4vmin, 10px);
+  letter-spacing: 0.05em;
+  color: #9aa3b8;
+  text-align: center;
+}
+
+.hm-job-stars {
+  display: flex;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.hm-star {
+  color: #3a4258;
+}
+
+.hm-star.is-won {
+  color: #ffd23f;
+  text-shadow: 0 1px 0 #a8761a;
+}
+
+.hm-lang {
+  font: inherit;
+  font-size: 13px;
+  padding: 0.5em 1.2em;
+  border: 2px solid #3a4258;
+  border-radius: 999px;
+  color: #c8cede;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* A phone on its side: everything smaller, so the title, PLAY and all eight jobs fit on one screen. */
+@media (max-height: 500px) {
+  .hm-panel {
+    width: min(100%, 760px);
+    gap: 6px;
+  }
+  .hm-title {
+    flex-direction: row;
+    gap: 10px;
+  }
+  .hm-mask {
+    width: 54px;
+  }
+  .hm-name {
+    font-size: 30px;
+  }
+  .hm-play {
+    padding: 0.35em 1.4em 0.4em;
+  }
+  .hm-play-label {
+    font-size: 24px;
+  }
+  .hm-heading {
+    display: none;
+  }
+  .hm-jobs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .hm-job {
+    padding: 5px 4px 4px;
+    gap: 0;
+  }
+  .hm-job-art {
+    width: 28px;
+  }
+  .hm-lang {
+    padding: 0.3em 1em;
+  }
+}
+
+@keyframes hm-drop {
+  from {
+    transform: translateY(-30px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+@keyframes hm-peek {
+  0%,
+  70%,
+  100% {
+    transform: rotate(0);
+  }
+  80% {
+    transform: rotate(-6deg) translateX(-4px);
+  }
+  90% {
+    transform: rotate(6deg) translateX(4px);
+  }
+}
+
+@keyframes hm-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hm-mask,
+  .hm-play,
+  .hm-title {
+    animation: none;
+  }
+}

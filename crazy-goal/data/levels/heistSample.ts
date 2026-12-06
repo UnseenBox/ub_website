@@ -27,6 +27,7 @@ export const HEIST_SAMPLE: LevelDefinition = {
     rival: 'derb-lions',
   }),
   world: 'CITY MUSEUM',
+  heist: { place: 'city-museum', loot: 'diamond' },
 };
 
 function pair(a: { x: number; y: number }, b: { x: number; y: number }): { x1: number; y1: number; x2: number; y2: number } {

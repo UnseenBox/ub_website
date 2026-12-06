@@ -9,6 +9,7 @@ import { guardPage } from './core/pageGuard';
 import { lang, rtl } from './core/i18n';
 import { installTestHooks } from './debug/TestHooks';
 import { SNEAKY } from './edition';
+import { HeistMenu } from './heist/HeistMenu';
 import { isCrazyGames, isPortal, portal } from './portal/Portal';
 import './styles.css';
 import './ui/night.css';
@@ -33,6 +34,8 @@ function dismissSplash(): void {
 function boot(): void {
   document.documentElement.lang = lang;
   if (rtl) document.documentElement.dir = 'rtl';
+  // SNEAKY FLICK's own look in the stylesheets (its move counter, its menu).
+  if (SNEAKY) document.documentElement.classList.add('sneaky');
   const canvas = document.getElementById('game');
   const overlay = document.getElementById('overlay');
   if (!(canvas instanceof HTMLCanvasElement) || !overlay) throw new Error('Crazy Goal: page is missing its canvas or overlay');
@@ -67,7 +70,23 @@ function start(canvas: HTMLCanvasElement, overlay: HTMLElement): void {
     // A brand-new player is put straight into the first match, so they see it as the splash fades. It has to come
     // after loadingStop: the portal wants loading finished before it hears that play has started.
     // SNEAKY FLICK opens straight into the museum job. In development, ?sample=heist opens it in any build.
-    if (SNEAKY || (import.meta.env.DEV && new URLSearchParams(location.search).get('sample') === 'heist')) openJob(game);
+    if (SNEAKY || (import.meta.env.DEV && new URLSearchParams(location.search).get('sample') === 'heist')) {
+      openJob(game);
+      // The menu opens over the job, which plays on behind it.
+      if (SNEAKY && game.heist) {
+        const menu = new HeistMenu(document.body, game.heist, {
+          play: (def) => {
+            game.loadTrial(def);
+            portal.gameplayStart();
+          },
+        });
+        game.onHeistMenu = () => {
+          portal.gameplayStop();
+          menu.show();
+        };
+        game.onHeistMenu();
+      }
+    }
     else game.startFirstMatch();
     requestAnimationFrame(dismissSplash);
   }, wait);

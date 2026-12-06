@@ -90,6 +90,32 @@ const BOOTS_DROP = rgba('#000000', 0.3);
 const BOOTS_BODY = rgba('#17223f', 0.92);
 const BOOTS_RIM = rgba(C.white, 0.24);
 
+/** One bandit's mask, for a heist's moves: gold while its move is still to come, hollow once spent. */
+function mask(ctx: CanvasRenderingContext2D, x: number, y: number, left: boolean): void {
+  ctx.beginPath();
+  ctx.moveTo(x - 11, y - 3);
+  ctx.quadraticCurveTo(x - 10, y - 8, x - 4, y - 7);
+  ctx.quadraticCurveTo(x, y - 6, x + 4, y - 7);
+  ctx.quadraticCurveTo(x + 10, y - 8, x + 11, y - 3);
+  ctx.quadraticCurveTo(x + 12, y + 4, x + 6, y + 5);
+  ctx.quadraticCurveTo(x + 2, y + 5, x, y + 2);
+  ctx.quadraticCurveTo(x - 2, y + 5, x - 6, y + 5);
+  ctx.quadraticCurveTo(x - 12, y + 4, x - 11, y - 3);
+  ctx.closePath();
+  ctx.strokeStyle = left ? C.navy : BOOT_SPENT_EDGE;
+  ctx.lineWidth = left ? 2.5 : 1.5;
+  ctx.stroke();
+  ctx.fillStyle = left ? C.sun : BOOT_SPENT;
+  ctx.fill();
+  // The eye holes.
+  ctx.fillStyle = left ? C.navy : BOOT_SPENT_EDGE;
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(x + s * 5, y - 1, 3, 2, 0, 0, TAU);
+    ctx.fill();
+  }
+}
+
 /** One football boot from the side, toe to the right: solid while its touch is still to come, hollow once spent. */
 function boot(ctx: CanvasRenderingContext2D, x: number, y: number, left: boolean): void {
   ctx.beginPath();
@@ -257,6 +283,8 @@ export class Hud {
   private drawTouches(ctx: CanvasRenderingContext2D, g: Game, u: number): void {
     const { touches, touchesLeft } = g.chance;
     if (touches <= 1 || g.state === 'goal' || g.state === 'replay') return;
+    // A heist counts its moves in bandits' masks, not football boots.
+    const heist = isHeist(g.level.def);
     const cam = g.camera;
     const { room } = cam;
     const k = Math.max(Math.min(u, 1.5), BOOT_MIN / cam.scale);
@@ -280,7 +308,7 @@ export class Hud {
     for (let i = 0; i < touches; i++) {
       // A right-to-left reader counts the row from its other end.
       const slot = rtl ? touches - 1 - i : i;
-      boot(ctx, BOOT_PAD + BOOT_STEP * (slot + 0.5), BOOTS_H / 2, i < touchesLeft);
+      (heist ? mask : boot)(ctx, BOOT_PAD + BOOT_STEP * (slot + 0.5), BOOTS_H / 2, i < touchesLeft);
     }
     ctx.restore();
   }

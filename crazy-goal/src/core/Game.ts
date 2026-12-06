@@ -46,6 +46,8 @@ import { DuelController } from '../duel/DuelController';
 import { boostFeedback, wireFeedback } from '../feedback/Feedback';
 import { Juice } from '../feedback/Juice';
 import { CELEBRATION_TIMING, GoalCelebration } from '../goal/GoalCelebration';
+import { isHeist } from '../rendering/HeistArt';
+import { GETAWAY_LEAD } from '../rendering/heist/GetawayArt';
 import { classifyMiss, type MissKind } from '../goal/GoalDetector';
 import { GoalNet } from '../goal/GoalNet';
 import { InputManager } from '../input/InputManager';
@@ -372,6 +374,10 @@ export class Game {
   readonly heist: HeistRun | null = SNEAKY ? new HeistRun(HEIST_JOBS, jobStore()) : null;
   /** When the current job was opened (game seconds), for its title card; -1 when it has none. */
   jobIntroAt = -1;
+  /** When the ball was last put on its spot: a heist plays the quick lift of the loot from there. */
+  stealAt = -1;
+  /** SNEAKY FLICK: opens its main menu (set by main.ts). */
+  onHeistMenu: (() => void) | null = null;
   private shotEvents: number[] = [];
   private shotMovers: number[] = [];
   private readonly magnetField = (b: RigidBody): void => {
@@ -769,12 +775,14 @@ export class Game {
       return;
     }
     this.camera.setFollow(null);
+    // A heist shows the street over the exit door too, where the getaway car waits.
+    const up = isHeist(this.level.def) ? 80 : 0;
     this.camera.setFrames(
       // Wide screens: solo play frames just the pitch, the goal net above it and the near boards below, so the
       // pitch fills the height of a desktop window; the controls and the score live in the room either side.
-      solo ? { cx, cy: arena.y - 100 + (arena.h + 150) / 2, w: arena.w + 560, h: arena.h + 150 } : { cx, cy: arena.y - 170 + (arena.h + 244) / 2, w: arena.w + 660, h: arena.h + 244 },
+      solo ? { cx, cy: arena.y - 100 - up + (arena.h + 150 + up) / 2, w: arena.w + 560, h: arena.h + 150 + up } : { cx, cy: arena.y - 170 + (arena.h + 244) / 2, w: arena.w + 660, h: arena.h + 244 },
       // The frame is the pitch with the goal net above it and the near boards below, nothing more.
-      solo ? { cx, cy: arena.y - 95 + (arena.h + 120) / 2, w: arena.w + 110, h: arena.h + 120 } : { cx, cy: arena.y - 390 + tall / 2, w: arena.w + 110, h: tall },
+      solo ? { cx, cy: arena.y - 95 - up + (arena.h + 120 + up) / 2, w: arena.w + 110, h: arena.h + 120 + up } : { cx, cy: arena.y - 390 + tall / 2, w: arena.w + 110, h: tall },
       solo ? (height) => soloPads(height, phoneBars()) : undefined,
     );
   }
@@ -897,6 +905,8 @@ export class Game {
       this.kick.bend = 0;
     }
     this.resetShot();
+    // On a big floor the camera slides down to the loot first; the lift waits for it to arrive.
+    if (this.camera.following && this.shotRule === 'free' && record.attempts === 0) this.stealAt += PAN_SECONDS * 0.85;
   }
 
   /** Duel: this alley is only to be looked at (a shot already taken here, or someone else's turn). */
@@ -999,8 +1009,8 @@ export class Game {
 
   /** Which free-kick controls to show: what has been taught, and the one this chance is teaching. */
   kickParts(): { air: boolean; bend: boolean; reveal: 'bend' | 'air' | null } {
-    // The generated chances may need any shot, so their modes show every control.
-    if (this.rush || this.matchday) return { air: true, bend: true, reveal: null };
+    // The generated chances may need any shot, so their modes show every control; so does every SNEAKY FLICK job.
+    if (this.rush || this.matchday || SNEAKY) return { air: true, bend: true, reveal: null };
     return controlsShown(this.save.data.taught, this.guideDef() ?? undefined);
   }
 
@@ -1250,10 +1260,13 @@ export class Game {
 
   /** Back to the title card, on the furthest solo houma reached. */
   returnToMenu(): void {
-    // SNEAKY FLICK has no menu behind the job: going home starts the job again.
+    // SNEAKY FLICK's menu is its own, over the job; without one, going home starts the job again.
     if (SNEAKY) {
       this.setPaused(false);
-      this.loadTrial(this.level.def);
+      if (this.onHeistMenu) {
+        this.resetShot();
+        this.onHeistMenu();
+      } else this.loadTrial(this.level.def);
       return;
     }
     portal.gameplayStop();
@@ -1283,6 +1296,7 @@ export class Game {
     this.state = 'ready';
     this.stateT = 0;
     this.ball.reset(this.level.def.ballStart.x, this.level.def.ballStart.y);
+    this.stealAt = this.time.elapsed;
     portal.gameplayStart();
     this.remember('game');
     this.onLevelEntered();
@@ -2258,10 +2272,12 @@ export class Game {
     this.goalFlash = 1;
     this.path.push(b.x, b.y);
     this.setState('goal');
-    this.celebration.start(card);
+    // In a heist the getaway plays out in the street before the card comes up.
+    const heist = isHeist(this.level.def);
+    this.celebration.start(card, heist ? GETAWAY_LEAD : 0);
     this.time.hitStop(CELEBRATION_TIMING.hitStop);
     this.time.slowMo(CELEBRATION_TIMING.slowMoScale, CELEBRATION_TIMING.slowMoSeconds);
-    this.camera.zoomTo(goal.cx, goal.lineY + 30, 0.85);
+    this.camera.zoomTo(goal.cx, heist ? goal.lineY - 110 : goal.lineY + 30, 0.85);
     this.camera.addTrauma(0.9);
     this.camera.punchZoom(0.16, b.x, b.y);
     this.net.punch(b.x, b.vx * 0.16, b.vy * 0.12);
@@ -2353,6 +2369,7 @@ export class Game {
     this.level.resetShot();
     this.flightBoost = null;
     this.ball.reset(x, y);
+    this.stealAt = this.time.elapsed;
     this.coinTaken = this.coinSpent();
     this.armLesson();
     this.setState('ready');

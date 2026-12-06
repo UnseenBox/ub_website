@@ -32,9 +32,10 @@ export class GoalCelebration {
   onLine: ((index: number, last: boolean) => void) | null = null;
   onStar: ((index: number) => void) | null = null;
 
-  start(card: ScoreCard): void {
+  /** `lead` holds the banner and the card back that many seconds, for something to be seen first. */
+  start(card: ScoreCard, lead = 0): void {
     this.active = true;
-    this.t = 0;
+    this.t = -lead;
     this.card = card;
     this.revealed = 0;
     this.starsShown = 0;

@@ -60,6 +60,18 @@ export class HeistRun {
     return this.current();
   }
 
+  /** True for a job the player may play: every job up to and including the furthest reached. */
+  isOpen(index: number): boolean {
+    return Number.isInteger(index) && index >= 0 && index < this.jobs.length && index <= this.progress.reached;
+  }
+
+  /** Makes job `index` the current one, as the menu does. Null, and nothing changes, if it is not open. */
+  pick(index: number): LevelDefinition | null {
+    if (!this.isOpen(index)) return null;
+    this.index = index;
+    return this.current();
+  }
+
   stars(id: string): number {
     return this.progress.stars[id] ?? 0;
   }

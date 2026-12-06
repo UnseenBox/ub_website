@@ -1,3 +1,4 @@
+import type { WallLook } from '../heist/places';
 import { TAU } from '../core/math';
 import type { Block, Level } from '../levels/Level';
 import { roundRect } from './DrawUtils';
@@ -89,11 +90,9 @@ const LOOKS: Readonly<Record<Block['kind'], BlockLook>> = {
   adboard: { top: '#1b2540', side: '#eef1f8' },
 };
 
-/** The museum's walls, where a football level has its advertising boards. */
-const MARBLE_WALL = { top: '#efe9dd', side: '#b9ad97' } as const;
 
 /** A pillar cap for a shared boundary vertex: shadow, dark body, white cap, red band. In a heist, marble and gold. */
-export function drawBoundaryJoint(ctx: CanvasRenderingContext2D, joint: { x: number; y: number }, heist = false): void {
+export function drawBoundaryJoint(ctx: CanvasRenderingContext2D, joint: { x: number; y: number }, heist: WallLook | null = null): void {
   const r = 17;
   const lift = 22;
   ctx.fillStyle = rgba(C.shadow, 0.3);
@@ -101,7 +100,7 @@ export function drawBoundaryJoint(ctx: CanvasRenderingContext2D, joint: { x: num
   ctx.ellipse(joint.x + r * SUN_X * 0.6, joint.y + r * SUN_Y * 0.6, r * 1.15, r * 0.55, 0, 0, TAU);
   ctx.fill();
   // Pillar body, with a darker lower crescent for depth.
-  ctx.fillStyle = heist ? '#a99f8b' : '#10172b';
+  ctx.fillStyle = heist ? heist.side : '#10172b';
   ctx.beginPath();
   ctx.arc(joint.x, joint.y - 2, r, 0, TAU);
   ctx.fill();
@@ -110,11 +109,11 @@ export function drawBoundaryJoint(ctx: CanvasRenderingContext2D, joint: { x: num
   ctx.arc(joint.x, joint.y - 2, r, Math.PI * 0.15, Math.PI * 0.85);
   ctx.fill();
   // White cap on top, rimmed in blue, with the trim dash like the wall faces.
-  ctx.fillStyle = heist ? '#f6f2e9' : '#e8ecf5';
+  ctx.fillStyle = heist ? heist.top : '#e8ecf5';
   ctx.beginPath();
   ctx.arc(joint.x, joint.y - lift, r, 0, TAU);
   ctx.fill();
-  const band = heist ? '#d4a52a' : C.terra;
+  const band = heist ? heist.rail : C.terra;
   ctx.strokeStyle = rgba(band, 0.95);
   ctx.lineWidth = 2.5;
   ctx.stroke();
@@ -123,7 +122,7 @@ export function drawBoundaryJoint(ctx: CanvasRenderingContext2D, joint: { x: num
 }
 
 /** A solid block in the game's oblique view: footprint on the ground, top face lifted straight up. */
-export function drawBlock(ctx: CanvasRenderingContext2D, b: Block, time = 0, heist = false): void {
+export function drawBlock(ctx: CanvasRenderingContext2D, b: Block, time = 0, heist: WallLook | null = null): void {
   // Recoil away from the ball, easing out with the square of the hit.
   const push = b.hit * b.hit * 5;
   const ox = -b.hitNx * push;
@@ -150,7 +149,7 @@ export function drawBlock(ctx: CanvasRenderingContext2D, b: Block, time = 0, hei
   // The low barrier along the near end is a dark rail with a lit edge.
   const kerbBoard = !!blk.boundary && blk.kind === 'kerb';
   // In a heist the boards are the museum's marble walls.
-  const look = board && heist ? MARBLE_WALL : board ? { top: '#1b2540', side: '#eef1f8' } : kerbBoard ? { top: '#26345f', side: '#c9d1e6' } : LOOKS[blk.kind];
+  const look = (board || kerbBoard) && heist ? heist : board ? { top: '#1b2540', side: '#eef1f8' } : kerbBoard ? { top: '#26345f', side: '#c9d1e6' } : LOOKS[blk.kind];
 
   // Side faces. Only those turned towards the viewer end up visible; the top covers the rest.
   ctx.fillStyle = look.side;
@@ -214,12 +213,12 @@ export function drawBlock(ctx: CanvasRenderingContext2D, b: Block, time = 0, hei
     ctx.arc(0, -1.5, Math.min(hw, hh) * 0.42, Math.PI, 0);
     ctx.fill();
   } else if (kerbBoard) {
-    ctx.fillStyle = rgba(C.sun, 0.9);
+    ctx.fillStyle = heist ? heist.rail : rgba(C.sun, 0.9);
     if (blk.w >= blk.h) ctx.fillRect(-hw, -2, blk.w, 4);
     else ctx.fillRect(-2, -hh, 4, blk.h);
   } else if (board && heist) {
-    // A gold rail along the top of the marble.
-    ctx.fillStyle = '#d4a52a';
+    // A rail along the top of the wall.
+    ctx.fillStyle = heist.rail;
     if (blk.w >= blk.h) ctx.fillRect(-blk.w / 2, -2, blk.w, 4);
     else ctx.fillRect(-2, -blk.h / 2, 4, blk.h);
   } else if (board) {

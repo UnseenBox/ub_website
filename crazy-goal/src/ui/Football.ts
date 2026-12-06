@@ -4,6 +4,8 @@
  * a dark outline and a shine. Drawn on a 100-unit square; `football()` places and sizes it.
  */
 
+import { SNEAKY } from '../edition';
+
 const INK = '#1b2540';
 
 const pentagon = (cx: number, cy: number, r: number, rot: number): string => {
@@ -73,4 +75,31 @@ export const footballSvg = (className = '', colours?: BallColours): string =>
 
 /** The ball as a data URL, for CSS backgrounds such as a slider's knob. */
 export const footballUrl = (): string =>
-  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${football(50, 50, 50)}</svg>`)}")`;
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${SNEAKY ? gem(50, 50, 50) : football(50, 50, 50)}</svg>`)}")`;
+
+/**
+ * SNEAKY FLICK's loot in a control, where the football game has its ball: a cut diamond seen from above, centred on
+ * cx, cy, radius r.
+ */
+export function gem(cx: number, cy: number, r: number): string {
+  const pts = (k: number, turn: number): string =>
+    Array.from({ length: 8 }, (_, i) => {
+      const a = turn + (i * Math.PI) / 4;
+      return `${(cx + Math.cos(a) * r * k).toFixed(2)},${(cy + Math.sin(a) * r * k).toFixed(2)}`;
+    }).join(' ');
+  const w = Math.max(1, r * 0.12);
+  const facet = (i: number): string => {
+    const a0 = Math.PI / 8 + (i * Math.PI) / 4;
+    const a1 = a0 + Math.PI / 4;
+    const am = (a0 + a1) / 2;
+    const p = (a: number, k: number): string => `${(cx + Math.cos(a) * r * k).toFixed(2)},${(cy + Math.sin(a) * r * k).toFixed(2)}`;
+    const light = Math.cos(am + Math.PI * 0.75) > 0;
+    return `<polygon points="${p(a0, 0.92)} ${p(a1, 0.92)} ${p(am, 0.5)}" fill="${light ? '#e9fdff' : '#1d7fa8'}" fill-opacity="${light ? 0.6 : 0.45}"/>`;
+  };
+  return (
+    `<polygon points="${pts(0.92, Math.PI / 8)}" fill="#6fd8f0" stroke="#141826" stroke-width="${w.toFixed(2)}" stroke-linejoin="round"/>` +
+    Array.from({ length: 8 }, (_, i) => facet(i)).join('') +
+    `<polygon points="${pts(0.5, Math.PI / 4)}" fill="#c8f6ff" stroke="#2a8fb5" stroke-opacity=".7" stroke-width="${(w * 0.4).toFixed(2)}"/>` +
+    `<circle cx="${(cx - r * 0.3).toFixed(2)}" cy="${(cy - r * 0.35).toFixed(2)}" r="${(r * 0.1).toFixed(2)}" fill="#ffffff"/>`
+  );
+}

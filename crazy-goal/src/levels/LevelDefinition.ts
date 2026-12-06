@@ -1,3 +1,4 @@
+import type { HeistLook } from '../heist/places';
 import type { BonusId } from '../scoring/Bonus';
 import type { ClubId } from '../../data/clubs';
 import type { RivalAct } from '../mechanics/Rival';
@@ -195,6 +196,8 @@ export interface LevelDefinition {
   stage?: Stage;
   /** Where the chance is played. */
   venue?: Venue;
+  /** A heist's building and loot (src/heist/places.ts); drawing only. */
+  heist?: HeistLook;
   /** The club the level's defenders play for. Left out: DERB LIONS. */
   rival?: ClubId;
   /** The run the starter, the player on the ball, makes once the first kick is struck. Needs a `tier`. */

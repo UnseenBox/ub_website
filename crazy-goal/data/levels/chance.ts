@@ -4,6 +4,7 @@ import { stageDef } from '../career';
 import type { RivalAct } from '../../src/mechanics/Rival';
 import type { BonusId } from '../../src/scoring/Bonus';
 import { m, PITCH, pitchOf } from './pitch';
+import { roundedRect } from './shapes';
 
 /** How the chances of the worlds are written: positions in metres from the goal (`m`), everything else by name. */
 export interface ChanceSpec {
@@ -40,16 +41,23 @@ export interface ChanceSpec {
 
 const THEMES: Readonly<Record<Tier, Theme>> = { 1: 'stadium', 2: 'stadium', 3: 'night', 4: 'stadium', 5: 'sunset' };
 
+/** How far a heist room's corners are cut, in world units. */
+const ROOM_CORNER = 24;
+
 export function chance(s: ChanceSpec): LevelDefinition {
   const speed = 160 + 15 * (s.tier - 1);
   const keeper: MechanicDef[] = s.keeper === null ? [] : s.keeper === 'mimi' ? [{ type: 'cat', speed }] : [{ type: 'keeper', ...(s.keeper ?? { speed }) }];
+  const venue = s.venue ?? (s.stage ? stageDef(s.stage).venue : undefined);
+  const pitch = pitchOf(s.tier);
+  // A heist is played in a room, not on a pitch: square corners, only just cut so the ball never wedges in them.
+  if (venue === 'museum') pitch.boundary = roundedRect(pitch.arena, pitch.goal, ROOM_CORNER, 2);
   return {
     id: s.id,
     name: s.name,
     hint: s.hint,
     world: s.stage ? stageDef(s.stage).name : PITCH[s.tier].name,
-    venue: s.venue ?? (s.stage ? stageDef(s.stage).venue : undefined),
-    ...pitchOf(s.tier),
+    venue,
+    ...pitch,
     tier: s.tier,
     stage: s.stage,
     ballStart: s.ball,

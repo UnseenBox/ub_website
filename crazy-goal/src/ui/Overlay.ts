@@ -349,8 +349,8 @@ export class Overlay {
       el('h2', 'panel-title', 'PAUSED'),
       pauseButton('btn btn-primary', 'RESUME', ICONS.play, handlers.resume),
       pauseButton('btn btn-sun', 'RESTART SHOT', ICONS.replay, handlers.restart),
-      // SNEAKY FLICK is one job: there are no stadiums and no home to go back to.
-      ...(SNEAKY ? [] : [pauseButton('btn btn-navy', 'STADIUMS', ICONS.goal, handlers.levels), pauseButton('btn btn-red', 'HOME', ICONS.home, handlers.home)]),
+      // SNEAKY FLICK has no stadiums: its menu lists the jobs.
+      ...(SNEAKY ? [pauseButton('btn btn-red', 'MENU', ICONS.home, handlers.home)] : [pauseButton('btn btn-navy', 'STADIUMS', ICONS.goal, handlers.levels), pauseButton('btn btn-red', 'HOME', ICONS.home, handlers.home)]),
       this.rewardButton,
       pauseButton('btn btn-ghost', 'SETTINGS', ICONS.gear, () => this.showSettings()),
     );

@@ -62,7 +62,7 @@ interface Memory {
 const memories = new WeakMap<Mechanic, Memory>();
 
 /** The crew: a dark striped top. The guards: a navy uniform with gold trim. */
-const CREW_KIT: Kit = { shirt: '#1f2230', trim: '#f4f4f4', shorts: '#2a2d3d', number: '#ffffff' };
+export const CREW_KIT: Kit = { shirt: '#1f2230', trim: '#f4f4f4', shorts: '#2a2d3d', number: '#ffffff' };
 const GUARD_KIT: Kit = { shirt: '#24365e', trim: '#f2c14a', shorts: '#1a2744', number: '#f2c14a' };
 
 /** What a frame asks of the picture, before any easing. */

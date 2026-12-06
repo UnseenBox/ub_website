@@ -18,7 +18,7 @@ describe('the heist look', () => {
 
   it('says the score card the heist way in the museum, and the football way elsewhere', () => {
     const museum = { ...LEVELS[0], venue: 'museum' } as LevelDefinition;
-    expect([cardWord(museum, 'GOAL'), cardWord(museum, 'OFF THE KEEPER'), cardWord(museum, 'BOOMERANG')]).toEqual(['IN THE VAULT', 'OFF THE ROBOT', 'BOOMERANG']);
+    expect([cardWord(museum, 'GOAL'), cardWord(museum, 'OFF THE KEEPER'), cardWord(museum, 'BOOMERANG')]).toEqual(['OUT THE DOOR', 'OFF THE ROBOT', 'BOOMERANG']);
     expect(cardWord(LEVELS[0], 'GOAL')).toBe('GOAL');
   });
 

@@ -5,6 +5,7 @@ import { clamp01 } from '../core/math';
 import type { Surface } from '../physics/Collider';
 import { RUBBER_GREEN } from '../rendering/AbilityArt';
 import { C } from '../rendering/Palette';
+import { isHeist } from '../rendering/HeistArt';
 
 /** Closing speed that counts as a full-strength hit. */
 const FULL_IMPACT = 1300;
@@ -95,7 +96,8 @@ export function wireFeedback(g: Game): void {
     camera.punchZoom(0.025 + 0.075 * e.power, e.x, e.y);
     // A defensive cap: even a typo'd power of 100 must not freeze the street for seconds.
     time.hitStop(Math.min(0.05, 0.008 + 0.02 * e.power));
-    if (e.power >= 0.92) popups.spawn('YALLA!', e.x, e.y - 96, 40, C.sun, 0.8);
+    // A thief's hardest flick is a whoosh, not a football shout.
+    if (e.power >= 0.92) popups.spawn(isHeist(g.level.def) ? 'WHOOSH!' : 'YALLA!', e.x, e.y - 96, 40, C.sun, 0.8);
     // A duel card riding on the shot announces itself as the ball leaves.
     const boost = g.flightBoost;
     if (boost) {
@@ -165,7 +167,7 @@ export function wireFeedback(g: Game): void {
   events.on('MECHANIC', (e) => {
     if (e.kind === 'save' && e.human) {
       sounds.keeperSave(e.strength);
-      popups.spawn('SAVE!', e.x, e.y - 58, 38, C.sun, 0.8);
+      popups.spawn(isHeist(g.level.def) ? 'BLOCKED!' : 'SAVE!', e.x, e.y - 58, 38, C.sun, 0.8);
       particles.dust(e.x, e.y, 0, 1, 18, C.white);
       particles.ring(e.x, e.y, 100, C.sun, 0.4);
       camera.addTrauma(0.55);

@@ -3,7 +3,8 @@
  * Colours are the game's own (ink, sun).
  */
 
-import { football } from './Football';
+import { SNEAKY } from '../edition';
+import { football, gem } from './Football';
 
 const INK = '#1b2540';
 const SUN = '#ffc83a';
@@ -11,8 +12,8 @@ const WHITE = '#ffffff';
 
 const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** A little football, centred on x, y: the real ball, panels and all. */
-const ball = (x: number, y: number, r: number): string => football(x, y, r * 1.12);
+/** A little football, centred on x, y: the real ball, panels and all. In SNEAKY FLICK, the diamond. */
+const ball = (x: number, y: number, r: number): string => (SNEAKY ? gem(x, y, r * 1.15) : football(x, y, r * 1.12));
 
 const svg = (box: string, body: string, cls = ''): string => `<svg viewBox="${box}" class="${cls}" aria-hidden="true" focusable="false">${body}</svg>`;
 
@@ -71,7 +72,7 @@ export function bendGlyph(bend: number, air = false): string {
   const arrow = `<path d="${head}" fill="none" stroke="${SUN}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
   const runner = reduced()
     ? ball(sx, sy, 5)
-    : `<g><g>${football(0, 0, 6)}${air ? '<animateTransform attributeName="transform" type="scale" values="0.75;1.45;0.75" dur="1.5s" repeatCount="indefinite"/>' : ''}</g>` +
+    : `<g><g>${ball(0, 0, 5.4)}${air ? '<animateTransform attributeName="transform" type="scale" values="0.75;1.45;0.75" dur="1.5s" repeatCount="indefinite"/>' : ''}</g>` +
       `<animateMotion dur="1.5s" repeatCount="indefinite" path="${d}"/></g>`;
   return line + arrow + runner;
 }
