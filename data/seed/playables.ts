@@ -8,6 +8,38 @@ import { L, SEED_DATE } from "./helpers";
  */
 export const playables: Playable[] = [
   {
+    id: "play_blockfall",
+    slug: "blockfall",
+    title: "BLOCKFALL",
+    added: "2026-12-08",
+    moods: ["friends", "chaos"],
+    src: "/arcade/BlockFall/index.html",
+    poster: "/arcade/BlockFall/poster.jpg",
+    genre: L(
+      "Blocky multiplayer battle in the sky",
+      "Bataille multijoueur en blocs dans le ciel",
+      "معركة جماعية بالمكعبات في السماء",
+    ),
+    summary: L(
+      "Up to 10 players start every round on tall pillars high above a floating island. Falls hurt, so the first challenge is getting down: build stairs, dig, bridge or warp. Everyone has a shovel and gets a random item at the start and every 30 seconds: swords, bows, pistols, grenades, shock bombs, snowballs, blocks and potions. Five loot crates in the middle hold better gear, but the first one opened releases a toxic gas that slowly rises, so climb back up and build. The last player standing wins. Play a random public room, pick one from the room list, or host your own private room and invite friends with its code. Empty rooms fill with bots, so there is always a game.",
+      "Jusqu'à 10 joueurs commencent chaque manche sur de hauts piliers, loin au-dessus d'une île flottante. Les chutes font mal : le premier défi est de descendre en construisant des escaliers, en creusant, en faisant un pont ou en se téléportant. Chacun a une pelle et reçoit un objet au hasard au début puis toutes les 30 secondes : épées, arcs, pistolets, grenades, bombes à choc, boules de neige, blocs et potions. Cinq caisses au centre cachent un meilleur équipement, mais la première ouverte libère un gaz toxique qui monte lentement : il faut remonter et construire. Le dernier joueur debout gagne. Rejoignez une salle publique au hasard, choisissez-en une dans la liste, ou hébergez votre propre salle privée et invitez vos amis avec son code. Les salles vides se remplissent de bots : il y a toujours une partie.",
+      "يبدأ حتى 10 لاعبين كل جولة فوق أعمدة عالية فوق جزيرة طائرة. السقوط مؤلم، لذا فالتحدي الأول هو النزول: ابنِ درجًا أو احفر أو مُدّ جسرًا أو انتقل آنيًا. لكل لاعب مجرفة ويحصل على غرض عشوائي في البداية ثم كل 30 ثانية: سيوف وأقواس ومسدسات وقنابل يدوية وقنابل صاعقة وكرات ثلج ومكعبات وجرعات. في الوسط خمسة صناديق فيها عتاد أفضل، لكن أول صندوق يُفتح يطلق غازًا سامًا يرتفع ببطء، فاصعد من جديد وابنِ. آخر لاعب يبقى هو الفائز. ادخل غرفة عامة عشوائية، أو اختر واحدة من قائمة الغرف، أو استضف غرفتك الخاصة وادعُ أصدقاءك برمزها. الغرف الفارغة تمتلئ بالروبوتات، فهناك دائمًا مباراة.",
+    ),
+    desktopControls: L(
+      "WASD / arrows (also ZQSD) move · Mouse looks and aims · Left click uses the item or digs · Right click places a block · Middle click breaks a built block · 1-9 or wheel choose an item · Space jumps · Shift sprints · Tab scoreboard · Esc pause (room code, invite link, leave)",
+      "ZQSD / WASD / flèches pour bouger · Souris pour regarder et viser · Clic gauche utilise l'objet ou creuse · Clic droit pose un bloc · Clic molette casse un bloc construit · 1-9 ou molette choisissent un objet · Espace saute · Maj sprinte · Tab tableau des scores · Échap pause (code de la salle, lien d'invitation, quitter)",
+      "WASD / الأسهم (أو ZQSD) للحركة · الفأرة للنظر والتصويب · النقر الأيسر لاستخدام الغرض أو الحفر · النقر الأيمن لوضع مكعب · النقر الأوسط لكسر مكعب مبني · 1-9 أو العجلة لاختيار غرض · المسافة للقفز · Shift للركض · Tab للنتائج · Esc للإيقاف (رمز الغرفة، رابط الدعوة، المغادرة)",
+    ),
+    phoneControls: L(
+      "Desktop only for now: play on a computer with a keyboard and mouse.",
+      "Sur ordinateur uniquement pour l'instant : jouez avec un clavier et une souris.",
+      "على الحاسوب فقط حاليًا: العب بلوحة مفاتيح وفأرة.",
+    ),
+    enabled: true,
+    order: 0,
+    updatedAt: SEED_DATE,
+  },
+  {
     id: "play_sneaky-flick",
     slug: "sneaky-flick",
     title: "SNEAKY FLICK",
