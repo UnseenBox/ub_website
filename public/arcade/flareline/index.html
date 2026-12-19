@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <title>Flareline</title>
+<link rel="icon" href="data:,">
 <meta name="claude:search" content="A 3D fighter-jet survival game. Steer with the mouse, keys or one finger so homing missiles overshoot, dash through them to steal them, fight squadrons and bosses, collect money and buy 24 different planes, from a light trainer to stealth fighters.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Unbounded:wght@800&display=swap" rel="stylesheet">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <style>
-:root{color-scheme:dark;--ink:#12163f;--pan:rgba(16,20,62,.72);--pan2:#1c2260;--sun:#ffd23f;--mint:#4dffb0;--cy:#35e0ff;--hot:#ff2e5a;--vio:#8a6bff;--big:"Unbounded","Outfit",sans-serif}
+@font-face{font-family:"Alex";src:url(fonts/alexandria.ttf) format("truetype");font-weight:100 900;font-display:block;size-adjust:93%}
+@font-face{font-family:"Unbounded";src:url(fonts/unbounded.woff2) format("woff2");font-weight:200 900;font-display:block}
+:root{color-scheme:dark;--st:var(--safe-area-inset-top,env(safe-area-inset-top,0px));--sr:var(--safe-area-inset-right,env(safe-area-inset-right,0px));--sb:var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px));--sl:var(--safe-area-inset-left,env(safe-area-inset-left,0px));--ink:#12163f;--pan:rgba(16,20,62,.72);--pan2:#1c2260;--sun:#ffd23f;--mint:#4dffb0;--cy:#35e0ff;--hot:#ff2e5a;--vio:#8a6bff;--big:"Unbounded","Alex",sans-serif}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;overflow:hidden;background:#1a2a8c;color:#fff;font:700 16px/1.15 "Outfit",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#1a2a8c;color:#fff;font:700 16px/1.15 "Alex",system-ui,sans-serif;-webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #stage{position:fixed;inset:0;touch-action:none}
 body.fly #stage{cursor:none}
 canvas{display:block;position:absolute;inset:0}
@@ -20,7 +20,7 @@ canvas{display:block;position:absolute;inset:0}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
 ul{list-style:none;margin:0;padding:0}
 .ic{width:1em;height:1em;fill:currentColor;flex:none;display:block}
-.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:20px;text-align:center;z-index:5}
+.ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:calc(20px + var(--st)) calc(20px + var(--sr)) calc(20px + var(--sb)) calc(20px + var(--sl));text-align:center;z-index:5}
 .hide{display:none!important}
 #load{position:fixed;inset:0;z-index:9;background:linear-gradient(180deg,#1f7dff,#8fd0ff);display:grid;place-items:center;font-size:60px;color:#fff}
 #load svg{animation:ld .9s infinite alternate ease-in-out}@keyframes ld{from{transform:translateY(12px)}}
@@ -28,7 +28,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .wallet,.pay,.pr,#earned,#nextPrice,#days li{display:inline-flex;align-items:center;gap:6px;color:var(--sun)}
 
 /* one big button style: solid colour with a darker foot */
-.go{min-width:150px;height:72px;padding:0 30px;display:inline-flex;align-items:center;justify-content:center;gap:12px;font:800 28px/1 "Outfit",sans-serif;color:var(--ink);background:var(--sun);border-radius:24px;box-shadow:0 7px 0 #d98a00,0 16px 34px rgba(10,14,60,.35);transition:transform .1s,box-shadow .1s,filter .12s}
+.go{min-width:150px;height:72px;padding:0 30px;display:inline-flex;align-items:center;justify-content:center;gap:12px;font:800 28px/1 "Alex",sans-serif;color:var(--ink);background:var(--sun);border-radius:24px;box-shadow:0 7px 0 #d98a00,0 16px 34px rgba(10,14,60,.35);transition:transform .1s,box-shadow .1s,filter .12s}
 .go .ic{font-size:34px}.go:hover{filter:brightness(1.07)}.go:active{transform:translateY(6px);box-shadow:0 1px 0 #d98a00,0 6px 14px rgba(10,14,60,.35)}
 .go.buy{background:var(--mint);box-shadow:0 7px 0 #12b877,0 16px 34px rgba(10,14,60,.35);animation:beat .7s infinite alternate ease-in-out}@keyframes beat{to{transform:scale(1.05)}}
 .go.poor{background:#c9d2f5;box-shadow:0 7px 0 #8f9bd0,0 16px 34px rgba(10,14,60,.35)}
@@ -38,13 +38,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .dot::after{content:"";position:absolute;right:-3px;top:-3px;width:16px;height:16px;border-radius:50%;background:var(--hot);border:3px solid #fff;animation:beat .5s infinite alternate}
 
 /* hangar */
-#title{justify-content:space-between;align-items:stretch;gap:0;padding:max(18px,env(safe-area-inset-top)) 22px max(16px,env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(18,40,140,.35),transparent 24%,transparent 52%,rgba(14,18,70,.72) 100%);pointer-events:none}
+#title{justify-content:space-between;align-items:stretch;gap:0;padding:calc(18px + var(--st)) calc(22px + var(--sr)) calc(16px + var(--sb)) calc(22px + var(--sl));background:linear-gradient(180deg,rgba(18,40,140,.35),transparent 24%,transparent 52%,rgba(14,18,70,.72) 100%);pointer-events:none}
 #title>*{pointer-events:auto}
 .tbar{display:flex;align-items:center;justify-content:space-between;gap:12px;pointer-events:none!important;padding-right:68px}.tbar>*{pointer-events:auto}
 .logo{margin:0;font:800 clamp(26px,4.200vw,54px)/1 var(--big);letter-spacing:-.04em;color:#fff;text-shadow:0 3px 0 rgba(18,30,110,.45)}
 .tright{display:flex;align-items:center;gap:10px}
 .wallet{height:56px;padding:0 18px;border-radius:18px;background:var(--pan);font-size:24px}.wallet .ic{font-size:26px}
-#missions{position:absolute;left:22px;top:50%;transform:translateY(-62%);display:flex;flex-direction:column;gap:10px}
+#missions{position:absolute;left:calc(22px + var(--sl));top:50%;transform:translateY(-62%);display:flex;flex-direction:column;gap:10px}
 #missions li{display:flex;align-items:center;gap:12px;width:236px;padding:11px 14px;border-radius:18px;background:var(--pan)}#missions li>.ic{font-size:24px}
 .mb{flex:1;text-align:left;display:flex;flex-direction:column;gap:6px;font-size:15px}.mb em{font-style:normal}.mb>span{height:7px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}.mb i{display:block;height:100%;border-radius:9px;background:var(--mint)}
 .pay{font-size:16px}
@@ -92,7 +92,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .cut::after{content:"";position:absolute;inset:3px 4px;clip-path:var(--c);background:linear-gradient(180deg,transparent 58%,rgba(5,4,10,.94) 88%)}
 .card:hover,.card:focus-visible{flex-grow:1.22;filter:drop-shadow(0 0 34px var(--k)) brightness(1.15);z-index:2;outline:0}
 .cap{position:absolute;left:14px;right:34px;bottom:22px;display:flex;flex-direction:column;align-items:center;gap:11px;pointer-events:none}
-.cap b{font:800 italic clamp(18px,2.100vw,27px)/1 var(--big);letter-spacing:-.03em;text-transform:uppercase;text-shadow:0 0 18px var(--k),0 3px 0 rgba(0,0,0,.6);overflow-wrap:anywhere}.cap em{font:700 17px/1.1 "Outfit",sans-serif;color:var(--k)}
+.cap b{font:800 italic clamp(18px,2.100vw,27px)/1 var(--big);letter-spacing:-.03em;text-transform:uppercase;text-shadow:0 0 18px var(--k),0 3px 0 rgba(0,0,0,.6);overflow-wrap:anywhere}.cap em{font:700 17px/1.1 "Alex",sans-serif;color:var(--k)}
 .card kbd{position:absolute;left:40px;top:14px;font:800 italic 22px var(--big);color:var(--k)}
 .card.evo .cut{animation:evo .22s infinite alternate}@keyframes evo{to{background:#fff}}.card.evo{filter:drop-shadow(0 0 40px #ff9a00)}
 #cards.done .card:not(.hit){animation:gone .22s ease-in both}@keyframes gone{to{opacity:0;transform:translateY(70vh) rotate(7deg)}}
@@ -106,18 +106,20 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #death{gap:14px}
 #deadJet{width:min(190px,34vw);transform:rotate(8deg)}
 .dtop{display:flex;align-items:center;gap:18px}#dTime{font:800 clamp(54px,10vw,92px)/1 var(--big);letter-spacing:-.05em}
-#earned{font:800 44px/1 "Outfit",sans-serif}#earned .ic{font-size:42px}
+#earned{font:800 44px/1 "Alex",sans-serif}#earned .ic{font-size:42px}
 #nextPlane{display:grid;grid-template-columns:92px 1fr auto;align-items:center;gap:14px;width:min(440px,100%);padding:10px 18px 10px 12px;border-radius:22px;background:var(--pan)}#nextPlane img{width:92px;opacity:.85}#nextPlane.ready img{filter:none;opacity:1}#nextPlane>span:nth-child(2){height:14px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}#nextBar{display:block;height:100%;width:0;border-radius:9px;background:var(--sun)}#nextPlane.ready #nextBar{background:var(--mint)}#nextPlane.ready{box-shadow:0 0 0 3px var(--mint)}#nextPrice{font-size:20px}
 #stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;width:min(560px,100%)}#stats div{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px;border-radius:18px;background:var(--pan)}#stats .ic{font-size:22px;color:#b9c6ff}#stats b{font-size:24px;line-height:1}
 .newbest{display:flex;gap:4px;color:var(--sun);font-size:38px;animation:bl .6s infinite alternate}
 
-#tr{position:fixed;top:max(18px,env(safe-area-inset-top));right:22px;display:flex;gap:8px;z-index:6}
-#dash{position:fixed;right:18px;bottom:24px;width:104px;height:104px;border-radius:50%;display:grid;place-items:center;font-size:46px;color:#12163f;z-index:4;touch-action:none;background:var(--cy);box-shadow:0 7px 0 #0d9cc0,0 12px 26px rgba(10,14,60,.35)}
+#tr{position:fixed;top:18px;right:22px;padding:var(--st) var(--sr) var(--sb) var(--sl);display:flex;gap:8px;z-index:6;pointer-events:none}#tr>*{pointer-events:auto}
+/* the key that does the same, for anyone flying with the mouse held in the game */
+#tr .sq::after{content:attr(data-key);position:absolute;right:5px;bottom:4px;font-size:13px;line-height:1;opacity:.75}body.touch #tr .sq::after{content:none}
+#dash{position:fixed;right:calc(18px + var(--sr));bottom:calc(24px + var(--sb));width:104px;height:104px;border-radius:50%;display:grid;place-items:center;font-size:46px;color:#12163f;z-index:4;touch-action:none;background:var(--cy);box-shadow:0 7px 0 #0d9cc0,0 12px 26px rgba(10,14,60,.35)}
 #dash:active{transform:translateY(5px)}#dash.off{color:#fff;background:var(--pan);box-shadow:none}
 #dash.off::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(var(--cy) calc(var(--c,0)*360deg),transparent 0);-webkit-mask:radial-gradient(circle,transparent 64%,#000 65%);mask:radial-gradient(circle,transparent 64%,#000 65%)}
 
 @media (max-width:640px){
-  #title{padding-left:14px;padding-right:14px}.tbar{flex-wrap:wrap;padding-right:60px}.logo{font-size:29px}.tright{gap:8px}.tbar .sq,#tr .sq{width:48px;height:48px;font-size:22px;border-radius:15px}.wallet{height:48px;font-size:19px;padding:0 13px}.tright{width:calc(100% + 60px)}.tright .wallet{margin-right:auto}#tr{right:14px}
+  #title{padding-left:calc(14px + var(--sl));padding-right:calc(14px + var(--sr))}.tbar{flex-wrap:wrap;padding-right:60px}.logo{font-size:29px}.tright{gap:8px}.tbar .sq,#tr .sq{width:48px;height:48px;font-size:22px;border-radius:15px}.wallet{height:48px;font-size:19px;padding:0 13px}.tright{width:calc(100% + 60px)}.tright .wallet{margin-right:auto}#tr{right:14px}
   #missions{left:14px;right:14px;top:132px;transform:none;flex-direction:row}#missions li{flex:1;width:auto;flex-direction:column;gap:7px;padding:10px 8px}.mb{width:100%;text-align:center;font-size:13px}.pay{font-size:14px}
   #pStats{display:grid;grid-template-columns:1fr 1fr;gap:9px 18px}#pStats span{width:104px}.go{min-width:168px;height:68px}.sl{width:78px;height:54px}.sl img{width:72px}
   #cards{gap:14px;padding:14px 10px}#cardRow{flex-direction:column;gap:9px;height:min(590px,70vh)}.card{max-width:none;margin:0}.cut{--c:polygon(0 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%)}.cut::after{background:linear-gradient(90deg,rgba(5,4,10,.9) 0,rgba(5,4,10,.5) 34%,transparent 60%)}.cap{left:18px;right:auto;bottom:auto;top:0;height:100%;width:60%;align-items:flex-start;justify-content:center;text-align:left}.cap b{font-size:17px}.cap em{font-size:15px}.card kbd{display:none}.pips i{width:17px}.lvl{font-size:44px}@keyframes slam{from{opacity:0;transform:translateX(110%)}}
@@ -127,14 +129,17 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 @media (max-height:430px) and (min-width:641px){#pPerks{display:none}.logo{font-size:24px}.sq{width:46px;height:46px;border-radius:15px;font-size:21px}.wallet{height:46px;font-size:19px}.go{height:50px;font-size:22px}.go .ic{font-size:26px}.sl{height:42px;width:64px}.sl img{width:56px}#missions{top:62px}#missions li{padding:4px 10px;width:150px}.lvl{font-size:30px}.lvl .ic{font-size:24px}#dTime{font-size:44px}#deadJet{display:none}#earned{font-size:30px}#stats{display:none}#reroll{height:42px}.row .sq{width:50px;height:50px}#ups{display:grid;grid-template-columns:1fr 1fr}.up{grid-template-columns:40px 1fr auto}.lv{grid-column:1/-1}.sheet{width:min(680px,100%);padding:14px}}
 @media (max-height:640px){.won li{width:62px;height:78px;padding:4px;border-width:2px}.won img{width:56px}.won b{font-size:15px}.won:not(:empty)~#stats{display:none}#death{gap:10px}#daily .sheet{gap:9px;padding:14px}#daily #days li{padding:7px 4px;gap:4px}#pCards{height:30px;font-size:16px}}
 @media (max-height:430px){#pCards{height:26px;font-size:15px}#nextPlane{padding:4px 14px}#nextPlane img{width:60px}#days{grid-template-columns:repeat(7,1fr)!important}#days li:last-child{grid-column:auto!important}#days li>.ic:first-child{font-size:20px!important}}
-@media (pointer:coarse){.card kbd{display:none}}
+@media (max-height:540px) and (min-width:641px){#shop .sheet{width:min(780px,100%);padding:14px 16px;gap:10px;border-radius:24px}#ups{display:grid;grid-template-columns:1fr 1fr;gap:8px}.up{grid-template-columns:42px 1fr auto;column-gap:10px;padding:8px 12px 8px 8px}.ui{width:42px;height:42px;font-size:23px;grid-row:span 2}.un{font-size:16px}.un em{display:inline;margin-left:6px}.lv{grid-column:2/4;grid-row:2}.pr{font-size:17px;min-width:0}}
+@media (max-width:640px){#nextPlane{grid-template-columns:84px 1fr;gap:8px 14px}#nextPlane img{grid-row:span 2}#nextPrice{order:1;justify-content:flex-start;font-size:19px}#nextPlane>span:nth-child(2){order:2}}
+@media (max-width:640px) and (max-height:740px){#pPerks,#title.locked #missions{display:none}}
+body.touch .card kbd{display:none}
 @media (prefers-reduced-motion:reduce){#cards,.card,.card.evo .cut,.won li,.pips i.nx,.newbest,#load svg,.go.buy,.dot::after,#title.new #pName{animation:none}}
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="game"></canvas><canvas id="hud"></canvas></div>
 <div id="load" aria-label="Loading"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l1.600 5 .5 4.600L22 16.400v2.200l-7.600-2.200-.3 3.200 2.700 2v1.600L12 22l-4.800 1.200v-1.600l2.700-2-.3-3.200L2 18.600v-2.200l7.900-5.800.5-4.600z"/></svg></div>
-<div id="tr"><button id="mute" class="sq" aria-label="Sound on"></button><button id="pauseBtn" class="sq hide" aria-label="Pause" data-ic="pause"></button></div>
+<div id="tr"><button id="mute" class="sq" data-key="M" aria-label="Sound on"></button><button id="pauseBtn" class="sq hide" data-key="P" aria-label="Pause" data-ic="pause"></button></div>
 <button id="dash" class="hide" aria-label="Dash" data-ic="dash"></button>
 
 <div id="title" class="ov">

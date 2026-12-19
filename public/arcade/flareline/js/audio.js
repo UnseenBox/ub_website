@@ -41,7 +41,7 @@ export const unlock = () => {
       B.sfx = gain(1, B.world); B.eng = gain(0, B.duck); B.ui = gain(1, B.out); B.musLP = lp(20000, B.duck); B.mus = gain(0, B.musLP);
       startLoops();
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running') ctx.resume(); // also after a phone call or another app took the sound
   } catch (e) { console.warn('Sound is off', e); }
 };
 export const setMuted = (m) => { A.muted = m; if (B) B.out.gain.setTargetAtTime(m ? 0 : 0.85, ctx.currentTime, 0.02); };
@@ -130,7 +130,7 @@ const S = {
   start: () => { if (ok('start', 0.5)) shot('start', { g: 1, pr: 1, v: 0 }); },
   alarm: () => { if (ok('alarm', 1)) { shot('alarm', { g: 0.9, pr: 1, v: 0 }); duck(0.35, 2.8); } },
   wave: () => { if (ok('wave', 1)) shot('wave', { g: 0.6, pr: 1, v: 0 }); },
-  over: () => shot('over', { g: 0.95, ui: 1, pr: 1, v: 0 }),
+  gameover: () => shot('over', { g: 0.95, ui: 1, pr: 1, v: 0 }),
   thunder: () => { if (ok('thunder', 1)) shot('thunder', { g: 0.75, at: 0.1 + Math.random() * 0.6, v: 0.08, pan: (Math.random() - 0.5) * 1.2, pr: 1 }); },
 };
 export const play = (k, e = {}) => { if (!ctx || ctx.state !== 'running' || A.muted || !S[k]) return; try { S[k](e); } catch (err) { console.warn('Sound', k, err); } };

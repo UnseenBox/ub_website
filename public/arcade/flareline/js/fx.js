@@ -36,8 +36,9 @@ export class Particles {
     this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10; scene.add(this.mesh);
   }
   add(kind, x, y, z, vx, vy, vz, life, s0, s1, drag, r = 1, g = 1, b = 1, delay = 0) {
-    const i = this.i; this.i = (i + 1) % this.cap;
-    this.P.array.set([x, y, z], i * 3); this.V.array.set([vx, vy, vz], i * 3); this.A.array.set([this.now + delay, life, s0, s1], i * 4); this.B.array.set([kind, Math.random(), drag, Math.random() * 6.28], i * 4); this.C.array.set([r, g, b], i * 3);
+    if (this.thin && (kind === SMOKE || kind === SPARK || kind === FIRE) && Math.random() < this.thin) return; // fewer sparks and puffs on slow computers
+    const i = this.i, j = i * 3, k = i * 4, P = this.P.array, V = this.V.array, A = this.A.array, B = this.B.array, C = this.C.array; this.i = (i + 1) % this.cap;
+    P[j] = x; P[j + 1] = y; P[j + 2] = z; V[j] = vx; V[j + 1] = vy; V[j + 2] = vz; A[k] = this.now + delay; A[k + 1] = life; A[k + 2] = s0; A[k + 3] = s1; B[k] = kind; B[k + 1] = Math.random(); B[k + 2] = drag; B[k + 3] = Math.random() * 6.28; C[j] = r; C[j + 1] = g; C[j + 2] = b;
     this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i);
   }
   flush(t) {
@@ -115,7 +116,7 @@ export class Quads {
         else if(k<1.5){ float a=pow(1.-abs(v.y),2.)*smoothstep(-1.,.75,v.x)*smoothstep(1.,.85,v.x); o=mix(c.rgb,vec3(1.),pow(1.-abs(v.y),8.)*.7)*a*2.4; al=min(1.,a*1.5)*.8*c.w; }
         else if(k<2.5){ float n=texture2D(N,vec2(v.x*ln*.02-uT*1.6,v.y*.2)).a; float e=1.-smoothstep(.9,1.,abs(v.x)); float g=pow(1.-abs(v.y),3.); float q=smoothstep(.34,.1,abs(v.y)+(n-.5)*.22); o=(c.rgb*g*1.6+mix(c.rgb,vec3(1.),.75)*q*3.2)*e; }
         else if(k<3.5){ float p=c.w; float ed=smoothstep(.05,0.,abs(r-.95)); float sw=smoothstep(.06,0.,abs(r-(1.-p)*.95)); float an=atan(v.y,v.x); float tk=smoothstep(.05,0.,abs(r-.83))*step(.0,sin(an*12.+uT*4.)); float cr=(smoothstep(.025,0.,abs(v.x))+smoothstep(.025,0.,abs(v.y)))*step(r,.22); o=c.rgb*(ed+sw*.8+tk*.6+cr+step(r,.95)*.2*p)*(.7+.3*sin(uT*30.*p))*1.5; gl_FragColor=vec4(o,0.); return; }
-        else if(k<4.5){ float x=(1.-v.x)*.5; float n=texture2D(N,vec2(x*.5+uT*2.6,v.y*.14+c.w)).a; float wd=mix(.55,.12,pow(x,.7))*(.8+n*.4); float b=smoothstep(wd,0.,abs(v.y)); float f=b*pow(1.-x,1.25); float di=pow(.5+.5*cos(x*42.-uT*9.),3.)*smoothstep(.6,0.,x)*smoothstep(wd*.6,0.,abs(v.y)); o=mix(c.rgb,vec3(1.,.96,.9),pow(b,3.)*smoothstep(.55,0.,x)*.8)*f*2.5+c.rgb*di*1.6; al=min(1.,f*1.3)*.7; }
+        else if(k<4.5){ float x=(1.-v.x)*.5; float n=texture2D(N,vec2(x*.5+uT*2.6,v.y*.14+c.w)).a; float wd=mix(.55,.12,pow(x,.7))*(.8+n*.4); float b=smoothstep(wd,0.,abs(v.y)); float f=b*pow(1.-x,1.25)*smoothstep(0.,.09,x); float di=pow(.5+.5*cos(x*42.-uT*9.),3.)*smoothstep(.6,0.,x)*smoothstep(wd*.6,0.,abs(v.y)); o=mix(c.rgb,vec3(1.,.96,.9),pow(b,3.)*smoothstep(.55,0.,x)*.8)*f*2.5+c.rgb*di*1.6; al=min(1.,f*1.3)*.7; }
         else if(k<5.5){ if(r>1.) discard; float an=atan(v.y,v.x)*1.5-uT*31.; float bl=pow(abs(cos(an)),18.); float a=(.1+bl*.35)*smoothstep(1.,.96,r)*smoothstep(.06,.12,r); float tip=smoothstep(.9,.93,r)*smoothstep(1.,.97,r); o=mix(vec3(.16),vec3(1.,.75,.15),tip)*a; al=a*.75; }
         else if(k<6.5){ float a=pow(max(0.,1.-abs(v.x)),4.)*pow(max(0.,1.-abs(v.y)*14.),2.)+pow(max(0.,1.-abs(v.y)),4.)*pow(max(0.,1.-abs(v.x)*14.),2.)+pow(max(0.,1.-r),5.); o=c.rgb*a*2.; }
         else if(k>8.5){ float e=1.-smoothstep(.93,1.,abs(v.x)); float n=texture2D(N,vec2(v.x*ln*.03-uT*2.4,v.y*.22)).a, m=texture2D(N,vec2(v.x*ln*.075-uT*4.1,v.y*.5+.3)).a; float y=abs(v.y)+(n-.5)*.34; float body=smoothstep(.96,.62,y); float core=smoothstep(.4,.14,y); float fil=smoothstep(.09,0.,abs(abs(v.y)-.58+(m-.5)*.9)); o=(c.rgb*(.62+m*.55)*body+mix(c.rgb,vec3(1.),.82)*core*1.7+mix(c.rgb,vec3(1.),.4)*fil*1.3*body)*e*c.w; al=body*.94*e*c.w; gl_FragColor=vec4(o,al); return; }

@@ -5,12 +5,12 @@ import * as IC from './icons.js';
 import { V, project } from './view.js';
 import { planeById, CLASS_COL } from './planes.js';
 
-const MINT = '#4dffb0', CY = '#dff3ff', AMB = '#ffb52e', GOLD = '#ffd23f', BLU = '#35e0ff', RED = '#ff2e5a', INK = 'rgba(13,16,52,.72)', FONT = 'Outfit,system-ui,sans-serif';
+const MINT = '#4dffb0', CY = '#dff3ff', AMB = '#ffb52e', GOLD = '#ffd23f', BLU = '#35e0ff', RED = '#ff2e5a', INK = 'rgba(13,16,52,.72)', FONT = '"Alex",system-ui,sans-serif';
 let c, cv, u = 1, thumbs = {}, hpShow = 1, dim = 1, graze = 0, lvPop = 0, lastLv = 1, xpShow = 0, killPop = 0, lastK = 0;
-const a = {}, b = {};
+const a = {}, b = {}; let SA = { t: 0, r: 0, b: 0, l: 0 }; // room for notches and rounded corners
 export const init = (canvas, th) => { cv = canvas; c = cv.getContext('2d'); thumbs = th; resize(); };
-export const resize = () => { dim = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * dim; cv.height = innerHeight * dim; cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px'; u = U.clamp(Math.min(innerWidth, innerHeight * 1.25) / 900, 0.62, 1.25); };
-const txt = (s, x, y, size, col, al = 'left', w = 700, sh = true) => { size *= 0.82; c.font = `${w} ${size}px ${FONT}`; c.textAlign = al; c.textBaseline = 'middle'; if (sh) { c.fillStyle = 'rgba(13,16,52,.6)'; c.fillText(s, x, y + Math.max(1.5, size * 0.07)); } c.fillStyle = col; c.fillText(s, x, y); };
+export const resize = () => { dim = Math.min(devicePixelRatio || 1, 2); cv.width = innerWidth * dim; cv.height = innerHeight * dim; cv.style.width = innerWidth + 'px'; cv.style.height = innerHeight + 'px'; u = U.clamp(Math.min(innerWidth, innerHeight * 1.25) / 900, 0.66, 1.25); const s = getComputedStyle(document.getElementById('tr')); SA = { t: parseFloat(s.getPropertyValue('padding-top')) || 0, r: parseFloat(s.getPropertyValue('padding-right')) || 0, b: parseFloat(s.getPropertyValue('padding-bottom')) || 0, l: parseFloat(s.getPropertyValue('padding-left')) || 0 }; };
+const txt = (s, x, y, size, col, al = 'left', w = 700, sh = true) => { size = Math.max(size * 0.82, 12.5); c.font = `${w} ${size}px ${FONT}`; c.textAlign = al; c.textBaseline = 'middle'; if (sh) { c.fillStyle = 'rgba(13,16,52,.6)'; c.fillText(s, x, y + Math.max(1.5, size * 0.07)); } c.fillStyle = col; c.fillText(s, x, y); };
 const para = (x, y, w, h) => { c.beginPath(); c.roundRect(x, y, Math.max(0, w), h, Math.min(h / 2, 14 * u)); };
 const glow = (col, n) => { c.shadowColor = col; c.shadowBlur = n * dim; };
 const noGlow = () => { c.shadowBlur = 0; };
@@ -126,7 +126,7 @@ const showPrize = (rdt, W, H) => {
 const tq = []; let coinShow = 0, coinPop = 0;
 export const toast = (q) => { tq.push({ ...q, t: 0 }); };
 const toasts = (rdt, W, H) => {
-  const q = tq[0]; if (!q) return; q.t += rdt; const w = 210 * u, h = 56 * u, k = Math.min(1, q.t * 5, (2.8 - q.t) * 5), x = W - (w + 16 * u) * (1 - (1 - Math.max(0, k)) ** 3), y = H * (W < H ? 0.31 : 0.2); if (q.t > 2.8) { tq.shift(); return; }
+  const q = tq[0]; if (!q) return; q.t += rdt; const w = 210 * u, h = 56 * u, k = Math.min(1, q.t * 5, (2.8 - q.t) * 5), x = W - SA.r - (w + 16 * u) * (1 - (1 - Math.max(0, k)) ** 3), y = H * (W < H ? 0.31 : 0.2); if (q.t > 2.8) { tq.shift(); return; }
   c.fillStyle = INK; c.beginPath(); c.roundRect(x, y, w, h, 16 * u); c.fill(); c.fillStyle = MINT; c.beginPath(); c.arc(x + 28 * u, y + h / 2, 18 * u, 0, 7); c.fill(); IC.draw(c, 'check', x + 28 * u, y + h / 2, 22 * u, '#12163f'); IC.draw(c, q.icon, x + 70 * u, y + h / 2, 28 * u, '#fff'); IC.draw(c, 'coin', x + 112 * u, y + h / 2, 25 * u, GOLD); txt('+' + q.pay, x + 130 * u, y + h / 2 + 1 * u, 30 * u, GOLD, 'left', 800);
 };
 export const draw = (rdt, ptr) => {
@@ -145,7 +145,7 @@ export const draw = (rdt, ptr) => {
   if (G.chain > 1) { graze = G.chainT / 3.2; const cc = G.chain >= 60 ? '#ff5a3a' : G.chain >= 30 ? GOLD : G.chain >= 12 ? AMB : MINT; c.globalAlpha = Math.min(1, graze * 2); glow(cc, 12); txt('×' + G.chain, px + 62 * u, py - 52 * u, (26 + Math.min(34, G.chain * 0.8) + killPop * 8) * u, cc, 'left', 800); c.fillStyle = cc; c.fillRect(px + 62 * u, py - 28 * u, 46 * u * graze, 3 * u); noGlow(); c.globalAlpha = 1; }
 
   // ---- instruments
-  const small = W < 620, x0 = 18 * u, y0 = 20 * u;
+  const small = W < 620, x0 = 18 * u + SA.l, y0 = 20 * u + SA.t;
   xpShow = p.xp / p.xpNext < xpShow - 0.02 ? 0 : U.lerp(xpShow, p.xp / p.xpNext, 1 - Math.exp(-10 * rdt));
   c.fillStyle = INK; c.fillRect(0, 0, W, 7 * u); c.fillStyle = MINT; c.beginPath(); c.roundRect(-9, 0, 9 + W * Math.min(1, xpShow), 7 * u, 4 * u); c.fill();
   if (p.level !== lastLv) { lvPop = 1; lastLv = p.level; } lvPop = Math.max(0, lvPop - rdt * 2);
@@ -165,19 +165,19 @@ export const draw = (rdt, ptr) => {
   toasts(rdt, W, H); showPrize(rdt, W, H);
   // weapons
   const ids = Object.keys(p.weapons), sz = 46 * u; ids.forEach((id, i) => {
-    const l = p.weapons[id], evo = l >= 4, x = small ? x0 + i * (sz + 7 * u) : x0 + i * (sz + 9 * u), y = H - 24 * u - sz, col = evo ? '#1a1446' : CY; c.fillStyle = evo ? '#ffd23f' : INK; para(x, y, sz, sz, 7 * u); c.fill(); 
+    const l = p.weapons[id], evo = l >= 4, x = small ? x0 + i * (sz + 7 * u) : x0 + i * (sz + 9 * u), y = H - SA.b - 24 * u - sz, col = evo ? '#1a1446' : CY; c.fillStyle = evo ? '#ffd23f' : INK; para(x, y, sz, sz, 7 * u); c.fill(); 
     const cd = p.cd[id]; IC.draw(c, id, x + sz / 2, y + sz * 0.43, 25 * u, col); for (let k = 0; k < 4; k++) { c.fillStyle = k <= l ? (evo ? col : MINT) : 'rgba(255,255,255,.2)'; c.beginPath(); c.arc(x + sz / 2 + (k - 1.5) * 8 * u, y + sz - 8 * u, 2.3 * u, 0, 7); c.fill(); }
     if (cd > 0.4) { c.fillStyle = 'rgba(160,225,255,.14)'; c.save(); para(x, y, sz, sz, 7 * u); c.clip(); c.fillRect(x, y, sz * 1.2, sz * U.clamp(cd / 6, 0, 1)); c.restore(); }
   });
   // speed, with a wing for every stage reached
-  const mx = W - 22 * u - (V.touch && !small ? 128 : 0), my = H - (small && ids.length > 3 ? 112 : 46) * u - (V.touch ? (small ? 122 : 0) : 0), mv = p.mach * (0.9 + 0.1 * p.spd / p.speed); txt(mv.toFixed(2), mx, my, 56 * u, '#fff', 'right', 800); c.font = `800 ${46 * u}px ${FONT}`; const mw = c.measureText(mv.toFixed(2)).width; txt('MACH', mx - mw - 8 * u, my + 14 * u, 19 * u, AMB, 'right', 700);
+  const mx = W - SA.r - 22 * u - (V.touch && !small ? 128 : 0), my = H - SA.b - (small && ids.length > 3 ? 112 : 46) * u - (V.touch ? (small ? 122 : 0) : 0), mv = p.mach * (0.9 + 0.1 * p.spd / p.speed); txt(mv.toFixed(2), mx, my, 56 * u, '#fff', 'right', 800); c.font = `800 ${46 * u}px ${FONT}`; const mw = c.measureText(mv.toFixed(2)).width; txt('MACH', mx - mw - 8 * u, my + 14 * u, 19 * u, AMB, 'right', 700);
   for (let i = 0; i < 4; i++) IC.draw(c, 'jet', mx - 11 * u - (3 - i) * 27 * u, my - 46 * u, (i === p.frame ? 23 : 17) * u, i <= p.frame ? GOLD : 'rgba(13,16,52,.45)');
   // boss, or how close the next one is
-  const g = TIERS[G.bosses], cw = Math.min(small ? W - 40 * u : 460 * u, W * 0.5), cx = small ? W / 2 - cw / 2 : W / 2 - cw / 2, cy = (small ? 128 : 30) * u;
+  const g = TIERS[G.bosses], cw = Math.min(small ? W - 40 * u : 460 * u, W * 0.5), cx = small ? W / 2 - cw / 2 : W / 2 - cw / 2, cy = (small ? 128 : 30) * u + SA.t;
   if (G.boss) { const e = G.boss, k = Math.max(0, e.hp / e.max); IC.draw(c, 'skull', cx - 14 * u, cy, 24 * u, RED); c.fillStyle = INK; para(cx, cy - 7 * u, cw, 14 * u, 8 * u); c.fill(); c.save(); para(cx, cy - 7 * u, cw, 14 * u, 8 * u); c.clip(); glow(RED, 12); c.fillStyle = RED; c.fillRect(cx, cy - 7 * u, (cw + 8 * u) * k, 14 * u); c.restore(); noGlow(); }
   else if (g && !small) { const n = g.last - g.first + 1, w = 12 * u, k = p.level - g.first; for (let i = 0; i < n; i++) { c.fillStyle = i <= k ? AMB : 'rgba(255,255,255,.2)'; para(W / 2 - n * w * 0.75 + i * w * 1.5 - 14 * u, cy - 4 * u, w, 7 * u, 4 * u); c.fill(); } IC.draw(c, 'skull', W / 2 + n * w * 0.75 + 2 * u, cy, 19 * u, k >= n - 2 ? RED : 'rgba(255,255,255,.5)'); }
   // how to steer, until you do
-  if (!p.moved && !V.teach && G.mode === 'play') { const k = Math.sin(t * 2.6); c.globalAlpha = 0.9 * fade; glow(MINT, 12); IC.draw(c, matchMedia('(pointer:coarse)').matches ? 'hand' : 'mouse', W / 2 + k * 70 * u, H * 0.72, 46 * u, '#fff'); noGlow(); c.fillStyle = MINT; tri(W / 2 - 118 * u, H * 0.72, Math.PI, 13 * u); tri(W / 2 + 118 * u, H * 0.72, 0, 13 * u); c.globalAlpha = 1; }
+  if (!p.moved && !V.teach && G.mode === 'play') { const k = Math.sin(t * 2.6); c.globalAlpha = 0.9 * fade; glow(MINT, 12); IC.draw(c, V.touch ? 'hand' : 'mouse', W / 2 + k * 70 * u, H * 0.72, 46 * u, '#fff'); noGlow(); c.fillStyle = MINT; tri(W / 2 - 118 * u, H * 0.72, Math.PI, 13 * u); tri(W / 2 + 118 * u, H * 0.72, 0, 13 * u); c.globalAlpha = 1; }
   popup(t);
   if (fade < 1) { c.globalCompositeOperation = 'destination-in'; c.fillStyle = `rgba(0,0,0,${fade})`; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over'; }
 };

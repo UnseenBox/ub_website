@@ -8,6 +8,7 @@ import * as IC from './icons.js';
 import * as SND from './audio.js';
 import * as VW from './view.js';
 import * as HUD from './hud.js';
+import * as SITE from './cg.js';
 
 const $ = (id) => document.getElementById(id), V = VW.V, S = M.S;
 const show = (id, on) => $(id).classList.toggle('hide', !on);
@@ -27,10 +28,19 @@ const steer = () => {
 // dash: click, Space, Shift, a quick tap, a second finger, or the on-screen button
 let tapT = 0, tapX = 0, tapY = 0;
 const boost = () => { if (G.mode === 'play' && !paused && !V.cinematic) dash(); };
+// while flying with a mouse the pointer is held inside the game, so a wild swing never clicks outside it. Esc or P lets it go
+const locked = () => !!document.pointerLockElement; let letGo = false, flying = false, escT = 0;
+const hold = () => { const st = $('stage'); if (V.touch || auto || locked() || !st.requestPointerLock) return; try { const r = st.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (_) { /* steering works without it */ } };
+const release = () => { if (locked()) { letGo = true; document.exitPointerLock(); } };
 const initInput = () => {
   const st = $('stage');
-  st.addEventListener('pointerdown', (e) => { SND.unlock(); if (e.pointerType === 'mouse') { I.mouse = { kind: 'mouse', x: e.clientX, y: e.clientY }; boost(); } else if (I.touch) boost(); else { tapT = performance.now(); tapX = e.clientX; tapY = e.clientY; I.mouse = null; I.touch = { kind: 'touch', id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY }; try { st.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } } });
+  document.addEventListener('pointerlockchange', () => { if (locked()) { I.mouse = I.mouse || { kind: 'mouse', x: innerWidth / 2, y: innerHeight / 2 }; if (G.mode !== 'play' || paused) release(); return; } if (!letGo && G.mode === 'play') { escT = performance.now(); pause(true); } letGo = false; });
+  st.addEventListener('pointerdown', (e) => {
+    SND.unlock();
+    if (locked()) { const b = I.mouse && document.elementFromPoint(I.mouse.x, I.mouse.y)?.closest('button'); if (b) b.click(); else boost(); return; } // the held pointer can still press the corner buttons
+    if (e.pointerType === 'mouse') { I.mouse = { kind: 'mouse', x: e.clientX, y: e.clientY }; if (G.mode === 'play' && !paused) hold(); boost(); } else if (I.touch) boost(); else { tapT = performance.now(); tapX = e.clientX; tapY = e.clientY; I.mouse = null; I.touch = { kind: 'touch', id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY }; try { st.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } } });
   addEventListener('pointermove', (e) => {
+    if (locked()) { const m = I.mouse; if (m) { m.x = U.clamp(m.x + e.movementX, 0, innerWidth); m.y = U.clamp(m.y + e.movementY, 0, innerHeight); } return; }
     if (e.pointerType === 'mouse') { I.mouse = { kind: 'mouse', x: e.clientX, y: e.clientY }; return; }
     const t = I.touch; if (!t || e.pointerId !== t.id) return; t.x = e.clientX; t.y = e.clientY;
     const dx = t.x - t.sx, dy = t.y - t.sy, l = Math.hypot(dx, dy); if (l > 48) { t.sx += dx / l * (l - 48); t.sy += dy / l * (l - 48); }
@@ -38,7 +48,10 @@ const initInput = () => {
   const end = (e) => { if (!I.touch || e.pointerId !== I.touch.id) return; I.touch = null; if (e.type === 'pointerup' && performance.now() - tapT < 230 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 16) boost(); };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
   $('dash').addEventListener('pointerdown', (e) => { e.stopPropagation(); SND.unlock(); boost(); });
-  st.addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('contextmenu', (e) => e.preventDefault());
+  // the page around the game must not scroll; inside the game the wheel moves the plane strip and the panels
+  addEventListener('wheel', (e) => { const s = e.target.closest?.('#strip'); if (s) s.scrollLeft += e.deltaY + e.deltaX; if (s || !e.target.closest?.('.sheet')) e.preventDefault(); }, { passive: false });
+  for (const k of ['touchend', 'click']) document.addEventListener(k, SND.unlock);
   addEventListener('blur', () => { I.keys = {}; });
   addEventListener('keydown', (e) => { I.keys[e.code] = true; if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); if (!e.repeat) onKey(e); });
   addEventListener('keyup', (e) => { I.keys[e.code] = false; });
@@ -50,7 +63,7 @@ const pips = (n, max, next) => '<span class="pips">' + Array.from({ length: max 
 const KCOL = { pas: '#19d98f', trade: '#b36bff', fix: '#ff4a6e' }, demos = [], top = {};
 const cardHTML = (o, i) => {
   const p = G.p, W = WEAPONS[o.id], l = p.passives[o.id] || 0; let name, tip, pip = '', sub = '', col = DEMO.COL[o.id] || KCOL[o.kind], d = { id: o.id, col };
-  if (W && o.kind !== 'pas') { const n = o.kind === 'new' ? 0 : o.kind === 'evo' ? 4 : p.weapons[o.id] + 1; name = o.kind === 'evo' ? W.evo : W.name; tip = W.tip; d.l = n; pip = n > 3 ? pips(4, 4) : pips(n, 4, true); }
+  if (W && o.kind !== 'pas') { const n = o.kind === 'new' ? 0 : o.kind === 'evo' ? 4 : (p.weapons[o.id] || 0) + 1; name = o.kind === 'evo' ? W.evo : W.name; tip = W.tip; d.l = n; pip = n > 3 ? pips(4, 4) : pips(n, 4, true); }
   else if (o.kind === 'pas') { name = PASSIVES[o.id].name; sub = tip = PASSIVES[o.id].tip; pip = pips(l, MAX_PASSIVE, true); }
   else if (o.kind === 'trade') { const t = TRADES[o.id]; name = t.name; sub = tip = t.tip; d.pair = [t.gain, t.cost]; }
   else { name = 'Repair'; sub = tip = '+30% health'; d.id = 'heart'; }
@@ -99,7 +112,7 @@ const gameOver = () => {
   $('bestLine').innerHTML = r.nb ? (r.prev ? `<span class="newbest">${IC.svg('crown')}${IC.svg('up')}</span>` : '') : bestHTML(r.prev);
   const won = {}; for (const id of G.got) won[id] = (won[id] || 0) + 1;
   $('won').innerHTML = Object.entries(won).sort((a, b) => planeById(b[0]).price - planeById(a[0]).price).slice(0, 6).map(([id, n], i) => { const q = planeById(id); return `<li class="${M.unlocked(id) ? 'full' : ''}" style="--k:${CLASS_COL[q.cls]};animation-delay:${0.3 + i * 0.12}s" title="${esc(q.name)}"><img src="${thumb(id)}" alt="${esc(q.name)}"><b>+${n}</b><span><i style="width:${M.has(id) / q.cards * 100}%"></i></span></li>`; }).join('');
-  countUp(r.got); show('pauseBtn', false); show('death', true); SND.play('over');
+  countUp(r.got); show('pauseBtn', false); show('death', true); SND.play('gameover');
 };
 // the money counts up, then fills the bar of the next plane you could own
 let countId = 0;
@@ -146,12 +159,12 @@ const shopHTML = () => Object.entries(UPS).map(([k, u]) => { const l = M.upLevel
 const openShop = () => { $('ups').innerHTML = shopHTML(); wallet(); show('shop', true); SND.play('click'); };
 const cardPic = (q, i) => { const p = planeById(q.id); return `<li class="${q.n >= q.need ? 'full' : ''}" style="--k:${CLASS_COL[p.cls]};animation-delay:${i * 0.14}s" title="${esc(p.name)}"><img src="${thumb(q.id)}" alt="${esc(p.name)}"><b>${q.n}/${q.need}</b><span><i style="width:${q.n / q.need * 100}%"></i></span></li>`; };
 const openGift = () => { $('giftCards').innerHTML = ''; const g = M.gift(); $('days').innerHTML = DAILY.map((v, i) => `<li class="${i < g.day || (!g.ready && i === g.day) ? 'had' : i === g.day ? 'now' : ''}">${i < g.day || (!g.ready && i === g.day) ? IC.svg('check') : IC.svg('gift')}${money(v)}<span class="dc">${IC.svg('card')}${DAILY_CARDS[i]}</span></li>`).join(''); show('claim', g.ready); show('daily', true); SND.play('click'); };
-const mute = (m) => { SND.setMuted(m); if (S.muted !== m) { S.muted = m; M.save(); } $('mute').innerHTML = IC.svg(m ? 'mute' : 'sound'); $('mute').setAttribute('aria-label', m ? 'Sound off' : 'Sound on'); };
+const mute = (w) => { if (S.muted !== w) { S.muted = w; M.save(); } const m = w || SITE.CG.muted; SND.setMuted(m); $('mute').innerHTML = IC.svg(m ? 'mute' : 'sound'); $('mute').setAttribute('aria-label', m ? 'Sound off' : 'Sound on'); };
 function onKey(e) {
   if (G.mode === 'cards') { const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code]; if (n !== undefined) choose(n); if (e.code === 'KeyR') again(); return; }
   if (e.code === 'Space' || e.code.startsWith('Shift')) boost();
-  if (e.code === 'KeyP' || e.code === 'Escape') pause(!paused);
-  if (e.code === 'KeyM') mute(!SND.A.muted);
+  if (e.code === 'KeyP' || (e.code === 'Escape' && performance.now() - escT > 400)) pause(!paused);
+  if (e.code === 'KeyM') mute(!S.muted);
   const open = (id) => !$(id).classList.contains('hide'), hit = e.code === 'Enter' || e.code === 'Space';
   if (e.target.closest?.('button') && hit) return; // the focused button handles it
   if (open('shop') || open('daily')) { if (e.code === 'Escape' || hit) { show('shop', false); show('daily', false); } return; }
@@ -177,13 +190,14 @@ const stepGame = (dt, st) => { const n = Math.max(1, Math.ceil(dt / 0.0185)); fo
 const drain = () => {
   for (const e of G.ev) {
     if (e.k === 'tier') { pendingCine = { e, t: 1.5 }; continue; } // let the boss finish exploding first
+    if (e.k === 'boom' && e.boss) SITE.cheer();
     if (e.k === 'item' && e.kind === 'card') { const r = M.addCard(e.id); HUD.prize(r); SND.play('prize', r); } // saved at once
     VW.onEvent(e); SND.play(e.k, e);
   }
   G.ev.length = 0;
 };
 const frame = (now) => {
-  const raw = Math.max(0, (now - (last || now)) / 1000); last = now; V.steady = raw < 0.2; tick(Math.min(0.1, raw)); requestAnimationFrame(frame);
+  const raw = Math.max(0, (now - (last || now)) / 1000); last = now; V.steady = raw < 0.2; requestAnimationFrame(frame); tick(Math.min(0.1, raw)); // next frame is booked first, so one bad frame can never stop the game
 };
 const tick = (rdt) => {
   let dt = Math.min(0.05, rdt);
@@ -204,21 +218,22 @@ const tick = (rdt) => {
   // the battlefield is frozen behind the upgrade screen: leave its last picture up and spend the time on the panels
   const live = G.mode === 'play' && !paused, still = G.mode === 'cards' && shown && performance.now() - cardsAt > 250;
   if (!still) { if (VW.draw(dt, rdt)) SND.play('thunder'); HUD.draw(rdt, live ? I.touch || I.mouse : null); }
-  document.body.classList.toggle('fly', live && !!I.mouse);
+  document.body.classList.toggle('fly', live && !!I.mouse); if (live !== flying) { flying = live; SITE.play(live); if (live) hold(); else release(); }
   if (V.touch) { const ch = Math.floor(G.p.ch * 20); if (ch !== chSeen) { chSeen = ch; $('dash').style.setProperty('--c', Math.min(1, G.p.ch % 1 || (G.p.ch >= 1 ? 1 : 0))); $('dash').classList.toggle('off', G.p.ch < 1); } show('dash', live); }
   const p = G.p, heat = U.clamp(0.1 + G.t / 420 + (G.boss ? 0.45 : 0) + G.missiles.length * 0.02, 0, 1);
   SND.tick(rdt, { on: live, frame: (G.mode === 'title' ? planeById(V.showPlane || 'cub') : G.plane).eng, spd: p.spd / p.speed, turn: U.clamp(Math.abs(p.av) / p.turn, 0, 1), threat: live ? V.threat || 0 : 0, heat, boss: !!G.boss, slow: live && (G.slowmo > 0 || !!(V.cine && V.cine.kind === 'frame' && V.cinematic)), music: G.mode === 'title' ? 0.8 : live ? 0.6 + heat * 0.22 : G.mode === 'cards' || paused ? 0.4 : 0.3 });
 };
 
 // ---------------------------------------------------------------- boot
-const start = () => {
-  M.load(); newRun(); G.mode = 'title';
+const start = async () => {
+  const site = SITE.init(); newRun(); G.mode = 'title';
   try { VW.init($('game')); } catch (e) { console.error(e); show('nogl', true); show('title', false); return; }
   for (const t of ['fighter', 'striker', 'drone', 'interceptor', 'gold', 'cargo', 'fortress', 'carrier', 'wraith']) thumbs[t] = VW.thumb(t);
-  V.touch = matchMedia('(pointer:coarse)').matches; HUD.init($('hud'), thumbs); HUD.setPics((id) => { thumb(id); return thumbs[id]; }); initInput();
+  await site; M.load(); // the saved game arrives with the site's SDK; the 3D work is done meanwhile
+  V.touch = SITE.CG.device ? SITE.CG.device !== 'desktop' : matchMedia('(pointer:coarse)').matches; document.body.classList.toggle('touch', V.touch); HUD.init($('hud'), thumbs); HUD.setPics((id) => { thumb(id); return thumbs[id]; }); initInput();
   for (const el of document.querySelectorAll('[data-ic]')) el.insertAdjacentHTML('afterbegin', IC.svg(el.dataset.ic));
   $('strip').innerHTML = PLANES.map((p, i) => `<button class="sl" data-i="${i}" aria-label="${esc(p.name)}"><img alt=""><span></span></button>`).join('');
-  for (const [id, f] of [['play', go], ['prev', () => browse(seen - 1)], ['next', () => browse(seen + 1)], ['again', begin], ['restart', begin], ['home', hangar], ['home2', hangar], ['resume', () => pause(false)], ['pauseBtn', () => pause(!paused)], ['mute', () => { SND.unlock(); mute(!SND.A.muted); }], ['reroll', again],
+  for (const [id, f] of [['play', go], ['prev', () => browse(seen - 1)], ['next', () => browse(seen + 1)], ['again', begin], ['restart', begin], ['home', hangar], ['home2', hangar], ['resume', () => pause(false)], ['pauseBtn', () => pause(!paused)], ['mute', () => { SND.unlock(); mute(!S.muted); }], ['reroll', again],
     ['nextPlane', () => { const n = M.goal(); hangar(); if (n) browse(PLANES.indexOf(n)); }], ['shopBtn', openShop], ['giftBtn', openGift], ['shopX', () => { show('shop', false); refresh(); }], ['dailyX', () => show('daily', false)], ['claim', () => { const got = M.claim(); if (got) { SND.play('up'); party(); openGift(); refresh(); if (got.length) SND.play('prize', got[0]); $('giftCards').innerHTML = got.map((q, i) => cardPic(q, i)).join(''); } }]]) $(id).addEventListener('click', f);
   $('strip').addEventListener('click', (e) => { const b = e.target.closest('.sl'); if (b) browse(+b.dataset.i); });
   $('ups').addEventListener('click', (e) => { const b = e.target.closest('.up'); if (!b) return; if (M.buyUp(b.dataset.k)) { SND.play('up'); $('ups').innerHTML = shopHTML(); wallet(); $('ups').querySelector(`[data-k=${b.dataset.k}]`).classList.add('pop'); } else SND.play('deny'); });
@@ -230,12 +245,13 @@ const start = () => {
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); SND.suspend(document.hidden); });
   addEventListener('pagehide', () => { if (G.mode === 'play' || G.mode === 'cards') M.bank(G); });
   addEventListener('resize', () => { VW.resize(); if (G.p) recalc(); HUD.resize(); });
-  mute(!!S.muted); hangar(); $('load').remove(); requestAnimationFrame(frame);
+  mute(!!S.muted); SITE.muteChanged(() => mute(!!S.muted)); hangar(); $('load').remove(); SITE.loaded(); requestAnimationFrame(frame);
+  $('game').addEventListener('webglcontextlost', () => pause(true));
   // small pictures of the planes are drawn one by one so the page opens at once
   let i = 0; const paint = () => { if (i >= PLANES.length) return; const k = (seen + i) % PLANES.length; $('strip').children[k].firstChild.src = thumb(PLANES[k].id); i++; setTimeout(paint, 30); }; setTimeout(paint, 60);
 };
-window.FL = {
-  G, V, VW, SND, begin, pause, auto: (on) => { auto = on; },
+if (typeof __CG__ === 'undefined') window.FL = { // left out of the packed game
+  G, V, VW, SND, PLANES, begin, pause, auto: (on) => { auto = on; },
   // run the rules quickly without drawing, then refresh the picture
   skip: (sec) => { const end = G.t + sec; let n = 0, st = null, guard = 0; while (G.t < end && G.mode !== 'dead' && guard++ < 2e5) { if (G.mode === 'cards') { const b = G.offer.findIndex((o) => o.kind === 'evo'); pickCard(b >= 0 ? b : Math.floor(Math.random() * 3)); continue; } if (n++ % 8 === 0) st = pilot(); update(1 / 60, st); G.ev.length = 0; } VW.reset(); V.cine = null; shown = false; show('cards', false); return FL.state(); },
   tick: (n = 1, dt = 1 / 60) => { V.steady = false; for (let i = 0; i < n; i++) tick(dt); return FL.state(); },

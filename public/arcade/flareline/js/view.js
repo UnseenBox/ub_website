@@ -106,18 +106,18 @@ let booms = 0; const bolts = []; // explosions this frame (many at once are draw
 const BEAM = [[0.25, 0.95, 1.6], [0.3, 0.55, 2], [1.1, 0.35, 2], [2, 0.25, 0.75], [2, 0.75, 0.18]];
 const explode = (x, z, r, o = {}) => {
   booms++; const y = o.y || 0, n = Math.ceil((5 + r * 4) * (booms > 5 && r < 5 ? 0.4 : 1)), vx = o.vx || 0, vz = o.vy || 0, big = r > 5;
-  P.add(GLOW, x, y + 0.5, z, 0, 0, 0, 0.22 + r * 0.03, r * 2.4, r * 3.4, 0, 0.9, 0.46, 0.2);
+  P.add(GLOW, x, y + 0.5, z, 0, 0, 0, 0.16 + r * 0.02, r * 1.5, r * 2.3, 0, 0.75, 0.36, 0.14);
   P.add(RING, x, y, z, 0, 0, 0, 0.35 + r * 0.06, r * 0.4, r * 3.1, 0, 0.8, 0.45, 0.2);
-  for (let i = 0; i < n; i++) { const a = R() * 6.283, s = (1 + R() * 4.2) * r * 0.9; P.add(FIRE, x + Math.cos(a) * r * 0.25, y, z + Math.sin(a) * r * 0.25, vx + Math.cos(a) * s, (R() - 0.2) * s, vz + Math.sin(a) * s, 0.45 + R() * 0.5 + r * 0.05, r * 0.45, r * (0.9 + R() * 0.8), 3.4, 1, 1, 1, i * 0.006); }
+  for (let i = 0; i < n; i++) { const a = R() * 6.283, s = (1 + R() * 4.2) * r * 0.9; P.add(FIRE, x + Math.cos(a) * r * 0.25, y, z + Math.sin(a) * r * 0.25, vx + Math.cos(a) * s, (R() - 0.2) * s, vz + Math.sin(a) * s, 0.3 + R() * 0.38 + r * 0.04, r * 0.4, r * (0.7 + R() * 0.6), 3.4, 0.85, 0.8, 0.75, i * 0.006); }
   for (let i = 0; i < n * 1.3; i++) { const a = R() * 6.283, s = (9 + R() * 26) * (0.6 + r * 0.22); P.add(SPARK, x, y, z, vx + Math.cos(a) * s, (R() - 0.3) * s * 0.6, vz + Math.sin(a) * s, 0.25 + R() * 0.5, 0.1 + r * 0.02, 0.03, 2.6, 1.6, 0.75, 0.25); }
   for (let i = 0; i < n * 0.6; i++) { const a = R() * 6.283, s = R() * 2.5 * r; const k = 0.2 + R() * 0.14; P.add(SMOKE, x, y, z, vx * 0.5 + Math.cos(a) * s, 1, vz * 0.5 + Math.sin(a) * s, 1 + R() * 1.2 + r * 0.1, r * 0.6, r * (1.5 + R()), 2.4, k, k, k * 1.1, 0.08); }
-  if (r > 2) { boomL.position.set(x, y + 4, z); boomL.intensity = Math.max(boomL.intensity, 260 * r); }
-  if (big) for (let i = 0; i < 16; i++) { const a = R() * 6.283, q = R() * r * 1.3, d = 0.1 + i * 0.07; for (let j = 0; j < 7; j++) { const b = R() * 6.283; P.add(FIRE, x + Math.cos(a) * q, y, z + Math.sin(a) * q, Math.cos(b) * 9, R() * 6, Math.sin(b) * 9, 0.7 + R() * 0.5, 1.4, 4.4, 2.5, 1, 1, 1, d); } P.add(RING, x + Math.cos(a) * q, y, z + Math.sin(a) * q, 0, 0, 0, 0.5, 1, 9, 0, 0.9, 0.5, 0.2, d); }
+  if (r > 2) { boomL.position.set(x, y + 4, z); boomL.intensity = Math.max(boomL.intensity, Math.min(800, 170 * r)); }
+  if (big) for (let i = 0; i < 16; i++) { const a = R() * 6.283, q = R() * r * 1.3, d = 0.1 + i * 0.07; for (let j = 0; j < 7; j++) { const b = R() * 6.283; P.add(FIRE, x + Math.cos(a) * q, y, z + Math.sin(a) * q, Math.cos(b) * 9, R() * 6, Math.sin(b) * 9, 0.5 + R() * 0.4, r * 0.2, r * 0.55, 2.5, 0.9, 0.8, 0.72, d); } P.add(RING, x + Math.cos(a) * q, y, z + Math.sin(a) * q, 0, 0, 0, 0.5, 1, r, 0, 0.9, 0.5, 0.2, d); }
 };
 const KINDC = { gun: [2, 1, 0.25], aam: [2, 0.55, 0.2], flare: [2, 1.2, 0.35], wing: [0.35, 1, 2], laser: [0.3, 1.2, 2], emp: [0.8, 0.8, 2.2], mine: [2, 0.35, 0.2], burn: [2, 0.6, 0.12] }; // colour of each weapon
 const handlers = {
   boom(e) {
-    explode(e.x, e.y, e.boss ? e.r : e.r * 1.3, e);
+    explode(e.x, e.y, e.boss ? e.r * 1.3 * G.s : e.r * 0.95, { vx: e.vx, vy: e.vy }); // only the speed: e.y is a place on the map, not a height
     if (e.jet) { deb.burst(e.x, e.y, e.vx, e.vy, e.boss ? 60 : 4 + e.r * 2 | 0, e.boss ? 2.4 : 0.5 + e.r * 0.16); if (!e.boss && e.type && wrecks.length < 14) wrecks.push({ type: e.type, x: e.x, y: 0, z: e.y, ang: e.ang, vx: e.vx * 1.8, vz: e.vy * 1.8, vy: 1, r: 0, w: (R() < 0.5 ? -1 : 1) * (3 + R() * 5), sp: (R() - 0.5) * 4, t: 0 }); }
     if (e.boss) V.flash = Math.max(V.flash, 1.2);
   },
@@ -210,9 +210,9 @@ const drawPlayer = (dt, t) => {
   }
   if (!V.cinematic) Q.add(8, p.x, -1.4, p.y, 0, 7.5 * k, 7.5 * k, 0, 0, 0, 0.62);
   if (burn) {
-    const L = p.burnR * 0.5, ev = p.weapons.burn >= 4, g = ev ? [0.6, 0.5, 2] : [1.9, 0.55, 0.1], w = p.burnR * p.burnW * 0.8;
-    Q.add(0, p.x - c * L * 0.8, -0.4, p.y - s * L * 0.8, 0, p.burnR * 0.75, p.burnR * 0.75, g[0], g[1], g[2], 0.4);
-    for (let i = 0, n = Math.min(9, dt * 260); i < n; i++) { const a = p.ang + Math.PI + (R() - 0.5) * p.burnW * 1.7, v = p.burnR * (1.6 + R() * 1.8), q = R() * 4; P.add(FIRE, p.x - c * 2 + Math.cos(a) * q, 0, p.y - s * 2 + Math.sin(a) * q, p.vx * 0.5 + Math.cos(a) * v, R() * 2, p.vy * 0.5 + Math.sin(a) * v, 0.3 + R() * 0.3, 0.8, p.burnR * 0.16 + R() * 1.6, 1.6, ...(ev ? [0.3, 0.4, 1.9] : [1, 1, 1])); }
+    const L = p.burnR * 0.5, ev = p.weapons.burn >= 4, g = ev ? [2.3, 0.4, 0.07] : [1.9, 0.55, 0.1], w = p.burnR * p.burnW * 0.8;
+    Q.add(0, p.x - c * L * 0.8, -0.4, p.y - s * L * 0.8, 0, p.burnR * 0.75, p.burnR * 0.75, g[0], g[1], g[2], 0.22);
+    for (let i = 0, n = Math.min(9, dt * 260); i < n; i++) { const a = p.ang + Math.PI + (R() - 0.5) * p.burnW * 1.7, v = p.burnR * (1.6 + R() * 1.8), q = R() * 4; P.add(FIRE, p.x - c * 2 + Math.cos(a) * q, 0, p.y - s * 2 + Math.sin(a) * q, p.vx * 0.5 + Math.cos(a) * v, R() * 2, p.vy * 0.5 + Math.sin(a) * v, 0.3 + R() * 0.3, 0.8, p.burnR * 0.16 + R() * 1.6, 1.6, ...(ev ? [1.25, 0.85, 0.7] : [1, 1, 1])); }
     for (let j = -2; j <= 2; j++) { const a = p.ang + j * p.burnW * 0.36 + Math.sin(t * 17 + j * 2) * 0.05; Q.add(4, p.x - c * 2 - Math.cos(a) * L, -0.1, p.y - s * 2 - Math.sin(a) * L, a, L, w * (j ? 0.6 : 0.9), g[0], g[1], g[2], j * 0.31 + 0.4); }
   }
   if (m.prop) for (const z of m.props || [0]) Q.add(5, p.x + (c * m.prop - s * z) * k, 0, p.y + (s * m.prop + c * z) * k, p.ang, 1.2 * k, 1.2 * k, 1, 1, 1, 1);
@@ -254,11 +254,11 @@ const drawWorldObjects = (dt, t) => {
   for (const b of G.pb) { if (b.small) Q.add(1, b.x, 0, b.y, b.ang, 2.4, 0.3, 0.3, 0.95, 1.7, 1); else { const k = 1 + b.lv * 0.16; Q.add(1, b.x, 0, b.y, b.ang, 3.4 * k, (b.boom ? 0.62 : 0.42) * k, 1.6, b.lv > 3 ? 0.3 : 0.75, b.lv > 3 ? 0.25 : 0.15, 1); if (b.boom) Q.add(0, b.x, 0, b.y, 0, 1.8 * k, 1.8 * k, 1.6, 0.7, 0.2, 0.6); } }
   for (const b of G.eb) { Q.add(1, b.x, 0, b.y, b.ang, 1.8, 0.34, 1.5, 0.13, 0.06, 1); Q.add(0, b.x, 0, b.y, 0, 1.4, 1.4, 1, 0.1, 0.05, 0.5); }
   for (const b of G.beams) {
-    const c = Math.cos(b.ang), s = Math.sin(b.ang), h = b.len / 2, x = b.x + c * h, y = b.y + s * h;
+    const c = Math.cos(b.ang), s = Math.sin(b.ang), o = b.own ? (b.lv >= 4 ? 3 + b.w * 1.5 : 4.2) : 0, h = (b.len - o) / 2, x = b.x + c * (h + o), y = b.y + s * (h + o), tri = b.lv >= 4 ? 0.6 : 1; // your own beams start at the nose, so your aircraft stays in sight
     if (!b.own) { Q.add(2, x, -1, y, b.ang, h, b.w * (b.warn ? 0.6 : 1.8), 1.4, 0.1, 0.08, b.warn ? 0.55 : 1); continue; }
     const g = BEAM[b.lv], f = 1 + 0.14 * Math.sin(t * 70); // a wide glow, the burning core, and a hot muzzle
     Q.add(2, x, -0.5, y, b.ang, h, b.w * 5 * f, g[0] * 0.3, g[1] * 0.3, g[2] * 0.3, 0.4); Q.add(9, x, 0.3, y, b.ang, h, b.w * 2 * f, g[0] * 0.55, g[1] * 0.55, g[2] * 0.55, 1);
-    Q.add(0, b.x + c * 2.5, 0.5, b.y + s * 2.5, 0, b.w * 3.2 * f, b.w * 3.2 * f, ...g, 0.8); Q.add(6, b.x + c * 2.5, 0.6, b.y + s * 2.5, 0, b.w * 7 * f, b.w * 7 * f, ...g, 0.9);
+    Q.add(0, b.x + c * (o + 0.8), 0.5, b.y + s * (o + 0.8), 0, b.w * 2.6 * f * tri, b.w * 2.6 * f * tri, ...g, 0.7); Q.add(6, b.x + c * (o + 0.8), 0.6, b.y + s * (o + 0.8), 0, b.w * 7 * f * tri, b.w * 7 * f * tri, ...g, 0.8 * tri);
     for (let i = 0; i < dt * 220; i++) { const q = R() * b.len, v = (R() < 0.5 ? -1 : 1) * (8 + R() * 22); P.add(SPARK, b.x + c * q, 0.3, b.y + s * q, -s * v + c * 30, R() * 4, c * v + s * 30, 0.25 + R() * 0.25, 0.16, 0.03, 2, g[0] * 1.5, g[1] * 1.5, g[2] * 1.5); }
   }
   // lightning: a jagged line redrawn every few frames
@@ -338,9 +338,9 @@ export const draw = (dt, rdt) => {
   world.update(rdt, t, th, cam.position, v3.set(G.p.x, 0, G.p.y).clone(), G.viewH * 1.5 * Math.max(1, G.aspect * 0.75));
   const lit = world.cur, ll = 0.35 + lit.amb * 0.6; P.mat.uniforms.uLit.value.copy(lit.cloudL).multiplyScalar(ll * 1.25); T.mat.uniforms.uLit.value.copy(P.mat.uniforms.uLit.value);
   deb.update(dt, P); for (const k in fleet) fleet[k].flush();
-  P.flush(t); T.flush(t, cam.position); Q.flush(t);
+  P.thin = V.q < 3 ? 0 : V.q === 3 ? 0.25 : 0.5; P.flush(t); T.flush(t, cam.position); Q.flush(t);
   boomL.intensity *= Math.exp(-7 * dt); V.flash *= Math.exp(-5 * rdt); V.hurt *= Math.exp(-3.2 * rdt);
-  const u = fin.material.uniforms, p = G.p; u.uT.value = performance.now() / 1000 % 100; u.uHurt.value = V.hurt; u.uFlash.value = V.flash; u.uBar.value = V.bar || 0;
+  const u = fin.material.uniforms, p = G.p; u.uT.value = performance.now() / 1000 % 100; u.uHurt.value = V.hurt; u.uFlash.value = G.mode === 'play' && !V.cine ? Math.min(0.05, V.flash * 0.25) : V.flash; // in flight a flash may tint the picture, never white it out u.uBar.value = V.bar || 0;
   u.uLow.value = G.mode === 'play' && p.hp < p.maxHp * 0.3 ? 1 - p.hp / (p.maxHp * 0.3) : 0; u.uSpd.value = 0.32 + p.frame * 0.12 + (V.kick || 0) * 1.6 + (G.fury > 0 ? 0.35 : 0); u.uGold.value = U.lerp(u.uGold.value, G.mode === 'play' && G.fury > 0 ? Math.min(1, G.fury) : 0, 1 - Math.exp(-6 * rdt));
   comp.render(rdt);
   // steady slow frames lower the resolution one step; it never bounces back up
