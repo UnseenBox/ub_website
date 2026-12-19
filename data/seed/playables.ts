@@ -8,6 +8,38 @@ import { L, SEED_DATE } from "./helpers";
  */
 export const playables: Playable[] = [
   {
+    id: "play_flareline",
+    slug: "flareline",
+    title: "FLARELINE",
+    added: "2026-12-19",
+    moods: ["chaos", "quick", "phone"],
+    src: "/arcade/flareline/index.html",
+    poster: "/arcade/flareline/poster.jpg",
+    genre: L(
+      "Fighter-jet missile-dodging survival",
+      "Survie en avion de chasse, missiles aux trousses",
+      "نجاة بطائرة مقاتلة وسط الصواريخ",
+    ),
+    summary: L(
+      "You take off in a simple propeller plane with homing missiles on your tail. They are faster than you but turn wider: steer hard to make them overshoot, burn out or hit each other, while enemy jets hunt you. Your weapons fire on their own. Collect glowing cores, pick an upgrade at each level, evolve your weapons and beat huge bosses to fly faster and faster jets. Every run is different, so see how long you can last.",
+      "Vous décollez dans un simple avion à hélice, des missiles à tête chercheuse aux trousses. Ils sont plus rapides que vous mais tournent plus large : virez serré pour qu'ils vous dépassent, tombent en panne ou se percutent, pendant que des chasseurs ennemis vous traquent. Vos armes tirent toutes seules. Ramassez les noyaux lumineux, choisissez une amélioration à chaque niveau, faites évoluer vos armes et battez d'énormes boss pour piloter des jets toujours plus rapides. Chaque partie est différente : combien de temps tiendrez-vous ?",
+      "تقلع بطائرة مروحية بسيطة والصواريخ الموجهة تلاحقك. هي أسرع منك لكنها تنعطف ببطء: انعطف بقوة لتتجاوزك أو ينفد وقودها أو يصطدم بعضها ببعض، بينما تطاردك المقاتلات المعادية. أسلحتك تطلق النار تلقائيًا. اجمع النوى المضيئة، واختر ترقية عند كل مستوى، وطوّر أسلحتك، واهزم زعماء عمالقة لتقود طائرات أسرع فأسرع. كل جولة مختلفة، فكم ستصمد؟",
+    ),
+    desktopControls: L(
+      "Move the mouse to steer, or use WASD / arrows · Weapons fire automatically · 1-3 or click picks an upgrade · R rerolls · P or Esc pauses · M mutes",
+      "Bougez la souris pour diriger, ou les flèches / WASD · Les armes tirent automatiquement · 1-3 ou clic choisit une amélioration · R relance le choix · P ou Échap met en pause · M coupe le son",
+      "حرّك الفأرة للتوجيه، أو استخدم الأسهم / WASD · الأسلحة تطلق تلقائيًا · 1-3 أو النقر لاختيار ترقية · R لتبديل الخيارات · P أو Esc للإيقاف المؤقت · M لكتم الصوت",
+    ),
+    phoneControls: L(
+      "Touch anywhere and drag to steer · Weapons fire automatically · Tap a card to pick an upgrade",
+      "Touchez l'écran n'importe où et glissez pour diriger · Les armes tirent automatiquement · Touchez une carte pour choisir une amélioration",
+      "المس أي مكان واسحب للتوجيه · الأسلحة تطلق تلقائيًا · المس بطاقة لاختيار ترقية",
+    ),
+    enabled: true,
+    order: 0,
+    updatedAt: SEED_DATE,
+  },
+  {
     id: "play_blockfall",
     slug: "blockfall",
     title: "BLOCKFALL",

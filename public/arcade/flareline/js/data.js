@@ -1,0 +1,90 @@
+// Tuning tables for Flareline. Distances are world units (a jet is ~4 long), speeds are units per second.
+export const TAU = Math.PI * 2;
+export const U = {
+  clamp: (v, a, b) => (v < a ? a : v > b ? b : v),
+  lerp: (a, b, t) => a + (b - a) * t,
+  rand: (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a)),
+  pick: (a) => a[(Math.random() * a.length) | 0],
+  // signed shortest turn from angle a to angle b
+  turn: (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; },
+  weighted: (rows) => {
+    let s = 0; for (const r of rows) s += r[1];
+    let v = Math.random() * s;
+    for (const r of rows) { v -= r[1]; if (v <= 0) return r[0]; }
+    return rows[rows.length - 1][0];
+  },
+};
+
+// The plane you fly. Enemy speeds are multiples of the current frame's speed, so dodging feels the same at any Mach.
+export const FRAMES = [
+  { id: 'prop', speed: 17, turn: 2.5, view: 46, mach: 0.5, hp: 100, r: 1.1 },
+  { id: 'jet', speed: 22, turn: 2.6, view: 55, mach: 0.9, hp: 130, r: 1.2 },
+  { id: 'strike', speed: 27, turn: 2.75, view: 66, mach: 2.2, hp: 190, r: 1.35 },
+  { id: 'hyper', speed: 32, turn: 2.9, view: 78, mach: 4.5, hp: 270, r: 1.5 },
+];
+export const JET_LEVEL = 5; // the prop plane becomes a jet here; the next two frames come from beating bosses
+export const TIERS = [
+  { first: 1, last: 9, boss: 'fortress' },
+  { first: 10, last: 17, boss: 'carrier' },
+  { first: 18, last: 26, boss: 'wraith' },
+];
+export const xpNeed = (lv) => Math.round(5 + 2.1 * Math.pow(lv, 1.75));
+
+// spd: × frame speed. turn: rad/s. Missiles are faster than you but turn wider: that is the whole game.
+export const MISSILES = {
+  sam: { spd: 1.38, turn: 1.5, life: 6.5, dmg: 16, hp: 5, r: 0.5 },
+  dart: { spd: 2.0, turn: 0.85, life: 4.2, dmg: 14, hp: 4, r: 0.45 },
+  hunter: { spd: 1.2, turn: 2.05, life: 8.5, dmg: 20, hp: 10, r: 0.6 },
+  cluster: { spd: 1.28, turn: 1.3, life: 7, dmg: 22, hp: 10, r: 0.7, split: 5 },
+  micro: { spd: 1.55, turn: 1.6, life: 3, dmg: 7, hp: 2, r: 0.35 },
+};
+export const JETS = {
+  fighter: { hp: 14, spd: 1.02, turn: 1.6, r: 1.3, xp: 2, cost: 1, ram: 12, ai: 'chase', gun: { dmg: 3, rate: 7, burst: 5, cd: 2.4, range: 20 } },
+  striker: { hp: 24, spd: 0.96, turn: 1.4, r: 1.5, xp: 3, cost: 2, ram: 12, ai: 'stand', launch: { kind: 'sam', cd: 5.5, n: 1 } },
+  drone: { hp: 6, spd: 1.18, turn: 1.8, r: 0.8, xp: 1, cost: 0.6, ram: 8, ai: 'ram', group: 4 },
+  interceptor: { hp: 42, spd: 1.4, turn: 1.1, r: 1.5, xp: 5, cost: 3, ram: 16, ai: 'chase', launch: { kind: 'dart', cd: 4, n: 2 } },
+  bomber: { hp: 130, spd: 0.62, turn: 0.5, r: 3.2, xp: 11, cost: 5, ram: 25, ai: 'cross', launch: { kind: 'cluster', cd: 6, n: 1 } },
+  ace: { hp: 90, spd: 1.16, turn: 2.0, r: 1.5, xp: 10, cost: 5, ram: 16, ai: 'chase', gun: { dmg: 5, rate: 9, burst: 7, cd: 2, range: 24 }, launch: { kind: 'hunter', cd: 6, n: 1 } },
+  fortress: { hp: 1100, spd: 0.55, turn: 0.45, r: 6.5, xp: 60, ram: 18, boss: true, ai: 'boss' },
+  carrier: { hp: 8000, spd: 0.5, turn: 0.4, r: 9, xp: 160, ram: 18, boss: true, ai: 'boss' },
+  wraith: { hp: 22000, spd: 1.22, turn: 1.7, r: 3.4, xp: 300, ram: 18, boss: true, ai: 'boss' },
+};
+export const JET_TABLE = [
+  [['fighter', 6], ['striker', 2.2], ['drone', 2]],
+  [['fighter', 4], ['striker', 3], ['drone', 2.5], ['interceptor', 2.5], ['bomber', 0.7], ['ace', 0.4]],
+  [['fighter', 2], ['striker', 3], ['drone', 2.5], ['interceptor', 3.5], ['bomber', 1.3], ['ace', 1.6]],
+];
+export const MISSILE_TABLE = [
+  [['sam', 8], ['dart', 1.2]],
+  [['sam', 6], ['dart', 2.5], ['hunter', 2], ['cluster', 1.2]],
+  [['sam', 4], ['dart', 3], ['hunter', 3], ['cluster', 2.5]],
+];
+export const WAVES = [{ type: 'drone', n: 8 }, { type: 'striker', n: 5 }, { type: 'interceptor', n: 6 }];
+
+// Auto-firing weapons: 4 levels, then an evolution. The words are only used for tooltips.
+export const WEAPONS = {
+  gun: { name: 'Cannon', evo: 'Storm cannon', tip: 'shoots what is in front of you' },
+  aam: { name: 'Missiles', evo: 'Hornet swarm', tip: 'homing missiles hunt enemy jets' },
+  flare: { name: 'Flares', evo: 'Angel wings', tip: 'burning decoys pull missiles away' },
+  wing: { name: 'Wingman', evo: 'Squadron', tip: 'drones fly and shoot beside you' },
+  laser: { name: 'Laser', evo: 'Twin scythe', tip: 'a beam cuts through everything in line' },
+  emp: { name: 'Pulse', evo: 'Blackout', tip: 'a shockwave kills missiles around you' },
+  mine: { name: 'Mines', evo: 'Minefield', tip: 'drops explosives on your tail' },
+  burn: { name: 'Afterburner', evo: 'Plasma wake', tip: 'your exhaust burns anything behind you' },
+};
+export const PASSIVES = {
+  engine: { name: 'Engine', tip: '+6% speed' },
+  agility: { name: 'Thrust vectoring', tip: '+8% turning' },
+  armor: { name: 'Armor', tip: '-7% damage taken' },
+  repair: { name: 'Auto repair', tip: '+0.5 health per second' },
+  magnet: { name: 'Magnet', tip: '+30% pickup range' },
+  reload: { name: 'Fast reload', tip: '-8% weapon cooldown' },
+  warhead: { name: 'Warheads', tip: '+12% damage' },
+  stealth: { name: 'Stealth skin', tip: 'missiles turn 6% worse' },
+};
+export const TRADES = {
+  redline: { name: 'Redline', gain: 'engine', cost: 'heart', tip: '+20% speed and turning, -25% max health' },
+  glass: { name: 'Glass wing', gain: 'warhead', cost: 'armor', tip: '+40% damage, +25% damage taken' },
+  heavy: { name: 'Heavy frame', gain: 'heart', cost: 'agility', tip: '+60% max health, -10% turning' },
+};
+export const MAX_PASSIVE = 5, MAX_SLOTS = 5;

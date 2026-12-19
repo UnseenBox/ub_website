@@ -1,0 +1,630 @@
+// Game rules only: no graphics, no DOM, so it can also run headless for balance tests.
+// The view reads G's lists every frame and drains G.ev (one-shot events for effects and sound).
+import { TAU, U, FRAMES, JET_LEVEL, TIERS, xpNeed, MISSILES, JETS, JET_TABLE, MISSILE_TABLE, WAVES, WEAPONS, PASSIVES, TRADES, MAX_PASSIVE, MAX_SLOTS } from './data.js';
+
+export const G = { mode: 'title', ev: [], aspect: 16 / 9 };
+const ev = (k, o) => { if (G.ev.length < 400) G.ev.push({ k, ...o }); };
+const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+let uid = 1;
+
+// ---------------------------------------------------------------- run setup
+export const newRun = () => {
+  Object.assign(G, {
+    mode: 'play', t: 0, kills: 0, dodged: 0, grazes: 0, chain: 0, chainT: 0, bosses: 0, won: false, god: false,
+    missiles: [], jets: [], pb: [], eb: [], rockets: [], flares: [], mines: [], cores: [], items: [], marks: [], fires: [], beams: [], drones: [],
+    boss: null, popups: [], offer: null, rerolls: 2, queued: 0, slowmo: 0, shake: 0,
+    dir: { missile: 2.2, credit: 0, core: 1, wave: 55, item: 22, flak: 12, calm: 0 },
+    p: {
+      x: 0, y: 0, ang: -Math.PI / 2, av: 0, spd: FRAMES[0].speed, vx: 0, vy: 0, frame: 0, hp: 100, maxHp: 100, level: 1, xp: 0, xpNext: xpNeed(1),
+      inv: 2, hurtT: 0, weapons: { gun: 0 }, passives: {}, trade: {}, cd: {}, las: { on: 0, ang: 0 }, moved: false, burnOn: false, burnR: 0,
+    },
+  });
+  G.ev.length = 0;
+  recalc();
+  G.p.hp = G.p.maxHp;
+  return G;
+};
+export const tier = () => Math.min(2, G.bosses);
+const lvl = (id) => G.p.passives[id] || 0;
+export const recalc = () => {
+  const p = G.p, f = FRAMES[p.frame], tr = p.trade, old = p.maxHp;
+  p.r = f.r;
+  p.base = f.speed;
+  p.speed = f.speed * (1 + 0.06 * lvl('engine')) * (tr.redline ? 1.2 : 1);
+  p.turn = f.turn * (1 + 0.08 * lvl('agility')) * (tr.redline ? 1.2 : 1) * (tr.heavy ? 0.9 : 1);
+  p.maxHp = Math.round((f.hp + (p.level - 1) * 3) * (tr.redline ? 0.75 : 1) * (tr.heavy ? 1.6 : 1));
+  if (p.maxHp > old) p.hp += p.maxHp - old;
+  p.hp = Math.min(p.hp, p.maxHp);
+  p.taken = (1 - 0.07 * lvl('armor')) * (tr.glass ? 1.25 : 1);
+  p.regen = 0.5 * lvl('repair');
+  p.magnet = 5.5 * (1 + 0.3 * lvl('magnet')) * (f.view / 46);
+  p.cdm = 1 - 0.08 * lvl('reload');
+  p.dm = (1 + 0.12 * lvl('warhead')) * (tr.glass ? 1.4 : 1) * (1 + 0.25 * p.frame);
+  p.stealth = 1 - 0.06 * lvl('stealth');
+  p.mach = f.mach * (p.speed / f.speed);
+  G.s = f.view / 46;
+  G.viewH = f.view * (G.aspect < 1 ? 1.3 : 1);
+  G.viewW = G.viewH * G.aspect;
+};
+// One call-out at a time; boss and upgrade call-outs are never replaced by small ones.
+const BIG = { boss: 1, frame: 1, evo: 1, win: 1 };
+const popup = (kind, o = {}) => {
+  if (!BIG[kind] && G.popups.some((q) => BIG[q.kind])) return;
+  G.popups.length = 0; G.popups.push({ kind, t: 0, dur: BIG[kind] ? 2.8 : 1.8, ...o });
+};
+
+// ---------------------------------------------------------------- spawning
+// A point just off screen; bias = angle relative to the player's heading.
+const edge = (bias) => {
+  const p = G.p, R = 0.5 * Math.hypot(G.viewW, G.viewH) + 5;
+  const a = bias === undefined ? U.rand(TAU) : p.ang + bias + U.rand(-0.5, 0.5);
+  return { x: p.x + Math.cos(a) * R, y: p.y + Math.sin(a) * R };
+};
+export const addMissile = (kind, x, y, ang, owner = 0) => {
+  const d = MISSILES[kind];
+  const m = { id: uid++, kind, d, x, y, ang, av: 0, hp: d.hp, life: d.life * U.rand(0.9, 1.1), age: 0, owner, lure: null, grazed: false, near: 1e9, wob: U.rand(TAU), dead: false };
+  G.missiles.push(m); ev('launch', { x, y, ang });
+  return m;
+};
+export const addJet = (type, x, y) => {
+  const d = JETS[type], p = G.p, hp = d.hp * (d.boss ? 1 : (1 + G.t / 240) * (1 + tier() * 0.5));
+  const e = {
+    id: uid++, type, d, x, y, ang: Math.atan2(p.y - y, p.x - x), av: 0, hp, max: hp, r: d.r, fire: U.rand(1, 2.5), burst: 0, gunCd: 0,
+    launch: d.launch ? U.rand(1.5, d.launch.cd) : 0, lock: 0, brk: 0, stun: 0, flash: 0, side: Math.random() < 0.5 ? -1 : 1, t: 0, cloak: 0, dead: false,
+  };
+  G.jets.push(e); return e;
+};
+const addGroup = (type, n, pt = edge()) => {
+  for (let i = 0; i < n; i++) addJet(type, pt.x + (i ? U.rand(-4, 4) : 0), pt.y + (i ? U.rand(-4, 4) : 0));
+};
+export const spawnBoss = (type) => {
+  const pt = edge(0), b = addJet(type, pt.x, pt.y);
+  G.boss = b; b.phase = 0; b.next = 3; b.beam = null;
+  popup('boss', { type }); ev('alarm', {});
+  return b;
+};
+const addCore = (x, y, v = 1, pull = false) => {
+  if (G.cores.length > 320) { U.pick(G.cores).v += v; return; }
+  G.cores.push({ x, y, v, vx: U.rand(-4, 4), vy: U.rand(-4, 4), pull, sp: 0, t: 0, dead: false });
+};
+const burstCores = (x, y, xp, spread) => {
+  const n = Math.min(24, Math.max(1, Math.round(xp)));
+  for (let i = 0; i < n; i++) { const a = U.rand(TAU), r = Math.sqrt(Math.random()) * spread; addCore(x + Math.cos(a) * r, y + Math.sin(a) * r, xp / n); }
+};
+
+// ---------------------------------------------------------------- director
+const director = (dt) => {
+  const d = G.dir, p = G.p, T = tier(), t = G.t;
+  // curved lines of cores to fly through: always something to steer toward
+  d.core -= dt;
+  if (d.core <= 0) {
+    d.core = U.rand(4.5, 6.5);
+    const a = p.ang + U.rand(-1.3, 1.3), D = G.viewH * U.rand(0.4, 0.62), n = 5 + T * 2, bend = U.rand(-0.22, 0.22), gap = 2.1 * G.s;
+    let x = p.x + Math.cos(a) * D, y = p.y + Math.sin(a) * D, h = a + U.rand(-1, 1);
+    for (let i = 0; i < n; i++) {
+      G.cores.push({ x, y, v: 1 + T * 0.8, vx: 0, vy: 0, pull: false, sp: 0, t: -i * 0.06, dead: false });
+      h += bend; x += Math.cos(h) * gap; y += Math.sin(h) * gap;
+    }
+  }
+  d.item -= dt;
+  if (d.item <= 0) {
+    d.item = U.rand(20, 30);
+    const pt = edge(U.rand(-0.8, 0.8));
+    G.items.push({ kind: p.hp < p.maxHp * 0.6 ? 'heart' : U.pick(['heart', 'magnet', 'emp']), x: U.lerp(p.x, pt.x, 0.75), y: U.lerp(p.y, pt.y, 0.75), t: 0, dead: false });
+  }
+  if (d.calm > 0) { d.calm -= dt; return; }
+  // missiles from beyond the screen edge
+  d.missile -= dt;
+  if (d.missile <= 0) {
+    d.missile = Math.max(1.1, 3.6 - t * 0.0055) * U.rand(0.8, 1.2) * (G.boss ? 1.7 : 1);
+    const cap = Math.min(34, 2 + t * 0.034 + T * 5), n = Math.min(1 + Math.floor(Math.random() * (1 + t / 75)), 7);
+    const kind = U.weighted(MISSILE_TABLE[T]), bias = U.rand(TAU);
+    for (let i = 0; i < n && G.missiles.length < cap; i++) {
+      const pt = edge(bias + i * 0.12);
+      addMissile(kind, pt.x, pt.y, Math.atan2(p.y - pt.y, p.x - pt.x));
+    }
+  }
+  // enemy jets join after the first volleys
+  if (t > 16) {
+    const cap = Math.min(32, 2 + t * 0.023 + T * 4) * (G.boss ? 0.5 : 1);
+    d.credit = Math.min(12, d.credit + dt * (0.16 + t * 0.0024) * (G.boss ? 0.4 : 1));
+    for (let g = 0; g < 4 && G.jets.length < cap; g++) {
+      const type = U.weighted(JET_TABLE[T]), def = JETS[type], n = def.group || 1;
+      if (d.credit < def.cost * n) break;
+      d.credit -= def.cost * n; addGroup(type, n);
+    }
+  }
+  if (!G.boss) {
+    d.wave -= dt;
+    if (d.wave <= 0) { d.wave = 60; const w = WAVES[T]; popup('wave', w); addGroup(w.type, w.n); ev('wave', {}); }
+  }
+  // flak from the ground in the later tiers: marked circles ahead of you
+  if (T >= 1 && (d.flak -= dt) <= 0) {
+    d.flak = U.rand(5, 8) / T;
+    for (let i = 0; i < 2 + T; i++) {
+      const l = U.rand(0.7, 1.7);
+      G.marks.push({ x: p.x + p.vx * l + U.rand(-9, 9), y: p.y + p.vy * l + U.rand(-9, 9), r: 4.2 * G.s, t: -i * 0.15, delay: 1.25, dmg: 14, dead: false });
+    }
+  }
+  const g = TIERS[G.bosses];
+  if (g && !G.boss && p.level >= g.last) spawnBoss(g.boss);
+};
+
+// ---------------------------------------------------------------- damage
+const edm = () => 1 + tier() * 0.38; // enemy damage grows with the tier
+export const damagePlayer = (d, x, y) => {
+  const p = G.p;
+  if (G.mode !== 'play' || G.god || p.inv > 0) return false;
+  p.hp -= d * p.taken; p.hurtT = 0.35; p.inv = d > 7 ? 0.55 : 0.08; G.shake = Math.max(G.shake, d > 7 ? 0.8 : 0.25);
+  ev('hurt', { x: x ?? p.x, y: y ?? p.y, d });
+  if (p.hp <= 0) { p.hp = 0; G.mode = 'dead'; G.shake = 1.4; ev('death', { x: p.x, y: p.y }); }
+  return true;
+};
+const killMissile = (m, how) => {
+  if (m.dead) return;
+  m.dead = true;
+  const v = 1 + tier() * 0.8;
+  if (how === 'fizzle') { G.dodged++; ev('fizzle', { x: m.x, y: m.y, ang: m.ang }); addCore(m.x, m.y, v, true); return; }
+  ev('boom', { x: m.x, y: m.y, r: m.kind === 'micro' ? 1 : 1.7 });
+  if (how === 'player') return;
+  G.dodged++;
+  if (m.kind !== 'micro' || Math.random() < 0.4) addCore(m.x, m.y, (how === 'clash' ? 2 : 1) * v);
+  // a blast sets off missiles flying close together, and hurts jets caught in it
+  for (const o of G.missiles) if (!o.dead && d2(o, m) < 4.8) killMissile(o, 'clash');
+  for (const e of G.jets) if (!e.dead && e.id !== m.owner && d2(e, m) < (2 + e.r) ** 2) hurtJet(e, 22 * (1 + tier()));
+};
+export const hurtMissile = (m, d) => { m.hp -= d; if (m.hp <= 0) killMissile(m, 'shot'); };
+export const hurtJet = (e, d) => {
+  if (e.dead) return;
+  e.hp -= d; e.flash = 0.08;
+  if (e.hp <= 0) killJet(e);
+};
+const killJet = (e) => {
+  e.dead = true; G.kills++;
+  const big = !!e.d.boss;
+  ev('boom', { x: e.x, y: e.y, r: big ? 9 : 1.6 + e.r, jet: true, boss: big, type: e.type, ang: e.ang, vx: Math.cos(e.ang) * 8, vy: Math.sin(e.ang) * 8 });
+  G.shake = Math.max(G.shake, big ? 1.5 : Math.min(0.5, 0.12 + e.r * 0.08));
+  burstCores(e.x, e.y, e.d.xp * (1 + tier() * 0.35), big ? 12 : 1 + e.r);
+  if (!big && Math.random() < 0.03) G.items.push({ kind: 'heart', x: e.x, y: e.y, t: 0, dead: false });
+  if (big) bossDown();
+};
+const bossDown = () => {
+  const p = G.p;
+  G.boss = null; G.bosses++; G.slowmo = 1.6;
+  Object.assign(G.dir, { calm: 5, wave: 45, credit: 0 });
+  for (const m of G.missiles) if (!m.dead) { m.dead = true; ev('boom', { x: m.x, y: m.y, r: 1.4 }); addCore(m.x, m.y, 1); }
+  for (const l of [G.marks, G.eb]) for (const o of l) o.dead = true;
+  for (const c of G.cores) c.pull = true;
+  p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.35);
+  if (G.bosses < 3) setFrame(G.bosses + 1);
+  else { G.won = true; popup('win'); ev('tier', { x: p.x, y: p.y, frame: 3 }); }
+};
+const setFrame = (i) => {
+  const p = G.p; if (p.frame >= i) return;
+  p.frame = i; recalc(); p.inv = 2.5; G.slowmo = Math.max(G.slowmo, 1.4);
+  for (const m of G.missiles) if (d2(m, p) < (14 * G.s) ** 2) killMissile(m, 'shot');
+  popup('frame', { frame: i }); ev('tier', { x: p.x, y: p.y, frame: i });
+};
+
+// ---------------------------------------------------------------- targeting helpers
+const nearestJet = (x, y, R, used) => {
+  let b = null, bd = R * R;
+  for (const e of G.jets) { if (e.dead || (used && used.has(e))) continue; const q = (e.x - x) ** 2 + (e.y - y) ** 2; if (q < bd) { bd = q; b = e; } }
+  return b;
+};
+const nearestThreat = (x, y, R) => {
+  let b = nearestJet(x, y, R), bd = b ? (b.x - x) ** 2 + (b.y - y) ** 2 : R * R;
+  for (const m of G.missiles) { if (m.dead) continue; const q = (m.x - x) ** 2 + (m.y - y) ** 2; if (q < bd) { bd = q; b = m; } }
+  return b;
+};
+const hurtAny = (t, d) => (t.kind ? hurtMissile(t, d) : hurtJet(t, d));
+const blast = (x, y, r, dmg) => {
+  ev('boom', { x, y, r: r * 0.6 });
+  for (const e of G.jets) if (!e.dead && (e.x - x) ** 2 + (e.y - y) ** 2 < (r + e.r) ** 2) hurtJet(e, dmg);
+  for (const m of G.missiles) if (!m.dead && (m.x - x) ** 2 + (m.y - y) ** 2 < r * r) hurtMissile(m, dmg);
+};
+const shoot = (x, y, ang, dmg, spd, life, o = {}) => G.pb.push({ x, y, ang, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, dmg, life, pierce: 0, boom: 0, hit: null, dead: false, ...o });
+// aim where a moving target will be
+const lead = (x, y, t, spd) => {
+  const v = t.d.spd * G.p.base, d = Math.hypot(t.x - x, t.y - y) / spd;
+  return Math.atan2(t.y + Math.sin(t.ang) * v * d - y, t.x + Math.cos(t.ang) * v * d - x);
+};
+const pulse = (x, y, R, dmg) => {
+  ev('emp', { x, y, r: R });
+  for (const m of G.missiles) if (!m.dead && (m.x - x) ** 2 + (m.y - y) ** 2 < R * R) killMissile(m, 'shot');
+  for (const e of G.jets) if (!e.dead && (e.x - x) ** 2 + (e.y - y) ** 2 < (R + e.r) ** 2) { hurtJet(e, dmg); if (!e.d.boss) e.stun = 1.2; }
+  for (const b of G.eb) if ((b.x - x) ** 2 + (b.y - y) ** 2 < R * R) b.dead = true;
+};
+
+// ---------------------------------------------------------------- weapons (l = level index 0..3, 4 = evolved)
+const ready = (id, dt, cd) => {
+  const c = G.p.cd; c[id] = (c[id] ?? cd * 0.5) - dt;
+  if (c[id] > 0) return false;
+  c[id] = cd * G.p.cdm; return true;
+};
+const W = {
+  gun(dt, l) {
+    const p = G.p, cone = [0.42, 0.45, 0.5, 0.55, 0.85][l], R = 24 * G.s, sp = 78 * G.s;
+    if (!ready('gun', dt, 1 / [7, 8.5, 8.5, 12, 15][l])) return;
+    let best = null, bs = 1e9;
+    const look = (t) => {
+      const dx = t.x - p.x, dy = t.y - p.y, q = dx * dx + dy * dy;
+      if (t.dead || q > R * R) return;
+      const a = Math.abs(U.turn(p.ang, Math.atan2(dy, dx))); if (a > cone) return;
+      const s = q * (1 + a * 2) * (t.kind ? 1.3 : 1); if (s < bs) { bs = s; best = t; }
+    };
+    G.jets.forEach(look); G.missiles.forEach(look);
+    if (!best) { p.cd.gun = 0.04; return; }
+    const a = p.ang + U.clamp(U.turn(p.ang, lead(p.x, p.y, best, sp)), -cone, cone), n = [1, 1, 2, 2, 3][l], dmg = [4, 5.5, 5, 6, 8][l] * p.dm;
+    const c = Math.cos(p.ang), s = Math.sin(p.ang);
+    for (let i = 0; i < n; i++) {
+      const o = (i - (n - 1) / 2) * 1.1;
+      shoot(p.x + c * 2 - s * o, p.y + s * 2 + c * o, a + U.rand(-0.025, 0.025), dmg, sp, R / sp * 1.25, { pierce: l >= 3 ? 1 : 0, boom: l >= 4 ? 2 : 0 });
+    }
+    ev('gun', { x: p.x + c * 2.4, y: p.y + s * 2.4 });
+  },
+  aam(dt, l) {
+    const p = G.p, R = 38 * G.s;
+    if (!ready('aam', dt, [2.7, 2.5, 2.4, 2, 1.9][l])) return;
+    if (!nearestJet(p.x, p.y, R)) { p.cd.aam = 0.2; return; }
+    const used = new Set();
+    for (let i = 0; i < [1, 2, 2, 3, 8][l]; i++) {
+      const t = nearestJet(p.x, p.y, R, used) || nearestJet(p.x, p.y, R), s = i % 2 ? 1 : -1;
+      used.add(t);
+      G.rockets.push({ id: uid++, x: p.x - Math.sin(p.ang) * s, y: p.y + Math.cos(p.ang) * s, ang: p.ang + s * (0.35 + i * 0.14), tgt: t, age: 0, life: 3, dmg: [24, 24, 34, 38, 30][l] * p.dm, blast: 2.6, dead: false });
+    }
+    ev('launch', { x: p.x, y: p.y, ang: p.ang, own: true });
+  },
+  flare(dt, l) {
+    const p = G.p, n = [4, 5, 7, 9, 16][l];
+    if (!ready('flare', dt, [4.6, 4.2, 3.8, 3.3, 3][l])) return;
+    if (!G.missiles.some((m) => !m.dead && d2(m, p) < (20 * G.s) ** 2)) { p.cd.flare = 0.15; return; }
+    const fresh = [];
+    for (let i = 0; i < n; i++) {
+      const s = i % 2 ? 1 : -1, k = (i >> 1) / Math.max(1, (n >> 1) - 1), a = p.ang + Math.PI + s * (0.35 + k * 1.1), sp = (9 + k * 9) * G.s;
+      fresh.push({ id: uid++, x: p.x, y: p.y, vx: p.vx * 0.35 + Math.cos(a) * sp, vy: p.vy * 0.35 + Math.sin(a) * sp, life: 2.3 + U.rand(0.4), hot: l >= 4 ? 14 * p.dm : 0, dead: false });
+    }
+    G.flares.push(...fresh);
+    for (const m of G.missiles) if (!m.dead && !m.lure && d2(m, p) < (24 * G.s) ** 2 && Math.random() < [0.65, 0.72, 0.8, 0.88, 1][l]) m.lure = U.pick(fresh);
+    ev('flare', { x: p.x, y: p.y });
+  },
+  wing(dt, l) {
+    const p = G.p, n = [1, 1, 2, 2, 4][l], R = 22 * G.s, sp = 72 * G.s, ca = Math.cos(p.ang), sa = Math.sin(p.ang);
+    while (G.drones.length < n) G.drones.push({ id: uid++, x: p.x, y: p.y, ang: p.ang, av: 0, cd: U.rand(0.3) });
+    for (let i = 0; i < n; i++) {
+      const w = G.drones[i], s = i % 2 ? 1 : -1, row = 1 + (i >> 1), bx = -2.4 * row, by = 4 * row * s, k = 1 - Math.exp(-7 * dt);
+      w.x += p.vx * dt; w.y += p.vy * dt;
+      w.x += (p.x + ca * bx - sa * by - w.x) * k; w.y += (p.y + sa * bx + ca * by - w.y) * k; w.ang = p.ang; w.av = p.av;
+      if ((w.cd -= dt) > 0) continue;
+      const t = nearestThreat(w.x, w.y, R);
+      w.cd = t ? [0.26, 0.2, 0.2, 0.15, 0.12][l] * p.cdm : 0.1;
+      if (t) shoot(w.x, w.y, lead(w.x, w.y, t, sp) + U.rand(-0.04, 0.04), [3, 4, 4.5, 6, 7][l] * p.dm, sp, R / sp * 1.1, { small: true });
+    }
+  },
+  laser(dt, l) {
+    const p = G.p, L = p.las, R = [22, 25, 28, 30, 32][l] * G.s, dps = [42, 52, 66, 80, 80][l] * p.dm;
+    if (l >= 4) { L.on = 1; L.ang += 2.3 * dt; }
+    else if (L.on > 0) {
+      L.on -= dt; const t = nearestThreat(p.x, p.y, R);
+      if (t) L.ang += U.clamp(U.turn(L.ang, Math.atan2(t.y - p.y, t.x - p.x)), -5 * dt, 5 * dt);
+    } else if (ready('laser', dt, [3.6, 3.3, 3, 2.6][l])) {
+      const t = nearestThreat(p.x, p.y, R); if (!t) { p.cd.laser = 0.1; return; }
+      L.on = [0.8, 1, 1.2, 1.5][l]; L.ang = Math.atan2(t.y - p.y, t.x - p.x); ev('laser', {});
+    }
+    if (L.on <= 0) return;
+    for (let b = 0; b < (l >= 4 ? 2 : 1); b++) {
+      const a = L.ang + b * Math.PI, c = Math.cos(a), s = Math.sin(a);
+      const hit = (t, rr) => { const dx = t.x - p.x, dy = t.y - p.y, f = dx * c + dy * s; return f > 0 && f < R && Math.abs(dy * c - dx * s) < rr + 0.6; };
+      for (const e of G.jets) if (!e.dead && hit(e, e.r)) hurtJet(e, dps * dt);
+      for (const m of G.missiles) if (!m.dead && hit(m, m.d.r)) hurtMissile(m, dps * dt);
+      G.beams.push({ x: p.x, y: p.y, ang: a, len: R, w: 0.7, own: true });
+    }
+  },
+  emp(dt, l) {
+    const p = G.p, R = [9, 10.5, 12, 14, 19][l] * G.s;
+    if (!ready('emp', dt, [6.5, 6, 5.4, 4.8, 4][l])) return;
+    if (!nearestThreat(p.x, p.y, R)) { p.cd.emp = 0.15; return; }
+    pulse(p.x, p.y, R, [14, 18, 24, 32, 55][l] * p.dm);
+  },
+  mine(dt, l) {
+    const p = G.p, n = [1, 1, 2, 2, 3][l];
+    if (!ready('mine', dt, [2, 1.7, 1.5, 1.2, 0.8][l])) return;
+    for (let i = 0; i < n; i++) {
+      const a = p.ang + Math.PI + (i - (n - 1) / 2) * 0.7, c = Math.cos(a), s = Math.sin(a);
+      G.mines.push({ id: uid++, x: p.x + c * 2.5, y: p.y + s * 2.5, vx: c * 5, vy: s * 5, t: 0, life: 8, r: [3.4, 3.8, 4, 4.6, 5.5][l] * G.s, dmg: [26, 32, 34, 44, 60][l] * p.dm, dead: false });
+    }
+  },
+  burn(dt, l) {
+    const p = G.p, R = [6.5, 7.5, 9, 10.5, 13][l] * G.s, half = [0.36, 0.4, 0.45, 0.5, 0.6][l], dps = [26, 34, 44, 56, 80][l] * p.dm, back = p.ang + Math.PI;
+    p.burnOn = true; p.burnR = R;
+    const inCone = (t, r) => { const dx = t.x - p.x, dy = t.y - p.y, d = Math.hypot(dx, dy); return d < R + r && Math.abs(U.turn(back, Math.atan2(dy, dx))) < half + r / Math.max(2, d); };
+    for (const e of G.jets) if (!e.dead && inCone(e, e.r)) hurtJet(e, dps * dt);
+    for (const m of G.missiles) if (!m.dead && inCone(m, m.d.r)) hurtMissile(m, dps * dt);
+    if (l >= 4 && ready('burnz', dt, 0.14)) G.fires.push({ x: p.x - Math.cos(p.ang) * 5, y: p.y - Math.sin(p.ang) * 5, r: 2.1 * G.s, t: 0, life: 2.6, dps: 40 * p.dm, dead: false });
+  },
+};
+
+// ---------------------------------------------------------------- enemies
+const steerTo = (o, want, rate, dt) => {
+  const s = U.clamp(U.turn(o.ang, want), -rate * dt, rate * dt);
+  o.ang += s; o.av = U.lerp(o.av, s / dt, Math.min(1, dt * 6));
+};
+const fly = (o, v, dt) => { o.x += Math.cos(o.ang) * v * dt; o.y += Math.sin(o.ang) * v * dt; };
+const fireAt = (e, ang, spread, dmg, sp = 2.5) => {
+  const a = ang + U.rand(-spread, spread), v = G.p.base * sp;
+  G.eb.push({ x: e.x + Math.cos(ang) * e.r, y: e.y + Math.sin(ang) * e.r, ang: a, vx: Math.cos(a) * v, vy: Math.sin(a) * v, dmg, life: 1.5, dead: false });
+  ev('egun', { x: e.x, y: e.y });
+};
+const launchFrom = (e, kind, n) => {
+  for (let i = 0; i < n; i++) { const a = e.ang + (i - (n - 1) / 2) * 0.7; addMissile(kind, e.x + Math.cos(a) * e.r, e.y + Math.sin(a) * e.r, a, e.id); }
+};
+const updateJet = (e, dt) => {
+  const p = G.p, d = e.d;
+  e.t += dt; e.flash -= dt;
+  if (e.stun > 0) { e.stun -= dt; fly(e, p.base * d.spd * 0.5, dt); return; }
+  const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy) || 1, to = Math.atan2(dy, dx), off = Math.abs(U.turn(e.ang, to));
+  if (d.boss) updateBoss(e, dt, dx, dy, dist, to);
+  else {
+    let want = to, spd = d.spd;
+    if (d.ai === 'chase') {
+      // make a pass, break away, come round again: a dogfight, not a conga line
+      if (e.brk > 0) { e.brk -= dt; want = to + Math.PI + e.side * 0.7; }
+      else if (dist < 5.5) { e.brk = U.rand(0.9, 1.7); e.side = -e.side; }
+      if (dist > 26 * G.s) spd *= 1.25;
+    } else if (d.ai === 'stand') {
+      const ring = 19 * G.s;
+      want = dist > ring * 1.2 ? to : dist < ring * 0.7 ? to + Math.PI * 0.8 * e.side : to + e.side * 1.35;
+      if (dist > ring * 1.6) spd *= 1.3;
+    } else if (d.ai === 'cross') want = e.t < 1 ? to : to + e.side * 0.9;
+    else { const l = Math.min(0.8, dist / (p.base * 2)); want = Math.atan2(dy + p.vy * l, dx + p.vx * l); }
+    for (const o of G.jets) if (o !== e && !o.dead) { const q = d2(o, e); if (q < 10 && q > 0.001) want += U.clamp(U.turn(e.ang, Math.atan2(e.y - o.y, e.x - o.x)), -0.6, 0.6) * (1 - q / 10); }
+    steerTo(e, want, d.turn, dt); fly(e, p.base * spd, dt);
+  }
+  if (d.gun && e.brk <= 0) {
+    e.fire -= dt;
+    if (e.fire <= 0 && dist < d.gun.range * G.s && off < 0.28) { e.fire = d.gun.cd * U.rand(0.8, 1.3); e.burst = d.gun.burst; }
+    if (e.burst > 0 && (e.gunCd -= dt) <= 0) { e.burst--; e.gunCd = 1 / d.gun.rate; fireAt(e, e.ang, 0.05, d.gun.dmg * edm()); }
+  }
+  if (d.launch) {
+    e.launch -= dt;
+    // a visible lock-on before each launch
+    if (e.lock > 0) { e.lock -= dt; if (e.lock <= 0) launchFrom(e, d.launch.kind, d.launch.n); }
+    else if (e.launch <= 0 && dist < 34 * G.s && G.missiles.length < 30) { e.lock = 0.75; e.launch = d.launch.cd * U.rand(0.85, 1.25); ev('lock', { x: e.x, y: e.y }); }
+  }
+  // left far behind: come back in from ahead
+  if (dist > 0.5 * Math.hypot(G.viewW, G.viewH) + (d.boss ? 30 : 22)) {
+    if (d.boss) { const k = (1 - Math.exp(-1.5 * dt)) * 0.5; e.x += dx * k; e.y += dy * k; }
+    else { const pt = edge(U.rand(-0.9, 0.9)); e.x = pt.x; e.y = pt.y; e.ang = Math.atan2(p.y - e.y, p.x - e.x); e.warp = true; }
+  }
+  if (!e.dead && dist < e.r * 0.8 + p.r && damagePlayer(d.ram * edm(), e.x, e.y)) { p.inv = 1.1; ev('boom', { x: (e.x + p.x) / 2, y: (e.y + p.y) / 2, r: 1.4 }); hurtJet(e, 40 * p.dm); }
+};
+const updateBoss = (e, dt, dx, dy, dist, to) => {
+  const p = G.p, d = e.d, rage = e.hp < e.max * 0.5;
+  let want = to, spd = d.spd, turn = d.turn;
+  e.next -= dt * (rage ? 1.35 : 1);
+  if (e.type === 'fortress') {
+    want = to + e.side * 1.05; if (dist > 24 * G.s) { want = to; spd = 1.25; turn = 1; }
+    if (e.next <= 0) {
+      e.phase++; e.next = 3.4;
+      if (e.phase % 3 === 0) for (let i = 0; i < 10; i++) { const a = i / 10 * TAU; G.marks.push({ x: p.x + Math.cos(a) * 11 * G.s, y: p.y + Math.sin(a) * 11 * G.s, r: 3.6 * G.s, t: -i * 0.05, delay: 1.3, dmg: 14, dead: false }); }
+      else if (e.phase % 3 === 1) for (let i = 0; i < 5; i++) { const s = i % 2 ? 1 : -1; addMissile('sam', e.x - Math.sin(e.ang) * s * (2 + i), e.y + Math.cos(e.ang) * s * (2 + i), e.ang + s * 1.1, e.id); }
+      else addGroup('fighter', 2, { x: e.x, y: e.y });
+    }
+    if ((e.gunCd -= dt) <= 0 && dist < 22 * G.s) { e.gunCd = 0.42; fireAt(e, to, 0.22, 3, 2); }
+  } else if (e.type === 'carrier') {
+    want = to + e.side * 1.2; if (dist > 28 * G.s) { want = to; spd = 1.25; turn = 1; }
+    if (e.beam) {
+      const b = e.beam, hot = b.t > 1.1;
+      b.t += dt; b.ang += b.w * dt * (hot ? 1 : 0.25);
+      for (let i = 0; i < b.n; i++) {
+        const a = b.ang + i * TAU / b.n, c = Math.cos(a), s = Math.sin(a), f = dx * c + dy * s;
+        G.beams.push({ x: e.x, y: e.y, ang: a, len: 60 * G.s, w: hot ? 1.5 : 0.2, own: false, warn: !hot });
+        if (hot && f > 0 && Math.abs(dy * c - dx * s) < 1.5 + p.r * 0.6) damagePlayer(15 * edm());
+      }
+      if (b.t > 5) e.beam = null;
+    }
+    if (e.next <= 0) {
+      e.phase++; e.next = 3.2;
+      if (e.phase % 4 === 0) { e.beam = { ang: to + 0.9 * e.side, w: -0.42 * e.side, t: 0, n: rage ? 3 : 2 }; e.next = 5.4; ev('lock', { x: e.x, y: e.y }); }
+      else if (e.phase % 2) addGroup('drone', 6, { x: e.x, y: e.y });
+      else launchFrom(e, U.pick(['hunter', 'sam', 'cluster']), 3);
+    }
+  } else {
+    // the Wraith fades out, reappears and dives through you with a fan of darts
+    const m = e.phase % 3;
+    e.cloak = U.clamp(e.cloak + (m === 2 ? dt * 1.6 : -dt * 2.5), 0, 0.92);
+    if (e.brk > 0) { e.brk -= dt; want = to + Math.PI + e.side; } else if (dist < 6) { e.brk = 1.6; e.side = -e.side; }
+    if (m === 2) { spd = 1.6; want = to + e.side * 1.4; }
+    if (e.next <= 0) {
+      e.phase++; e.next = 2.7;
+      if (e.phase % 3 === 0) launchFrom(e, 'dart', rage ? 6 : 4);
+      else if (e.phase % 3 === 1) { launchFrom(e, 'cluster', 2); launchFrom(e, 'hunter', 2); }
+    }
+    e.fire -= dt;
+    if (e.fire <= 0 && Math.abs(U.turn(e.ang, to)) < 0.3 && dist < 26 * G.s) { e.fire = 1.6; e.burst = 8; }
+    if (e.burst > 0 && (e.gunCd -= dt) <= 0) { e.burst--; e.gunCd = 0.08; fireAt(e, e.ang, 0.07, 6); }
+  }
+  steerTo(e, want, turn, dt); fly(e, p.base * spd, dt);
+};
+const graze = (m) => {
+  G.grazes++; G.chain++; G.chainT = 2.5;
+  addCore(m.x, m.y, 1 + Math.min(4, G.chain * 0.5), true);
+  ev('graze', { x: m.x, y: m.y, n: G.chain });
+};
+const updateMissile = (m, dt) => {
+  const p = G.p, d = m.d;
+  m.age += dt; m.life -= dt;
+  if (m.lure && m.lure.dead) m.lure = null;
+  const tg = m.lure || p, dx = tg.x - m.x, dy = tg.y - m.y, dist = Math.hypot(dx, dy) || 1;
+  if (m.life > 0.35) steerTo(m, Math.atan2(dy, dx) + Math.sin(m.age * 5 + m.wob) * 0.1, d.turn * (m.lure ? 2.4 : p.stealth) * (m.age < 0.25 ? 0.3 : 1), dt);
+  fly(m, p.base * d.spd * Math.min(1, 0.45 + m.age * 1.4) * (m.life < 0.35 ? 0.6 : 1), dt);
+  if (m.life <= 0) return killMissile(m, 'fizzle');
+  if (m.lure) { if (dist < 1.1) { m.lure.dead = true; killMissile(m, 'shot'); } return; }
+  if (d.split && dist < 11 * G.s && m.age > 0.6) {
+    m.dead = true; ev('split', { x: m.x, y: m.y });
+    for (let i = 0; i < d.split; i++) addMissile('micro', m.x, m.y, m.ang + (i - (d.split - 1) / 2) * 0.42, m.owner);
+    return;
+  }
+  if (dist < d.r + p.r * 0.75) { killMissile(m, 'player'); damagePlayer(d.dmg * edm(), m.x, m.y); return; }
+  // near miss: its closest approach has just passed
+  if (!m.grazed && dist > m.near && m.near < 3.1) { m.grazed = true; graze(m); }
+  m.near = Math.min(m.near, dist);
+  if (m.age > 0.7) for (const e of G.jets) if (!e.dead && e.id !== m.owner && d2(e, m) < (e.r + d.r) ** 2) { hurtJet(e, 24 * (1 + tier())); return killMissile(m, 'clash'); }
+};
+
+// ---------------------------------------------------------------- level-ups and cards
+const gainXp = (v) => {
+  const p = G.p; p.xp += v;
+  while (p.xp >= p.xpNext) { p.xp -= p.xpNext; p.level++; p.xpNext = xpNeed(p.level); G.queued++; recalc(); p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.06); }
+};
+export const rollCards = () => {
+  const p = G.p, pool = [], w = p.weapons, s = p.passives, nw = Object.keys(w).length, ns = Object.keys(s).length;
+  for (const id in WEAPONS) {
+    if (!(id in w)) { if (nw < MAX_SLOTS) pool.push([{ kind: 'new', id }, nw < 3 ? 3.2 : 1.8]); }
+    else if (w[id] < 3) pool.push([{ kind: 'up', id }, 3]);
+    else if (w[id] === 3 && p.frame >= 1) pool.push([{ kind: 'evo', id }, 9]);
+  }
+  for (const id in PASSIVES) if (id in s ? s[id] < MAX_PASSIVE : ns < MAX_SLOTS) pool.push([{ kind: 'pas', id }, id in s ? 1.7 : 1.3]);
+  if (p.level >= 6 && !Object.keys(p.trade).length) for (const id in TRADES) pool.push([{ kind: 'trade', id }, 0.35]);
+  const out = [];
+  while (out.length < 3 && pool.length) { const c = U.weighted(pool); out.push(c); pool.splice(pool.findIndex((q) => q[0] === c), 1); }
+  while (out.length < 3) out.push({ kind: 'fix', id: 'heart' });
+  return out;
+};
+const openCards = () => { G.offer = rollCards(); G.mode = 'cards'; ev('level', {}); };
+export const reroll = () => { if (G.rerolls <= 0 || G.mode !== 'cards') return false; G.rerolls--; G.offer = rollCards(); return true; };
+export const pickCard = (i) => {
+  const c = G.offer && G.offer[i], p = G.p; if (!c) return false;
+  if (c.kind === 'new') p.weapons[c.id] = 0;
+  else if (c.kind === 'up') p.weapons[c.id]++;
+  else if (c.kind === 'evo') { p.weapons[c.id] = 4; popup('evo', { id: c.id }); ev('evo', { x: p.x, y: p.y }); G.slowmo = 0.7; }
+  else if (c.kind === 'pas') p.passives[c.id] = lvl(c.id) + 1;
+  else if (c.kind === 'trade') p.trade[c.id] = true;
+  else p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.3);
+  recalc(); G.offer = null; G.mode = 'play'; p.inv = Math.max(p.inv, 0.6);
+  if (p.level >= JET_LEVEL) setFrame(1);
+  return true;
+};
+
+// ---------------------------------------------------------------- frame update. steer: {x,y} direction, or null to fly straight
+const sweep = (list) => { let j = 0; for (const o of list) if (!o.dead) list[j++] = o; list.length = j; };
+export const update = (dt, steer) => {
+  if (G.mode !== 'play' || dt <= 0) return;
+  const p = G.p, ms = G.missiles;
+  G.t += dt; p.inv -= dt; p.hurtT -= dt; G.shake = Math.max(0, G.shake - dt * 1.9); G.slowmo = Math.max(0, G.slowmo - dt * 2);
+  if (G.chainT > 0 && (G.chainT -= dt) <= 0) G.chain = 0;
+  for (const q of G.popups) q.t += dt;
+  if (G.popups.length && G.popups[0].t >= G.popups[0].dur) G.popups.length = 0;
+  if (p.regen) p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
+  // flight: smooth roll-in, faster on the straight, slower in hard turns
+  let wantAv = 0;
+  if (steer && (steer.x || steer.y)) { p.moved = true; wantAv = U.clamp(U.turn(p.ang, Math.atan2(steer.y, steer.x)) * 7, -p.turn, p.turn); }
+  p.av += (wantAv - p.av) * (1 - Math.exp(-13 * dt));
+  p.ang += p.av * dt;
+  p.spd += (p.speed * (1.1 - 0.2 * Math.abs(p.av) / p.turn) - p.spd) * (1 - Math.exp(-3 * dt));
+  p.vx = Math.cos(p.ang) * p.spd; p.vy = Math.sin(p.ang) * p.spd;
+  p.x += p.vx * dt; p.y += p.vy * dt;
+
+  G.beams.length = 0; p.burnOn = false;
+  director(dt);
+  for (const id in p.weapons) W[id](dt, p.weapons[id]);
+  for (let i = 0, n = G.jets.length; i < n && G.mode === 'play'; i++) if (!G.jets[i].dead) updateJet(G.jets[i], dt);
+  for (let i = 0, n = ms.length; i < n && G.mode === 'play'; i++) if (!ms[i].dead) updateMissile(ms[i], dt);
+  // missiles that cross paths destroy each other: the reward for weaving
+  for (let i = 0; i < ms.length; i++) {
+    const a = ms[i]; if (a.dead || a.age < 0.8) continue;
+    for (let j = i + 1; j < ms.length; j++) { const b = ms[j]; if (!b.dead && b.age >= 0.8 && d2(a, b) < 0.9) { killMissile(a, 'clash'); killMissile(b, 'clash'); ev('clash', { x: a.x, y: a.y }); break; } }
+  }
+  for (const b of G.pb) {
+    b.x += b.vx * dt; b.y += b.vy * dt; if ((b.life -= dt) <= 0) { b.dead = true; continue; }
+    const land = (t) => {
+      if (b.hit === t) return;
+      hurtAny(t, b.dmg); ev('spark', { x: b.x, y: b.y, ang: b.ang });
+      if (b.boom) blast(b.x, b.y, b.boom, b.dmg * 0.5);
+      if (b.pierce > 0) { b.pierce--; b.hit = t; } else b.dead = true;
+    };
+    for (const e of G.jets) if (!b.dead && !e.dead && d2(b, e) < (e.r + 0.5) ** 2) land(e);
+    for (const m of ms) if (!b.dead && !m.dead && d2(b, m) < (m.d.r + 0.55) ** 2) land(m);
+  }
+  for (const b of G.eb) {
+    b.x += b.vx * dt; b.y += b.vy * dt;
+    if ((b.life -= dt) <= 0) b.dead = true;
+    else if (d2(b, p) < (p.r * 0.7) ** 2) { b.dead = true; damagePlayer(b.dmg, b.x, b.y); }
+  }
+  for (const r of G.rockets) {
+    r.age += dt; r.life -= dt;
+    if (!r.tgt || r.tgt.dead) r.tgt = nearestThreat(r.x, r.y, 30 * G.s);
+    if (r.tgt) r.ang += U.clamp(U.turn(r.ang, Math.atan2(r.tgt.y - r.y, r.tgt.x - r.x)), -5.5 * dt, 5.5 * dt);
+    fly(r, p.base * (1.2 + Math.min(1.1, r.age * 1.6)), dt);
+    if (r.life <= 0 || (r.tgt && d2(r, r.tgt) < ((r.tgt.r || 0.6) + 0.7) ** 2)) { r.dead = true; blast(r.x, r.y, r.blast, r.dmg); }
+  }
+  for (const f of G.flares) {
+    const k = Math.exp(-1.5 * dt);
+    f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= k; f.vy *= k; if (f.life <= 0) f.dead = true;
+    if (f.hot && !f.dead) for (const e of G.jets) if (!e.dead && d2(e, f) < (e.r + 1) ** 2) { hurtJet(e, f.hot); f.dead = true; ev('boom', { x: f.x, y: f.y, r: 1.2 }); break; }
+  }
+  for (const m of G.mines) {
+    const k = Math.exp(-2 * dt);
+    m.t += dt; m.x += m.vx * dt; m.y += m.vy * dt; m.vx *= k; m.vy *= k;
+    if (m.t > m.life) m.dead = true;
+    else if (m.t > 0.35 && nearestThreat(m.x, m.y, m.r * 0.62)) { m.dead = true; blast(m.x, m.y, m.r, m.dmg); }
+  }
+  for (const f of G.fires) {
+    f.t += dt; if (f.t > f.life) { f.dead = true; continue; }
+    for (const e of G.jets) if (!e.dead && d2(e, f) < (f.r + e.r) ** 2) hurtJet(e, f.dps * dt);
+    for (const m of ms) if (!m.dead && d2(m, f) < f.r * f.r) hurtMissile(m, f.dps * dt);
+  }
+  for (const m of G.marks) {
+    m.t += dt; if (m.dead || m.t < m.delay) continue;
+    m.dead = true; ev('boom', { x: m.x, y: m.y, r: m.r * 0.6, flak: true });
+    if (d2(m, p) < (m.r + p.r * 0.4) ** 2) damagePlayer(m.dmg * edm(), m.x, m.y);
+  }
+  const far2 = (G.viewH * 2.2) ** 2;
+  for (const c of G.cores) {
+    c.t += dt; const q = d2(c, p);
+    if (q < p.magnet ** 2) c.pull = true;
+    if (c.pull) {
+      c.sp = Math.min(p.spd * 3.2, c.sp + p.spd * 5 * dt);
+      const d = Math.sqrt(q) || 1, st = Math.min(d, c.sp * dt); c.x += (p.x - c.x) / d * st; c.y += (p.y - c.y) / d * st;
+      if (d - st < p.r + 0.9) { c.dead = true; gainXp(c.v); ev('core', { x: p.x, y: p.y, v: c.v }); }
+    } else { const k = Math.exp(-3 * dt); c.x += c.vx * dt; c.y += c.vy * dt; c.vx *= k; c.vy *= k; if (q > far2) c.dead = true; }
+  }
+  for (const it of G.items) {
+    it.t += dt; const q = d2(it, p); if (q > far2 * 1.5) it.dead = true;
+    if (q > (p.r + 2) ** 2) continue;
+    it.dead = true; ev('item', { x: it.x, y: it.y, kind: it.kind });
+    if (it.kind === 'heart') p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.3);
+    else if (it.kind === 'magnet') for (const c of G.cores) c.pull = true;
+    else pulse(p.x, p.y, 26 * G.s, 40 * p.dm);
+  }
+  for (const k of ['missiles', 'jets', 'pb', 'eb', 'rockets', 'flares', 'mines', 'cores', 'items', 'marks', 'fires']) sweep(G[k]);
+  if (G.queued > 0 && G.mode === 'play') { G.queued--; openCards(); }
+};
+
+// ---------------------------------------------------------------- test pilot: dodges missiles, collects cores, turns on weak jets
+export const pilot = () => {
+  const p = G.p; let x = Math.cos(p.ang) * 0.5, y = Math.sin(p.ang) * 0.5, danger = 0;
+  for (const m of G.missiles) {
+    if (m.lure) continue;
+    const d = Math.hypot(p.x - m.x, p.y - m.y); if (d > 15 * G.s) continue;
+    // break across its nose when it is close, which is what makes it overshoot
+    const s = U.turn(m.ang, p.ang) >= 0 ? 1 : -1, a = m.ang + s * (d < 8 * G.s ? 1.75 : 1.2), w = (1 - d / (15 * G.s)) * 4;
+    x += Math.cos(a) * w; y += Math.sin(a) * w; danger += w;
+  }
+  for (const m of G.marks) { const dx = p.x + p.vx * 0.4 - m.x, dy = p.y + p.vy * 0.4 - m.y, d = Math.hypot(dx, dy) || 1; if (d < m.r * 1.6) { x += dx / d * 4; y += dy / d * 4; danger += 2; } }
+  for (const e of G.jets) { const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1; if (d < e.r + 5) { x += dx / d * 3; y += dy / d * 3; danger++; } }
+  if (danger < 2.2) {
+    let b = null, bs = 1e9;
+    for (const it of G.items) { const q = d2(it, p) * 0.2; if (q < bs) { bs = q; b = it; } }
+    for (const c of G.cores) { const a = Math.abs(U.turn(p.ang, Math.atan2(c.y - p.y, c.x - p.x))), q = d2(c, p) * (1 + a); if (q < bs) { bs = q; b = c; } }
+    const e = G.boss || nearestJet(p.x, p.y, 24 * G.s);
+    if (G.boss) {
+      // strafing passes: run in, break off before ramming, come round again
+      const q = Math.sqrt(d2(G.boss, p)), R = G.boss.r;
+      if (q < R + 8 * G.s) G.away = true; else if (q > R + 20 * G.s) G.away = false;
+      if (!G.away) b = G.boss;
+    } else if (e && p.hp > p.maxHp * 0.4 && (!b || Math.random() < 0.6)) b = e;
+    if (b) { const a = Math.atan2(b.y - p.y, b.x - p.x); x += Math.cos(a) * 1.6; y += Math.sin(a) * 1.6; }
+  }
+  return { x, y };
+};
