@@ -1,12 +1,14 @@
-// Input, menus, the frame loop, resume after a page update, and a small debug API for automated playtests.
-import { G, newRun, update, pickCard, reroll, recalc, pilot, spawnBoss, dash } from './sim.js';
-import { U, WEAPONS, PASSIVES, TRADES, MAX_PASSIVE, FRAMES, TIERS, xpNeed } from './data.js';
+// Input, hangar, menus, the frame loop, and a small debug API for automated playtests.
+import { G, setup, newRun, update, pickCard, reroll, recalc, pilot, spawnBoss, skyEvent, dash } from './sim.js';
+import { U, WEAPONS, PASSIVES, TRADES, MAX_PASSIVE, TIERS } from './data.js';
+import { PLANES, planeById, UPS, upCost, DAILY } from './planes.js';
+import * as M from './meta.js';
 import * as IC from './icons.js';
 import * as SND from './audio.js';
 import * as VW from './view.js';
 import * as HUD from './hud.js';
 
-const $ = (id) => document.getElementById(id), KEY = 'flareline:best', V = VW.V;
+const $ = (id) => document.getElementById(id), V = VW.V, S = M.S;
 const show = (id, on) => $(id).classList.toggle('hide', !on);
 const esc = (s) => String(s).replace(/[&<>"]/g, (q) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[q]));
 let paused = false, cardsAt = 0, deadT = 0, thumbs = {}, auto = false;
@@ -66,11 +68,12 @@ let shown = false;
 
 // ---------------------------------------------------------------- run flow
 const time = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-const best = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } };
+const num = (n) => Math.floor(n).toLocaleString('en-US');
 const bestHTML = (b) => (b ? `${IC.svg('crown')}<b>${time(b.t)}</b>${IC.svg('skull')}<b>${b.k}</b>` : '');
 const begin = () => {
-  SND.unlock(); newRun(); VW.reset(); V.showFrame = undefined; pendingCine = null; paused = false; shown = false; deadT = 0; taught = 0; V.teach = false; V.kick = 0;
-  for (const id of ['title', 'cards', 'pause', 'death']) show(id, false); show('tr', true);
+  if (G.mode !== 'title') M.bank(G);
+  SND.unlock(); setup.plane = S.plane; setup.ups = S.ups; newRun(); M.startRun(); VW.reset(); V.locked = false; misT = 0; pendingCine = null; paused = false; shown = false; deadT = 0; taught = 0; V.teach = false; V.kick = 0;
+  for (const id of ['title', 'cards', 'pause', 'death', 'shop', 'daily']) show(id, false); show('pauseBtn', true);
   VW.playCine('start', 1.9); V.flash = 0.8; SND.play('start');
 };
 const pause = (on) => {
@@ -81,43 +84,82 @@ const pause = (on) => {
   } else if (!on && paused) { paused = false; show('pause', false); last = 0; SND.play('click'); }
 };
 const gameOver = () => {
-  const p = G.p, prev = best(), nb = !prev || G.t > prev.t; $('deadJet').src = thumbs[FRAMES[p.frame].id].url; $('dTime').textContent = time(G.t);
+  const p = G.p, r = M.bank(G) || { got: 0, nb: false, prev: S.best }; $('deadJet').src = thumb(G.plane.id); $('dTime').textContent = time(G.t);
   $('stats').innerHTML = [['skull', G.kills], ['dodge', G.grazes], ['aam', G.stolen], ['chevrons', p.level], ['star', G.bestChain], ['crown', G.bosses]].map(([i, v]) => `<div>${IC.svg(i)}<b>${v}</b></div>`).join('');
-  if (nb) try { localStorage.setItem(KEY, JSON.stringify({ t: G.t, k: G.kills })); } catch (_) { /* storage unavailable */ }
-  $('bestLine').innerHTML = nb ? (prev ? `<span class="newbest">${IC.svg('crown')}${IC.svg('up')}</span>` : '') : bestHTML(prev);
-  show('tr', false); show('death', true); SND.play('over');
+  $('bestLine').innerHTML = r.nb ? (r.prev ? `<span class="newbest">${IC.svg('crown')}${IC.svg('up')}</span>` : '') : bestHTML(r.prev);
+  countUp(r.got); show('pauseBtn', false); show('death', true); SND.play('over');
 };
-const mute = (m) => { SND.setMuted(m); $('mute').innerHTML = IC.svg(m ? 'mute' : 'sound'); $('mute').setAttribute('aria-label', m ? 'Sound off' : 'Sound on'); };
+// the money counts up, then fills the bar of the next plane you could own
+let countId = 0;
+const countUp = (got) => {
+  const id = ++countId, t0 = performance.now(), next = M.nextPlane(), from = S.coins - got, box = $('nextPlane'); box.classList.toggle('hide', !next); if (next) { $('nextImg').src = thumb(next.id); $('nextPrice').innerHTML = money(next.price); }
+  const step = () => {
+    if (id !== countId) return; const k = Math.min(1, (performance.now() - t0 - 350) / 1300), v = got * (1 - (1 - Math.max(0, k)) ** 3); $('earned').innerHTML = '+' + money(v);
+    if (next) { const f = Math.min(1, (from + v) / next.price); $('nextBar').style.width = f * 100 + '%'; box.classList.toggle('ready', f >= 1); }
+    if (k > 0 && k < 1) SND.play('tick'); if (k < 1) requestAnimationFrame(step); else if (next && S.coins >= next.price) SND.play('mission');
+  }; step();
+};
+
+// ---------------------------------------------------------------- hangar
+const money = (n) => `${IC.svg('coin')}<b>${num(n)}</b>`, CLS = ['Classic', 'Jet', 'Elite', 'Legend'];
+const thumb = (id) => { if (!thumbs[id]) thumbs[id] = VW.thumb(id, 220, 138); return thumbs[id].url; };
+let seen = 0, hopT = 0;
+const STAT = [['engine', 'Speed', (p) => (p.spd - 0.85) / 0.62], ['agility', 'Turning', (p) => (p.turn - 2.1) / 1.65], ['armor', 'Health', (p) => p.hp / 430], ['warhead', 'Damage', (p) => p.dm / 3.5]];
+const wallet = () => { for (const e of document.querySelectorAll('.wallet')) e.innerHTML = money(S.coins); };
+const browse = (i, quiet) => {
+  seen = (i + PLANES.length) % PLANES.length; const p = PLANES[seen], own = M.owns(p.id), can = S.coins >= p.price, b = $('play'); if (own) M.select(p.id);
+  V.showPlane = p.id; V.locked = !own; hopT = 1; $('pName').textContent = p.name; $('pCls').textContent = CLS[p.cls]; $('title').dataset.cls = p.cls; $('title').classList.toggle('locked', !own);
+  $('pStats').innerHTML = STAT.map(([ic, n, f]) => `<div title="${n}" aria-label="${n}">${IC.svg(ic)}<span><i style="width:${U.clamp(f(p), 0.06, 1) * 100}%"></i></span></div>`).join('');
+  $('pPerks').innerHTML = p.tell.map(([ic, t]) => `<li title="${esc(t)}">${IC.svg(ic)}<span>${esc(t)}</span></li>`).join('');
+  b.className = 'go' + (own ? '' : can ? ' buy' : ' poor'); b.innerHTML = own ? IC.svg('play') : `${IC.svg(can ? 'coin' : 'lock')}<b>${num(p.price)}</b>`; b.setAttribute('aria-label', own ? 'Fly' : `Buy ${p.name} for ${num(p.price)}`);
+  [...$('strip').children].forEach((e, j) => { const q = PLANES[j], o = M.owns(q.id); e.className = 'sl' + (o ? '' : ' no') + (j === seen ? ' on' : '') + (!o && S.coins >= q.price ? ' can' : ''); });
+  const el = $('strip').children[seen], st = $('strip'); if (el) st.scrollTo({ left: el.offsetLeft - st.clientWidth / 2 + el.clientWidth / 2, behavior: quiet ? 'auto' : 'smooth' }); if (!quiet) SND.play('hover');
+};
+const missionHTML = (q) => `<li title="${esc(q.text)}" aria-label="${esc(`${q.text}: ${num(q.v)} of ${num(q.goal)}, pays ${num(q.pay)}`)}">${IC.svg(q.icon)}<span class="mb"><em>${num(q.v)}/${num(q.goal)}</em><span><i style="width:${q.v / q.goal * 100}%"></i></span></span><span class="pay">${money(q.pay)}</span></li>`;
+const refresh = () => { wallet(); $('missions').innerHTML = M.missions(null).map(missionHTML).join(''); const g = M.gift(); $('giftBtn').classList.toggle('dot', g.ready); $('shopBtn').classList.toggle('dot', M.canUp()); browse(seen, true); };
+const hangar = () => {
+  if (G.mode !== 'title') M.bank(G); countId++; paused = false; shown = false; pendingCine = null; deadT = 0; for (const id of ['cards', 'pause', 'death', 'shop', 'daily']) show(id, false); show('pauseBtn', false); show('title', true);
+  titleScene(); seen = Math.max(0, PLANES.findIndex((p) => p.id === S.plane)); $('titleBest').innerHTML = bestHTML(S.best); refresh();
+};
+const go = () => {
+  const p = PLANES[seen]; if (M.owns(p.id)) { M.select(p.id); begin(); return; }
+  if (M.buy(p.id)) { SND.unlock(); SND.play('buy'); V.flash = 0.9; party(); refresh(); $('title').classList.remove('new'); void $('title').offsetWidth; $('title').classList.add('new'); } else { SND.play('deny'); const b = $('play'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
+};
+const party = () => { for (let i = 0; i < 3; i++) VW.onEvent({ k: 'gift', x: G.p.x + U.rand(-3, 3), y: G.p.y + U.rand(-3, 3) }); };
+const shopHTML = () => Object.entries(UPS).map(([k, u]) => { const l = M.upLevel(k), full = l >= u.max, c = upCost(k, l); return `<button class="up${full ? ' full' : S.coins >= c ? ' can' : ''}" data-k="${k}" aria-label="${esc(`${u.name} level ${l}${full ? '' : `, next costs ${num(c)}`}`)}"><span class="ui">${IC.svg(u.icon)}</span><span class="un">${u.name}<em>+${Math.round(l * u.per * 100)}%</em></span><span class="lv">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><span class="pr">${full ? IC.svg('check') : money(c)}</span></button>`; }).join('');
+const openShop = () => { $('ups').innerHTML = shopHTML(); wallet(); show('shop', true); SND.play('click'); };
+const openGift = () => { const g = M.gift(); $('days').innerHTML = DAILY.map((v, i) => `<li class="${i < g.day || (!g.ready && i === g.day) ? 'had' : i === g.day ? 'now' : ''}">${i < g.day || (!g.ready && i === g.day) ? IC.svg('check') : IC.svg('gift')}${money(v)}</li>`).join(''); show('claim', g.ready); show('daily', true); SND.play('click'); };
+const mute = (m) => { SND.setMuted(m); if (S.muted !== m) { S.muted = m; M.save(); } $('mute').innerHTML = IC.svg(m ? 'mute' : 'sound'); $('mute').setAttribute('aria-label', m ? 'Sound off' : 'Sound on'); };
 function onKey(e) {
   if (G.mode === 'cards') { const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code]; if (n !== undefined) choose(n); if (e.code === 'KeyR') again(); return; }
   if (e.code === 'Space' || e.code.startsWith('Shift')) boost();
   if (e.code === 'KeyP' || e.code === 'Escape') pause(!paused);
   if (e.code === 'KeyM') mute(!SND.A.muted);
-  if ((e.code === 'Enter' || e.code === 'Space') && (G.mode === 'title' || !$('death').classList.contains('hide'))) begin();
+  const open = (id) => !$(id).classList.contains('hide'), hit = e.code === 'Enter' || e.code === 'Space';
+  if (e.target.closest?.('button') && hit) return; // the focused button handles it
+  if (open('shop') || open('daily')) { if (e.code === 'Escape' || hit) { show('shop', false); show('daily', false); } return; }
+  if (hit && open('death')) begin(); else if (hit && G.mode === 'title') go();
+  if (G.mode === 'title') { if (e.code === 'ArrowRight' || e.code === 'KeyD') browse(seen + 1); if (e.code === 'ArrowLeft' || e.code === 'KeyA') browse(seen - 1); }
 }
 
-// ---------------------------------------------------------------- title: a strike jet with three missiles on its tail
+// ---------------------------------------------------------------- title: your plane with three missiles on its tail
 const titleScene = () => {
-  newRun(); G.mode = 'title'; G.p.weapons = {}; V.showFrame = 2; VW.reset();
+  setup.plane = S.plane; newRun(); G.mode = 'title'; G.banked = true; G.p.weapons = {}; VW.reset();
   G.missiles = [0, 1, 2].map((i) => ({ id: 9e6 + i, kind: 'sam', x: 0, y: 0, ang: 0, av: 0, life: 99, age: 9, lure: null }));
 };
 let tt = 0;
 const titleStep = (dt) => {
-  const p = G.p; tt += dt; const prev = p.ang; p.ang = -Math.PI / 2 + Math.sin(tt * 0.7) * 0.4 + Math.sin(tt * 1.7) * 0.1; p.av = U.lerp(p.av, (p.ang - prev) / Math.max(dt, 1e-3) * 2.2, 0.15); p.spd = 27;
+  const p = G.p; tt += dt; const prev = p.ang; p.ang = -Math.PI / 2 + Math.sin(tt * 0.7) * 0.4 + Math.sin(tt * 1.7) * 0.1; p.av = U.lerp(p.av, (p.ang - prev) / Math.max(dt, 1e-3) * 2.2, 0.15); p.spd = 40;
   p.vx = Math.cos(p.ang) * 27; p.vy = Math.sin(p.ang) * 27; p.x += p.vx * dt; p.y += p.vy * dt; p.inv = 0;
   G.missiles.forEach((m, i) => { const back = 9 + i * 4.6 + Math.sin(tt * 1.3 + i) * 1.5, side = (i - 1) * 4.4 + Math.sin(tt * 1.9 + i * 2) * 1.6, c = Math.cos(p.ang), s = Math.sin(p.ang), x = p.x - c * back - s * side, y = p.y - s * back + c * side; m.ang = Math.atan2(p.y + p.vy * 0.4 - y, p.x + p.vx * 0.4 - x); m.x = x; m.y = y; });
 };
 
 // ---------------------------------------------------------------- loop
-let last = 0, pendingCine = null, taught = 0, chSeen = -1;
+let misT = 0, last = 0, pendingCine = null, taught = 0, chSeen = -1;
 const stepGame = (dt, st) => { const n = Math.max(1, Math.ceil(dt / 0.0185)); for (let i = 0; i < n && G.mode === 'play'; i++) update(dt / n, st); };
 const drain = () => {
   for (const e of G.ev) {
-    if (e.k === 'tier') {
-      if (e.frame > 1 && G.popups[0] && G.popups[0].kind === 'frame') { pendingCine = { e, t: 1.5 }; V.showFrame = e.frame - 1; } // let the boss finish exploding first
-      else if (G.popups[0] && G.popups[0].kind === 'frame') { VW.onEvent(e); SND.play('tier'); } else SND.play('evo');
-      continue;
-    }
+    if (e.k === 'tier') { pendingCine = { e, t: 1.5 }; continue; } // let the boss finish exploding first
     VW.onEvent(e); SND.play(e.k, e);
   }
   G.ev.length = 0;
@@ -130,7 +172,7 @@ const tick = (rdt) => {
   if (paused) dt = 0;
   if (G.mode === 'title') titleStep(dt);
   else if (G.mode === 'play' && !paused) {
-    if (pendingCine && (pendingCine.t -= rdt) <= 0) { const q = pendingCine; pendingCine = null; V.showFrame = undefined; VW.onEvent(q.e); SND.play('tier'); }
+    if (pendingCine && (pendingCine.t -= rdt) <= 0) { const q = pendingCine; pendingCine = null; VW.onEvent(q.e); SND.play('tier'); }
     const cine = V.cine && V.cine.kind === 'frame';
     dt *= cine ? 0.1 + 0.9 * Math.max(0, 1 - (V.mix ?? 1)) ** 3 : G.slowmo > 0 ? 0.32 : 1; if (cine) G.slowmo = 0;
     // the first time missiles are on you, time slows so you can see the way out
@@ -138,6 +180,7 @@ const tick = (rdt) => {
     stepGame(dt, V.cinematic ? null : steer());
   } else if (G.mode === 'cards') dt = 0;
   else if (G.mode === 'dead' && !paused) { dt *= 0.45; G.shake = Math.max(0, G.shake - rdt); if ((deadT += rdt) > 1.7 && deadT < 90) { deadT = 99; gameOver(); } for (const m of G.missiles) { m.x += Math.cos(m.ang) * 20 * dt; m.y += Math.sin(m.ang) * 20 * dt; } for (const e of G.jets) { e.x += Math.cos(e.ang) * 18 * dt; e.y += Math.sin(e.ang) * 18 * dt; } }
+  if (G.mode === 'play' && (misT += rdt) > 0.4) { misT = 0; for (const q of M.check(G)) { HUD.toast(q); SND.play('mission'); } }
   drain();
   if (G.mode === 'cards' && !shown) { shown = true; renderCards(); show('cards', true); }
   const struck = VW.draw(dt, rdt); if (struck) SND.play('thunder');
@@ -145,45 +188,42 @@ const tick = (rdt) => {
   document.body.classList.toggle('fly', live && !!I.mouse);
   if (V.touch) { const ch = Math.floor(G.p.ch * 20); if (ch !== chSeen) { chSeen = ch; $('dash').style.setProperty('--c', Math.min(1, G.p.ch % 1 || (G.p.ch >= 1 ? 1 : 0))); $('dash').classList.toggle('off', G.p.ch < 1); } show('dash', live); }
   const p = G.p, heat = U.clamp(0.1 + G.t / 420 + (G.boss ? 0.45 : 0) + G.missiles.length * 0.02, 0, 1);
-  SND.tick(rdt, { on: live, frame: p.frame, spd: p.spd / p.base, turn: U.clamp(Math.abs(p.av) / p.turn, 0, 1), threat: live ? V.threat || 0 : 0, heat, boss: !!G.boss, slow: live && (G.slowmo > 0 || !!(V.cine && V.cine.kind === 'frame' && V.cinematic)), music: G.mode === 'title' ? 0.8 : live ? 0.6 + heat * 0.22 : G.mode === 'cards' || paused ? 0.4 : 0.3 });
-};
-
-// ---------------------------------------------------------------- resume a run after the page is updated
-const snapshot = () => { const s = { muted: SND.A.muted }; if (G.mode === 'play' || G.mode === 'cards') { const p = G.p; s.run = { t: G.t, kills: G.kills, dodged: G.dodged, grazes: G.grazes, bosses: G.bosses, won: G.won, rerolls: G.rerolls, queued: G.queued + (G.mode === 'cards' ? 1 : 0), p: { frame: p.frame, level: p.level, xp: p.xp, hp: p.hp / p.maxHp, weapons: p.weapons, passives: p.passives, trade: p.trade } }; } return s; };
-const restore = (r) => {
-  try {
-    newRun(); const { p: q, ...g } = r; Object.assign(G, g); const p = G.p; Object.assign(p, { frame: q.frame, level: q.level, xp: q.xp, xpNext: xpNeed(q.level), weapons: q.weapons, passives: q.passives, trade: q.trade, moved: true }); recalc(); p.hp = p.maxHp * U.clamp(q.hp, 0.1, 1);
-    VW.reset(); show('title', false); show('tr', true); pause(true); return true;
-  } catch (e) { console.warn('Could not resume the run', e); return false; }
+  SND.tick(rdt, { on: live, frame: (G.mode === 'title' ? planeById(V.showPlane || 'cub') : G.plane).eng, spd: p.spd / p.speed, turn: U.clamp(Math.abs(p.av) / p.turn, 0, 1), threat: live ? V.threat || 0 : 0, heat, boss: !!G.boss, slow: live && (G.slowmo > 0 || !!(V.cine && V.cine.kind === 'frame' && V.cinematic)), music: G.mode === 'title' ? 0.8 : live ? 0.6 + heat * 0.22 : G.mode === 'cards' || paused ? 0.4 : 0.3 });
 };
 
 // ---------------------------------------------------------------- boot
-const start = (data) => {
-  newRun(); G.mode = 'title';
+const start = () => {
+  M.load(); newRun(); G.mode = 'title';
   try { VW.init($('game')); } catch (e) { console.error(e); show('nogl', true); show('title', false); return; }
-  for (const t of ['prop', 'jet', 'strike', 'hyper', 'fighter', 'striker', 'drone', 'interceptor', 'gold', 'fortress', 'carrier', 'wraith']) thumbs[t] = VW.thumb(t);
+  for (const t of ['fighter', 'striker', 'drone', 'interceptor', 'gold', 'cargo', 'fortress', 'carrier', 'wraith']) thumbs[t] = VW.thumb(t);
   V.touch = matchMedia('(pointer:coarse)').matches; HUD.init($('hud'), thumbs); initInput();
   for (const el of document.querySelectorAll('[data-ic]')) el.insertAdjacentHTML('afterbegin', IC.svg(el.dataset.ic));
-  $('evo').innerHTML = FRAMES.map((f, i) => `<img alt="" src="${thumbs[f.id].url}">${i < 3 ? IC.svg('play', 'ic ar') : ''}`).join('');
-  for (const [id, f] of [['play', begin], ['again', begin], ['restart', begin], ['resume', () => pause(false)], ['pauseBtn', () => pause(!paused)], ['mute', () => { SND.unlock(); mute(!SND.A.muted); }], ['reroll', again]]) $(id).addEventListener('click', f);
+  $('strip').innerHTML = PLANES.map((p, i) => `<button class="sl" data-i="${i}" aria-label="${esc(p.name)}"><img alt=""></button>`).join('');
+  for (const [id, f] of [['play', go], ['prev', () => browse(seen - 1)], ['next', () => browse(seen + 1)], ['again', begin], ['restart', begin], ['home', hangar], ['home2', hangar], ['resume', () => pause(false)], ['pauseBtn', () => pause(!paused)], ['mute', () => { SND.unlock(); mute(!SND.A.muted); }], ['reroll', again],
+    ['nextPlane', () => { const n = M.nextPlane(); hangar(); if (n) browse(PLANES.indexOf(n)); }], ['shopBtn', openShop], ['giftBtn', openGift], ['shopX', () => { show('shop', false); refresh(); }], ['dailyX', () => show('daily', false)], ['claim', () => { if (M.claim()) { SND.play('up'); party(); openGift(); refresh(); } }]]) $(id).addEventListener('click', f);
+  $('strip').addEventListener('click', (e) => { const b = e.target.closest('.sl'); if (b) browse(+b.dataset.i); });
+  $('ups').addEventListener('click', (e) => { const b = e.target.closest('.up'); if (!b) return; if (M.buyUp(b.dataset.k)) { SND.play('up'); $('ups').innerHTML = shopHTML(); wallet(); $('ups').querySelector(`[data-k=${b.dataset.k}]`).classList.add('pop'); } else SND.play('deny'); });
   $('cardRow').addEventListener('click', (e) => { const b = e.target.closest('.card'); if (b) choose(+b.dataset.i); });
-  addEventListener('pointerover', (e) => { const b = e.target.closest?.('button'); if (b && !b.contains(e.relatedTarget)) SND.play('hover'); });
+  // swipe the plane in the hangar
+  let sx = null; $('stage').addEventListener('pointerdown', (e) => { sx = G.mode === 'title' ? e.clientX : null; }); addEventListener('pointerup', (e) => { if (sx !== null && G.mode === 'title' && Math.abs(e.clientX - sx) > 40) browse(seen + (e.clientX < sx ? 1 : -1)); sx = null; });
+  addEventListener('pointerover', (e) => { const b = e.target.closest?.('button'); if (b && e.pointerType === 'mouse' && !b.contains(e.relatedTarget)) SND.play('hover'); });
   addEventListener('pointerdown', SND.unlock); addEventListener('keydown', SND.unlock); // browsers only allow sound after the first click or key
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(true); SND.suspend(document.hidden); });
+  addEventListener('pagehide', () => { if (G.mode === 'play' || G.mode === 'cards') M.bank(G); });
   addEventListener('resize', () => { VW.resize(); if (G.p) recalc(); HUD.resize(); });
-  $('titleBest').innerHTML = bestHTML(best()); mute(!!(data && data.muted));
-  if (!(data && data.run && restore(data.run))) titleScene();
-  window.claude?.hot?.snapshot?.(snapshot); $('load').remove(); requestAnimationFrame(frame);
+  mute(!!S.muted); hangar(); $('load').remove(); requestAnimationFrame(frame);
+  // small pictures of the planes are drawn one by one so the page opens at once
+  let i = 0; const paint = () => { if (i >= PLANES.length) return; const k = (seen + i) % PLANES.length; $('strip').children[k].firstChild.src = thumb(PLANES[k].id); i++; setTimeout(paint, 30); }; setTimeout(paint, 60);
 };
 window.FL = {
   G, V, VW, SND, begin, pause, auto: (on) => { auto = on; },
   // run the rules quickly without drawing, then refresh the picture
-  skip: (sec) => { const end = G.t + sec; let n = 0, st = null, guard = 0; while (G.t < end && G.mode !== 'dead' && guard++ < 2e5) { if (G.mode === 'cards') { const b = G.offer.findIndex((o) => o.kind === 'evo'); pickCard(b >= 0 ? b : Math.floor(Math.random() * 3)); continue; } if (n++ % 8 === 0) st = pilot(); update(1 / 60, st); G.ev.length = 0; } VW.reset(); V.cine = null; V.showFrame = undefined; shown = false; show('cards', false); return FL.state(); },
+  skip: (sec) => { const end = G.t + sec; let n = 0, st = null, guard = 0; while (G.t < end && G.mode !== 'dead' && guard++ < 2e5) { if (G.mode === 'cards') { const b = G.offer.findIndex((o) => o.kind === 'evo'); pickCard(b >= 0 ? b : Math.floor(Math.random() * 3)); continue; } if (n++ % 8 === 0) st = pilot(); update(1 / 60, st); G.ev.length = 0; } VW.reset(); V.cine = null; shown = false; show('cards', false); return FL.state(); },
   tick: (n = 1, dt = 1 / 60) => { V.steady = false; for (let i = 0; i < n; i++) tick(dt); return FL.state(); },
   // freeze a moment for a screenshot: plays n drawn frames, then holds without the pause menu
   hold: (n = 60) => { paused = false; auto = true; FL.tick(n); paused = G.mode === 'play'; return FL.state(); },
-  dash, fury: () => { G.rage = 0.999; },
+  M, hangar, browse, event: skyEvent, dash, fury: () => { G.rage = 0.999; },
   boss: () => spawnBoss(TIERS[Math.min(2, G.bosses)].boss).type,
-  state: () => ({ mode: G.mode, paused, t: +G.t.toFixed(1), lv: G.p.level, frame: G.p.frame, hp: Math.round(G.p.hp), max: G.p.maxHp, kills: G.kills, dodged: G.dodged, missiles: G.missiles.length, jets: G.jets.length, boss: G.boss && G.boss.type, bosses: G.bosses, weapons: { ...G.p.weapons }, fps: Math.round(V.fps), q: V.q }),
+  state: () => ({ mode: G.mode, paused, t: +G.t.toFixed(1), lv: G.p.level, plane: G.plane.id, coins: Math.floor(G.coins), frame: G.p.frame, hp: Math.round(G.p.hp), max: G.p.maxHp, kills: G.kills, dodged: G.dodged, missiles: G.missiles.length, jets: G.jets.length, boss: G.boss && G.boss.type, bosses: G.bosses, weapons: { ...G.p.weapons }, fps: Math.round(V.fps), q: V.q }),
 };
-window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+start();

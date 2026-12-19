@@ -1,10 +1,10 @@
 // Sound engine. Everything you hear is a recording from the audio/ folder (all CC0, sources in audio/CREDITS.txt): nothing is synthesised here.
 // play(kind, event) fires one-shots; tick() drives the living layers: engines, wind, missiles on your tail, lock tone, guns, beams, rain and music.
 import { G, tier } from './sim.js';
-import { FRAMES, U } from './data.js';
+import { U } from './data.js';
 
 const DIR = 'audio/', LEAD = 0.1; // looped files are wrapped on both sides, so any stretch of the right length loops cleanly
-let ctx = null, B = null, man = null, loops = null, voices = 0, musCur = null, want = '', gate = 0, gateOn = false, gunT = 0, hb = 0, flyT = 0, coreN = 0, coreT = 0, lowHp = false, was = null;
+let ctx = null, B = null, man = null, loops = null, voices = 0, musCur = null, want = '', gate = 0, gateOn = false, gunT = 0, hb = 0, flyT = 0, coreN = 0, coreT = 0, coinN = 0, coinT = 0, lowHp = false, was = null;
 const buf = {}, peak = {}, sets = {}, last = {}, lastVar = {}, pending = {};
 export const A = { muted: false, count: {}, get ready() { return !!man && Object.keys(man).filter((k) => !k.startsWith('mus')).every((k) => buf[k]); }, get ctx() { return ctx; }, get buses() { return B; }, get loops() { return loops; }, get voices() { return voices; }, get track() { return musCur && musCur.name; } };
 
@@ -66,7 +66,7 @@ const shot = (set, o = {}) => {
 const ok = (n, gap) => { const t = ctx.currentTime; if (last[n] !== undefined && t - last[n] < gap) return false; last[n] = t; return true; };
 // place an event around the player: quieter, duller and further to the side with distance
 const at = (e, o = {}) => {
-  const p = G.p, R = FRAMES[p.frame].view; if (e.x === undefined) return o;
+  const p = G.p, R = p.view; if (e.x === undefined) return o;
   const dx = (e.x - p.x) / R, d = Math.hypot(dx, (e.y - p.y) / R), near = U.clamp(1.15 - d, 0.12, 1);
   return { ...o, g: (o.g ?? 1) * near, pan: U.clamp(dx * 1.3, -0.85, 0.85), lp: 1200 + 18000 * near * near };
 };
@@ -100,6 +100,15 @@ const S = {
   fury: () => { shot('emp', { g: 0.9, r: 0.8, pr: 1 }); shot('start', { g: 1, r: 1.15, pr: 1, v: 0 }); duck(0.2, 0.7); },
   furyend: () => shot('fizzle', { g: 0.7, r: 0.8, pr: 1 }),
   multi: (e) => { if (ok('multi', 0.3)) shot('clash', { g: 0.75, r: 1 + Math.min(0.35, e.n * 0.015), v: 0, pr: 1 }); },
+  coin: () => { if (!ok('coin', 0.05)) return; const t = ctx.currentTime; coinN = t - coinT < 0.6 ? Math.min(10, coinN + 1) : 0; coinT = t; shot('core', { g: 0.34, r: 1.5 * 2 ** (coinN / 24), v: 0.01 }); },
+  ring: (e) => { shot('core', { g: 0.8, r: 0.75 * 2 ** ([0, 2, 4, 5, 7, 9, 11, 12][e.i] / 12), v: 0, pr: 1 }); if (ok('ringw', 0.1)) shot('graze', { g: 0.5, r: 1.1, pr: 1 }); if (e.i === 7) shot('evo', { g: 0.6, r: 1.25, v: 0, pr: 1 }); },
+  spill: () => { if (ok('spill', 0.1)) shot('pick', { g: 0.7, r: 1.2, pr: 1 }); },
+  event: (e) => { if (ok('event', 1)) e.type === 'storm' ? shot('alarm', { g: 0.6, r: 1.1, pr: 1, v: 0, len: 1.6 }) : shot('item', { g: 0.8, r: 0.9, v: 0, pr: 1 }); },
+  mission: () => { if (ok('mission', 0.3)) shot('heal', { g: 0.8, ui: 1, v: 0, pr: 1 }); },
+  buy: () => { shot('tier', { g: 0.95, ui: 1, v: 0, pr: 1 }); shot('evo', { g: 0.6, ui: 1, at: 0.15, v: 0, pr: 1 }); },
+  up: () => { shot('pick', { g: 0.8, ui: 1, pr: 1 }); shot('level', { g: 0.4, ui: 1, r: 1.2, v: 0, pr: 1 }); },
+  deny: () => shot('click', { g: 0.6, ui: 1, r: 0.6, pr: 1 }),
+  tick: () => { if (ok('tickc', 0.045)) shot('core', { g: 0.2, ui: 1, r: 1.5, v: 0.03 }); },
   gold: () => { if (ok('gold', 1)) shot('item', { g: 0.75, r: 0.8, v: 0, pr: 1 }); },
   gift: () => { shot('evo', { g: 0.8, r: 1.2, v: 0, pr: 1 }); },
   core: () => { if (!ok('core', 0.045)) return; const t = ctx.currentTime; coreN = t - coreT < 0.55 ? Math.min(14, coreN + 1) : 0; coreT = t; shot('core', { g: 0.26, r: 0.75 * 2 ** ([0, 2, 4, 7, 9][coreN % 5] / 12 + ((coreN / 5) | 0)), v: 0 }); },
@@ -168,7 +177,7 @@ export const tick = (rdt, o) => {
     to(B.mus.gain, o.music, 0.3); to(B.musLP.frequency, dead ? 420 : o.on || title ? 20000 : 900, 0.12); to(B.world.frequency, o.slow ? 2600 : 20000, o.slow ? 0.05 : 0.2);
     if (musCur) to(musCur.s.playbackRate, dead ? 0.94 : 1, 0.5);
     if (!loops) return;
-    const on = o.on ? 1 : 0, R = FRAMES[p.frame].view, mix = ENG[o.frame], strain = o.turn, th = 0.84 + 0.2 * o.spd; to(B.eng.gain, on ? 0.88 : title ? 0.3 : 0, on ? 0.15 : 0.25);
+    const on = o.on ? 1 : 0, R = p.view, mix = ENG[o.frame], strain = o.turn, th = 0.84 + 0.2 * o.spd; to(B.eng.gain, on ? 0.88 : title ? 0.3 : 0, on ? 0.15 : 0.25);
     for (const k of LAYERS) lay(k, (mix[k] || 0) * (k === 'ab' && !mix.ab ? 0 : 1) * (k === 'rev' ? 0.3 + strain * 1.6 : k === 'ab' ? 0.8 + strain * 0.5 : 1), (th + strain * (o.frame ? 0.09 : 0.14)) * slow, -(p.av || 0) * 0.06);
     if (p.dash > 0 || G.fury > 0) lay('ab', 0.75, (G.fury > 0 ? 1.25 : 1.4) * slow);
     lay('wind', 0.1 + strain * 0.34 + o.frame * 0.03, (0.85 + strain * 0.4 + o.frame * 0.06) * slow); lay('rain', T === 1 ? 0.55 : 0);

@@ -1,58 +1,63 @@
 // Game rules only: no graphics, no DOM, so it can also run headless for balance tests.
 // The view reads G's lists every frame and drains G.ev (one-shot events for effects and sound).
-import { TAU, U, DASH, FURY, FRAMES, JET_LEVEL, TIERS, xpNeed, MISSILES, JETS, JET_TABLE, MISSILE_TABLE, WAVES, WEAPONS, PASSIVES, TRADES, MAX_PASSIVE, MAX_SLOTS } from './data.js';
+import { TAU, U, DASH, FURY, STAGES, AGILITY, JETS_IN, TIERS, EVENTS, EVENT_GAP, xpNeed, MISSILES, JETS, JET_TABLE, MISSILE_TABLE, WAVES, WEAPONS, PASSIVES, TRADES, MAX_PASSIVE, MAX_SLOTS } from './data.js';
+import { planeById, UPS } from './planes.js';
 
 export const G = { mode: 'title', ev: [], aspect: 16 / 9 };
 const ev = (k, o) => { if (G.ev.length < 400) G.ev.push({ k, ...o }); };
 const d2 = (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
 let uid = 1;
+// what you take into the next run: set by the hangar
+export const setup = { plane: 'cub', ups: {} };
 
 // ---------------------------------------------------------------- run setup
 export const newRun = () => {
+  const pl = planeById(setup.plane), start = { gun: 0, ...(pl.perk.start || {}) };
   Object.assign(G, {
+    plane: pl, ups: { ...setup.ups }, coins: 0, golds: 0, rings: [], ringsHit: 0, furies: 0, evN: 0, banked: false,
     mode: 'play', t: 0, kills: 0, dodged: 0, grazes: 0, chain: 0, chainT: 0, bosses: 0, won: false, god: false,
     missiles: [], jets: [], pb: [], eb: [], rockets: [], flares: [], mines: [], cores: [], items: [], marks: [], fires: [], beams: [], drones: [],
     boss: null, popups: [], offer: null, rerolls: 2, queued: 0, slowmo: 0, shake: 0, rage: 0, fury: 0, stolen: 0, multi: 0, multiT: 0, bestChain: 0, script: 0,
-    dir: { missile: 9, credit: 0, core: 1, wave: 45, item: 16, flak: 12, calm: 0, gold: 24, tok: 1 },
+    dir: { missile: 13.5, credit: 1, core: 1, event: 23, item: 16, flak: 12, calm: 0, gold: 46, tok: 1 },
     p: {
-      x: 0, y: 0, ang: -Math.PI / 2, av: 0, spd: FRAMES[0].speed, vx: 0, vy: 0, frame: 0, hp: 100, maxHp: 100, level: 1, xp: 0, xpNext: xpNeed(1),
-      inv: 2, hurtT: 0, weapons: { gun: 0 }, passives: {}, trade: {}, cd: {}, las: { on: 0, ang: 0 }, moved: false, burnOn: false, burnR: 0, dash: 0, ch: DASH.charges, chMax: DASH.charges, dashes: 0,
+      x: 0, y: 0, ang: -Math.PI / 2, av: 0, spd: STAGES[0].speed, vx: 0, vy: 0, frame: 0, hp: 100, maxHp: 100, level: 1, xp: 0, xpNext: xpNeed(1),
+      inv: 2, hurtT: 0, weapons: start, passives: {}, trade: {}, cd: {}, las: { on: 0, ang: 0 }, moved: false, burnOn: false, burnR: 0, dash: 0, ch: DASH.charges, chMax: DASH.charges, dashes: 0,
     },
   });
   G.ev.length = 0;
   recalc();
-  G.p.hp = G.p.maxHp;
+  G.p.hp = G.p.maxHp; G.p.ch = G.p.chMax;
   return G;
 };
 export const tier = () => Math.min(2, G.bosses);
 const lvl = (id) => G.p.passives[id] || 0;
 export const recalc = () => {
-  const p = G.p, f = FRAMES[p.frame], tr = p.trade, old = p.maxHp;
-  p.r = f.r;
+  const p = G.p, f = STAGES[p.frame], pl = G.plane, k = pl.perk, up = (id) => 1 + (G.ups[id] || 0) * UPS[id].per, tr = p.trade, old = p.maxHp;
+  p.r = 1.15 + pl.cls * 0.1; p.view = f.view;
   p.base = f.speed;
-  p.speed = f.speed * (1 + 0.06 * lvl('engine')) * (tr.redline ? 1.2 : 1) * (G.fury > 0 ? 1.25 : 1);
-  p.turn = f.turn * (1 + 0.08 * lvl('agility')) * (tr.redline ? 1.2 : 1) * (tr.heavy ? 0.9 : 1);
-  p.maxHp = Math.round((f.hp + (p.level - 1) * 3) * (tr.redline ? 0.75 : 1) * (tr.heavy ? 1.6 : 1));
+  p.speed = f.speed * pl.spd * (1 + 0.06 * lvl('engine')) * (tr.redline ? 1.2 : 1) * (G.fury > 0 ? 1.25 : 1);
+  p.turn = pl.turn * AGILITY * (1 + 0.04 * p.frame) * (1 + 0.08 * lvl('agility')) * (tr.redline ? 1.2 : 1) * (tr.heavy ? 0.9 : 1);
+  p.maxHp = Math.round((pl.hp * up('hull') + p.frame * 25 + (p.level - 1) * 3) * (tr.redline ? 0.75 : 1) * (tr.heavy ? 1.6 : 1));
   if (p.maxHp > old) p.hp += p.maxHp - old;
   p.hp = Math.min(p.hp, p.maxHp);
-  p.taken = (1 - 0.07 * lvl('armor')) * (tr.glass ? 1.25 : 1);
-  p.regen = 0.5 * lvl('repair');
+  p.taken = (k.taken || 1) * (1 - 0.07 * lvl('armor')) * (tr.glass ? 1.25 : 1);
+  p.regen = 0.5 * lvl('repair') + (k.heal || 0); p.coin = (k.coin || 1) * up('income') * (1 + pl.cls * 0.9); p.reach = DASH.reach * (k.reach || 1); p.dashRate = (k.regen || 1) * up('dash'); p.rage = k.fury || 1;
   G.s = f.view / 66;
-  p.magnet = 6.5 * (1 + 0.3 * lvl('magnet')) * G.s * (G.fury > 0 ? 2.5 : 1);
-  p.chMax = DASH.charges + (p.frame >= 2 ? 1 : 0);
+  p.magnet = 7 * (k.magnet || 1) * up('magnet') * (1 + 0.3 * lvl('magnet')) * G.s * (G.fury > 0 ? 2.5 : 1);
+  p.chMax = DASH.charges + (k.ch || 0);
   p.cdm = 1 - 0.08 * lvl('reload');
-  p.dm = (1 + 0.12 * lvl('warhead')) * (tr.glass ? 1.4 : 1) * (1 + 0.25 * p.frame) * (G.fury > 0 ? 1.6 : 1);
-  p.stealth = 1 - 0.06 * lvl('stealth');
-  p.mach = f.mach * (p.speed / f.speed);
+  p.dm = pl.dm * up('power') * (1 + 0.12 * lvl('warhead')) * (tr.glass ? 1.4 : 1) * (1 + 0.25 * p.frame) * (G.fury > 0 ? 1.6 : 1);
+  p.stealth = (k.stealth || 1) * (1 - 0.06 * lvl('stealth'));
+  p.mach = [0.55, 1.05, 1.5, 2.1][pl.cls] * f.mach * (p.speed / f.speed);
   // a tall phone sees further up and down; a phone on its side is short, so it zooms in a little to keep aircraft readable
   G.viewH = f.view * (G.aspect < 1 ? 1.45 : G.short ? 0.86 : 1);
   G.viewW = G.viewH * G.aspect;
 };
 // One call-out at a time; boss and upgrade call-outs are never replaced by small ones.
-const BIG = { boss: 1, frame: 1, evo: 1, win: 1, fury: 1 };
+const BIG = { boss: 1, frame: 1, evo: 1, win: 1, fury: 1, event: 1 };
 const popup = (kind, o = {}) => {
   if (!BIG[kind] && G.popups.some((q) => BIG[q.kind])) return;
-  G.popups.length = 0; G.popups.push({ kind, t: 0, dur: kind === 'fury' ? 1.5 : BIG[kind] ? 2.8 : kind === 'multi' || kind === 'steal' ? 1.1 : 1.8, ...o });
+  G.popups.length = 0; G.popups.push({ kind, t: 0, dur: kind === 'fury' || kind === 'event' ? 1.6 : BIG[kind] ? 2.8 : kind === 'multi' || kind === 'steal' ? 1.1 : 1.8, ...o });
 };
 
 // ---------------------------------------------------------------- spawning
@@ -69,7 +74,7 @@ export const addMissile = (kind, x, y, ang, owner = 0) => {
   return m;
 };
 export const addJet = (type, x, y) => {
-  const d = JETS[type], p = G.p, hp = d.hp * (d.boss ? 1 : (1 + G.t / 190 + late()) * (1 + tier() * 0.6));
+  const d = JETS[type], p = G.p, hp = d.hp * (d.boss ? foe(0.85) : foe(0.55) * (1 + G.t / 190 + late()) * (1 + tier() * 0.6));
   const e = {
     id: uid++, type, d, x, y, ang: Math.atan2(p.y - y, p.x - x), av: 0, hp, max: hp, r: d.r, fire: U.rand(1, 2.5), burst: 0, gunCd: 0,
     launch: d.launch ? U.rand(1.5, d.launch.cd) : 0, lock: 0, brk: 0, stun: 0, flash: 0, side: Math.random() < 0.5 ? -1 : 1, t: 0, cloak: 0, dead: false,
@@ -94,12 +99,27 @@ const addCore = (x, y, v = 1, pull = false) => {
   if (G.cores.length > 320) { U.pick(G.cores).v += v; return; }
   G.cores.push({ x, y, v, vx: U.rand(-4, 4), vy: U.rand(-4, 4), pull, sp: 0, t: 0, dead: false });
 };
+// money: gold coins that fly to you like the cores do
+export const addCoins = (x, y, n, v, spread, pull = false) => {
+  for (let i = 0; i < n; i++) { const a = U.rand(TAU), r = Math.sqrt(Math.random()) * spread; addCore(x + Math.cos(a) * r, y + Math.sin(a) * r, v, pull); G.cores[G.cores.length - 1].coin = true; }
+};
 const burstCores = (x, y, xp, spread) => {
   const n = Math.min(24, Math.max(1, Math.round(xp)));
   for (let i = 0; i < n; i++) { const a = U.rand(TAU), r = Math.sqrt(Math.random()) * spread; addCore(x + Math.cos(a) * r, y + Math.sin(a) * r, xp / n); }
 };
 
 // ---------------------------------------------------------------- director
+// Missile attack patterns. trail: a pack on your tail. pincer: two packs from both sides, weave so they collide.
+// wall: a line from the front. ring: from everywhere at once, dash out.
+const volley = (shape, n, kind) => {
+  const p = G.p, bias = U.rand(TAU), R = 0.5 * Math.hypot(G.viewW, G.viewH) + 4;
+  for (let i = 0; i < n; i++) {
+    const k = i - (n - 1) / 2; let b, r = R, sx = 0;
+    if (shape === 'trail') b = p.ang + Math.PI + k * 0.13; else if (shape === 'pincer') { b = p.ang + (i % 2 ? 1 : -1) * 1.9 + (i >> 1) * 0.12; } else if (shape === 'ring') b = bias + i / n * TAU; else { b = p.ang; sx = k * 7 * G.s; }
+    if (shape === 'trail') r = G.viewH * 0.6 + (i % 2) * 4;
+    const x = p.x + Math.cos(b) * r - Math.sin(p.ang) * sx, y = p.y + Math.sin(b) * r + Math.cos(p.ang) * sx; addMissile(kind, x, y, Math.atan2(p.y - y, p.x - x)).pack = shape !== 'pincer' && shape !== 'ring';
+  }
+};
 const director = (dt) => {
   const d = G.dir, p = G.p, T = tier(), t = G.t;
   // curved lines of cores to fly through: always something to steer toward
@@ -120,40 +140,30 @@ const director = (dt) => {
     G.items.push({ kind: p.hp < p.maxHp * 0.6 ? 'heart' : U.pick(['heart', 'magnet', 'emp']), x: U.lerp(p.x, pt.x, 0.75), y: U.lerp(p.y, pt.y, 0.75), t: 0, dead: false });
   }
   if (d.calm > 0) { d.calm -= dt; return; }
-  // the opening is staged: an easy squadron to blow apart, then missiles on your tail to steal, then more squadrons
-  if (G.script < 4 && t > [0.8, 4.2, 7, 11][G.script]) {
-    const k = G.script++, pt = edge(0);
-    if (k === 1) for (let i = 0; i < 4; i++) { const b = p.ang + Math.PI + (i - 1.5) * 0.16, q = { x: p.x + Math.cos(b) * G.viewH * 0.52, y: p.y + Math.sin(b) * G.viewH * 0.52 }; addMissile('sam', q.x, q.y, Math.atan2(p.y - q.y, p.x - q.x)).pack = true; }
-    else addGroup(k === 2 ? 'drone' : 'fighter', [5, 0, 8, 7][k], pt);
-  }
+  // the opening is staged: missile packs only, from easy to wild
+  if (G.script < 4 && t > [0.6, 3.6, 7, 10.5][G.script]) { const k = G.script++; volley(['trail', 'trail', 'pincer', 'wall'][k], [3, 5, 6, 7][k], 'sam'); }
   d.tok = Math.min(2 + T, d.tok + dt * (0.55 + T * 0.5 + t * 0.0012));
   // a golden jet runs from you: shoot it down for a free upgrade
   if (!G.boss && (d.gold -= dt) <= 0) { d.gold = U.rand(38, 50); const pt = edge(0), e = addJet('gold', pt.x, pt.y); e.ang = p.ang; e.left = 16; popup('gold', { type: 'gold' }); ev('gold', {}); }
   // missiles from beyond the screen edge
-  d.missile -= dt;
+  d.missile -= dt * (G.missiles.length < 2 && t > 12 ? 2.2 : 1); // no empty sky: the next pack hurries when you have cleared this one
   if (d.missile <= 0) {
-    d.missile = Math.max(1.2, 4 - t * 0.006) * U.rand(0.8, 1.2) * (G.boss ? 1.7 : 1);
-    const cap = Math.min(34, 5 + t * 0.04 + T * 5), n = Math.min(2 + Math.floor(Math.random() * (1.6 + t / 70)), 8);
-    const kind = U.weighted(MISSILE_TABLE[T]), bias = U.rand(TAU);
-    for (let i = 0; i < n && G.missiles.length < cap; i++) {
-      const pt = edge(bias + i * 0.12);
-      addMissile(kind, pt.x, pt.y, Math.atan2(p.y - pt.y, p.x - pt.x));
-    }
+    d.missile = Math.max(1.2, 2.7 - t * 0.004) * U.rand(0.8, 1.2) * (G.boss ? 1.7 : 1);
+    const cap = Math.min(38, 10 + t * 0.06 + T * 5), n = Math.min(3 + Math.floor(Math.random() * (2.6 + t / 60)), 10, cap - G.missiles.length);
+    if (n > 0) volley(U.weighted([['trail', 4], ['pincer', 3], ['wall', 3], ['ring', t > 50 ? 1.6 : 0]]), n, U.weighted(MISSILE_TABLE[T]));
   }
-  // enemy jets join after the first volleys
-  if (t > 13) {
-    const cap = Math.min(54, 12 + t * 0.075 + T * 5) * (G.boss ? 0.5 : 1);
-    d.credit = Math.min(14, d.credit + dt * (1 + t * 0.0075) * (G.boss ? 0.4 : 1));
-    for (let g = 0; g < 4 && G.jets.length < cap; g++) {
-      const type = U.weighted(JET_TABLE[T]), def = JETS[type], n = def.group || 1;
+  // enemy planes: first one, then a second, then more and more
+  const x = t - JETS_IN.from;
+  if (x > 0) {
+    const slow = 1 + x / JETS_IN.every + (x / JETS_IN.ramp) ** 2, cap = Math.min(54, 12 + t * 0.075 + T * 5, slow) * (G.boss ? 0.5 : 1), early = Math.min(1, x / 260);
+    d.credit = Math.min(14, d.credit + dt * (0.1 + 0.9 * early * early) * (1 + t * 0.0075) * (G.boss ? 0.4 : 1));
+    for (let g = 0; g < 4 && G.jets.length + 1 <= cap; g++) {
+      const type = x < 25 ? 'fighter' : U.weighted(JET_TABLE[T]), def = JETS[type], n = Math.max(1, Math.min(def.group || 1, Math.floor(cap - G.jets.length), 1 + Math.floor(x / 34)));
       if (d.credit < def.cost * n) break;
       d.credit -= def.cost * n; addGroup(type, n, edge(U.rand(-1, 1))); // ahead of you, so you meet them head-on
     }
   }
-  if (!G.boss) {
-    d.wave -= dt;
-    if (d.wave <= 0) { d.wave = 45; const w = WAVES[T]; popup('wave', w); for (let i = 0; i < 2; i++) addGroup(w.type, w.n >> 1, edge(i ? 0.55 : -0.55)); ev('wave', {}); }
-  }
+  if (!G.boss && (d.event -= dt) <= 0) { d.event = EVENT_GAP; skyEvent(EVENTS[G.evN++ % EVENTS.length]); }
   // flak from the ground in the later tiers: marked circles ahead of you
   if (T >= 1 && (d.flak -= dt) <= 0) {
     d.flak = U.rand(5, 8) / T;
@@ -166,9 +176,28 @@ const director = (dt) => {
   if (g && !G.boss && p.level >= g.last) spawnBoss(g.boss);
 };
 
+// Set pieces: a ring run, a missile storm to steal, a money plane, an enemy wave.
+export const skyEvent = (kind) => {
+  const p = G.p, T = tier();
+  if (kind === 'wave') { const q = WAVES[T], w = { type: q.type, n: Math.max(6, Math.round(q.n * Math.min(1, G.t / 220))) }; popup('wave', w); for (let i = 0; i < 2; i++) addGroup(w.type, w.n >> 1, edge(i ? 0.55 : -0.55)); ev('wave', {}); return; }
+  popup('event', { type: kind }); ev('event', { type: kind });
+  if (kind === 'rings') {
+    const gap = 15 * G.s, bend = U.rand(0.16, 0.3) * (Math.random() < 0.5 ? -1 : 1); let a = p.ang, x = p.x + p.vx * 1.1, y = p.y + p.vy * 1.1; G.rings.length = 0;
+    for (let i = 0; i < 8; i++) { x += Math.cos(a) * gap; y += Math.sin(a) * gap; a += i < 4 ? bend : -bend * 1.3; G.rings.push({ x, y, ang: a, i, t: 0, r: 4.6 * G.s, dead: false }); }
+  } else if (kind === 'storm') {
+    // they come from behind in one fan, and you get your dashes back to take them all
+    p.ch = p.chMax; const n = 14 + T * 3 + Math.min(8, G.t / 60 | 0), R = G.viewH * 0.72;
+    for (let i = 0; i < n; i++) { const b = p.ang + Math.PI + (i - (n - 1) / 2) * 0.11, r = R + (i % 3) * 4, x = p.x + Math.cos(b) * r, y = p.y + Math.sin(b) * r, m = addMissile(i % 4 === 3 && T ? 'hunter' : 'sam', x, y, Math.atan2(p.y - y, p.x - x)); m.pack = true; }
+  } else if (kind === 'cargo') {
+    const pt = edge(U.rand(-0.3, 0.3)), e = addJet('cargo', pt.x, pt.y); e.ang = p.ang + e.side * 0.5; e.left = 24; e.spill = 0.85; if (G.t > 100) addGroup('fighter', 3, edge(0));
+  }
+};
+
 // ---------------------------------------------------------------- damage
-const late = () => Math.max(0, G.t - 420) / 150; // long runs keep getting harder
-const edm = () => 1 + tier() * 0.42 + G.t / 900 + late() * 0.5; // enemy damage grows with the tier
+const late = () => { const x = Math.max(0, G.t - 330) / 110; return x + x * x * 0.7; }; // long runs keep getting harder, then much harder
+// better planes meet better enemies: they catch up with part of your power, never all of it
+const foe = (k) => (G.plane.dm * (1 + (G.ups.power || 0) * UPS.power.per)) ** k;
+const edm = () => (G.plane.hp * (1 + (G.ups.hull || 0) * UPS.hull.per) / 100) ** 0.6 * (1 + tier() * 0.42 + G.t / 900 + late() * 0.5); // enemy damage grows with the tier
 export const damagePlayer = (d, x, y) => {
   const p = G.p;
   if (G.mode !== 'play' || G.god || p.inv > 0 || p.dash > 0 || G.fury > 0) return false;
@@ -194,6 +223,7 @@ export const hurtMissile = (m, d) => { m.hp -= d; if (m.hp <= 0) killMissile(m, 
 export const hurtJet = (e, d) => {
   if (e.dead) return;
   e.hp -= d; e.flash = 0.08;
+  while (e.spill > 0 && e.hp < e.max * e.spill) { e.spill -= 0.15; addCoins(e.x, e.y, 3, 1 + tier(), 4); ev('spill', { x: e.x, y: e.y }); }
   if (e.hp <= 0) killJet(e);
 };
 const killJet = (e) => {
@@ -202,9 +232,11 @@ const killJet = (e) => {
   ev('boom', { x: e.x, y: e.y, r: big ? 9 : 1.6 + e.r, jet: true, boss: big, type: e.type, ang: e.ang, vx: Math.cos(e.ang) * 8, vy: Math.sin(e.ang) * 8 });
   G.shake = Math.max(G.shake, big ? 1.5 : Math.min(0.5, 0.12 + e.r * 0.08));
   burstCores(e.x, e.y, e.d.xp * (1 + tier() * 0.35) * (1 + Math.min(G.chain, 50) * 0.01), big ? 12 : 1 + e.r);
+  if (big) addCoins(e.x, e.y, 30, [2, 4, 8][tier()], 14); else if (e.type === 'gold') addCoins(e.x, e.y, 18, 1 + tier(), 6); else if (e.type === 'cargo') addCoins(e.x, e.y, 16, 1 + tier(), 6);
+  else if (Math.random() < 0.16 + e.d.xp * 0.1) addCoins(e.x, e.y, 1 + (e.d.xp > 8 ? 4 : 0), 1 + tier(), 1.5);
   // formations go up together
   if (!big) for (const o of G.jets) if (!o.dead && !o.d.boss && d2(o, e) < (3.6 + e.r + o.r) ** 2) hurtJet(o, (5 + e.r * 3) * G.p.dm);
-  if (e.type === 'gold') { G.queued++; popup('gift'); ev('gift', { x: e.x, y: e.y }); for (const c of G.cores) c.pull = true; }
+  if (e.type === 'gold') { G.golds++; G.queued++; popup('gift'); ev('gift', { x: e.x, y: e.y }); for (const c of G.cores) c.pull = true; }
   if (!big && Math.random() < 0.012) G.items.push({ kind: 'heart', x: e.x, y: e.y, t: 0, dead: false });
   if (big) bossDown();
 };
@@ -212,8 +244,8 @@ const killJet = (e) => {
 const addChain = (rage) => {
   G.chain++; G.chainT = 3.2; G.bestChain = Math.max(G.bestChain, G.chain);
   if (G.fury > 0) return;
-  G.rage += rage / (1 + G.t / 110);
-  if (G.rage >= 1) { G.rage = 0; G.fury = FURY.time; recalc(); G.slowmo = Math.max(G.slowmo, 0.5); popup('fury'); ev('fury', { x: G.p.x, y: G.p.y }); }
+  G.rage += rage * G.p.rage / (1 + G.t / 110);
+  if (G.rage >= 1) { G.rage = 0; G.furies++; G.fury = G.furyMax = FURY.time + (G.plane.perk.furyT || 0); recalc(); G.slowmo = Math.max(G.slowmo, 0.5); popup('fury'); ev('fury', { x: G.p.x, y: G.p.y }); }
 };
 // a missile changes sides and goes after the nearest enemy
 const steal = (m, used) => {
@@ -231,13 +263,13 @@ export const dash = () => {
 const bossDown = () => {
   const p = G.p;
   G.boss = null; G.bosses++; G.slowmo = 1.6;
-  Object.assign(G.dir, { calm: 5, wave: 45, credit: 0 });
+  Object.assign(G.dir, { calm: 5, event: 16, credit: 0 });
   for (const m of G.missiles) if (!m.dead) { m.dead = true; ev('boom', { x: m.x, y: m.y, r: 1.4 }); addCore(m.x, m.y, 1); }
   for (const l of [G.marks, G.eb]) for (const o of l) o.dead = true;
   for (const c of G.cores) c.pull = true;
   p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.35);
-  if (G.bosses < 3) setFrame(G.bosses + 1);
-  else { G.won = true; popup('win'); ev('tier', { x: p.x, y: p.y, frame: 3 }); }
+  if (G.bosses < 4) setFrame(G.bosses); // faster, wider, stronger
+  if (G.bosses === 3) G.won = true;
 };
 const setFrame = (i) => {
   const p = G.p; if (p.frame >= i) return;
@@ -386,6 +418,7 @@ const W = {
 
 // ---------------------------------------------------------------- enemies
 const steerTo = (o, want, rate, dt) => {
+  rate *= AGILITY;
   const s = U.clamp(U.turn(o.ang, want), -rate * dt, rate * dt);
   o.ang += s; o.av = U.lerp(o.av, s / dt, Math.min(1, dt * 6));
 };
@@ -419,6 +452,9 @@ const updateJet = (e, dt) => {
       // keeps ahead of you and weaves; catches its breath now and then so you can close in
       want = to + Math.PI + Math.sin(e.t * 1.7) * 0.9; spd = dist < 16 * G.s ? (Math.sin(e.t * 0.9) > 0.2 ? 1.12 : 0.78) : 0.6;
       if ((e.left -= dt) <= 0) spd = 2.4; if (e.left < -4) { e.dead = true; return; }
+    } else if (d.ai === 'haul') {
+      // lumbers along ahead of you, then climbs away
+      want = e.t < 1.5 ? p.ang + e.side * 0.5 : e.ang + Math.sin(e.t * 0.7) * 0.25; if (dist > 34 * G.s) want = to + e.side * 0.9; if ((e.left -= dt) <= 0) spd = 2; if (e.left < -4) { e.dead = true; return; }
     } else if (d.ai === 'cross') want = e.t < 1 ? to : to + e.side * 0.9;
     else { const l = Math.min(0.8, dist / (p.base * 2)); want = Math.atan2(dy + p.vy * l, dx + p.vx * l); }
     for (const o of G.jets) if (o !== e && !o.dead) { const q = d2(o, e); if (q < 10 && q > 0.001) want += U.clamp(U.turn(e.ang, Math.atan2(e.y - o.y, e.x - o.x)), -0.6, 0.6) * (1 - q / 10); }
@@ -438,7 +474,7 @@ const updateJet = (e, dt) => {
   // left far behind: come back in from ahead
   if (dist > 0.5 * Math.hypot(G.viewW, G.viewH) + (d.boss ? 30 : 9)) {
     if (d.boss) { const k = (1 - Math.exp(-1.5 * dt)) * 0.5; e.x += dx * k; e.y += dy * k; }
-    else if (e.type !== 'gold') { const pt = edge(U.rand(-0.9, 0.9)); e.x = pt.x; e.y = pt.y; e.ang = Math.atan2(p.y - e.y, p.x - e.x); e.warp = true; }
+    else if (e.type !== 'gold' && e.type !== 'cargo') { const pt = edge(U.rand(-0.9, 0.9)); e.x = pt.x; e.y = pt.y; e.ang = Math.atan2(p.y - e.y, p.x - e.x); e.warp = true; }
   }
   // dashing or furious, you are the weapon
   if (!e.dead && dist < e.r + p.r + 1 && (p.dash > 0 || G.fury > 0)) {
@@ -531,7 +567,7 @@ export const rollCards = () => {
   for (const id in WEAPONS) {
     if (!(id in w)) { if (nw < MAX_SLOTS) pool.push([{ kind: 'new', id }, nw < 3 ? 3.2 : 1.8]); }
     else if (w[id] < 3) pool.push([{ kind: 'up', id }, 3]);
-    else if (w[id] === 3 && p.frame >= 1) pool.push([{ kind: 'evo', id }, 9]);
+    else if (w[id] === 3) pool.push([{ kind: 'evo', id }, 9]);
   }
   for (const id in PASSIVES) if (id in s ? s[id] < MAX_PASSIVE : ns < MAX_SLOTS) pool.push([{ kind: 'pas', id }, id in s ? 1.7 : 1.3]);
   if (p.level >= 6 && !Object.keys(p.trade).length) for (const id in TRADES) pool.push([{ kind: 'trade', id }, 0.35]);
@@ -551,7 +587,6 @@ export const pickCard = (i) => {
   else if (c.kind === 'trade') p.trade[c.id] = true;
   else p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.3);
   recalc(); G.offer = null; G.mode = 'play'; p.inv = Math.max(p.inv, 0.6);
-  if (p.level >= JET_LEVEL) setFrame(1);
   return true;
 };
 
@@ -563,8 +598,8 @@ export const update = (dt, steer) => {
   G.t += dt; p.inv -= dt; p.hurtT -= dt; G.shake = Math.max(0, G.shake - dt * 1.9); G.slowmo = Math.max(0, G.slowmo - dt * 2);
   if (G.chainT > 0 && (G.chainT -= dt) <= 0) G.chain = 0;
   // dash, fury and multi-kills
-  p.ch = Math.min(p.chMax, p.ch + dt / DASH.regen * (1 + 0.08 * lvl('agility')));
-  if (p.dash > 0) { p.dash -= dt; p.haul += stealNear(DASH.reach * G.s); if (p.dash <= 0) { p.inv = Math.max(p.inv, 0.35); if (p.haul > 2) { G.slowmo = Math.max(G.slowmo, 0.3); popup('steal', { n: p.haul }); } } }
+  p.ch = Math.min(p.chMax, p.ch + dt / DASH.regen * p.dashRate * (1 + 0.08 * lvl('agility')));
+  if (p.dash > 0) { p.dash -= dt; p.haul += stealNear(p.reach * G.s); if (p.dash <= 0) { p.inv = Math.max(p.inv, 0.35); if (p.haul > 2) { G.slowmo = Math.max(G.slowmo, 0.3); popup('steal', { n: p.haul }); } } }
   if (G.fury > 0) { stealNear(5 * G.s); if ((G.fury -= dt) <= 0) { G.fury = 0; p.inv = Math.max(p.inv, 1.2); recalc(); ev('furyend', {}); } }
   if (G.multi && (G.multiT -= dt) <= 0) { if (G.multi >= 5) { popup('multi', { n: G.multi }); G.slowmo = Math.max(G.slowmo, 0.25); ev('multi', { n: G.multi }); } G.multi = 0; }
   for (const q of G.popups) q.t += dt;
@@ -573,7 +608,7 @@ export const update = (dt, steer) => {
   // flight: smooth roll-in, faster on the straight, slower in hard turns
   let wantAv = 0;
   if (steer && (steer.x || steer.y)) { p.moved = true; wantAv = U.clamp(U.turn(p.ang, Math.atan2(steer.y, steer.x)) * 7, -p.turn, p.turn) * (p.dash > 0 ? 1.6 : 1); }
-  p.av += (wantAv - p.av) * (1 - Math.exp(-13 * dt));
+  p.av += (wantAv - p.av) * (1 - Math.exp(-16 * dt));
   p.ang += p.av * dt;
   p.spd += (p.speed * (p.dash > 0 ? DASH.speed : 1.1 - 0.2 * Math.abs(p.av) / p.turn) - p.spd) * (1 - Math.exp(-(p.spd > p.speed * 1.2 ? 5 : 3) * dt));
   p.vx = Math.cos(p.ang) * p.spd; p.vy = Math.sin(p.ang) * p.spd;
@@ -640,8 +675,15 @@ export const update = (dt, steer) => {
     if (c.pull) {
       c.sp = Math.min(p.spd * 3.2, c.sp + p.spd * 5 * dt);
       const d = Math.sqrt(q) || 1, st = Math.min(d, c.sp * dt); c.x += (p.x - c.x) / d * st; c.y += (p.y - c.y) / d * st;
-      if (d - st < p.r + 0.9) { c.dead = true; gainXp(c.v); ev('core', { x: p.x, y: p.y, v: c.v }); }
+      if (d - st < p.r + 0.9) { c.dead = true; if (c.coin) { G.coins += c.v * p.coin; ev('coin', { x: p.x, y: p.y }); } else { gainXp(c.v); ev('core', { x: p.x, y: p.y, v: c.v }); } }
     } else { const k = Math.exp(-3 * dt); c.x += c.vx * dt; c.y += c.vy * dt; c.vx *= k; c.vy *= k; if (q > far2) c.dead = true; }
+  }
+  // ring run: each ring pays more than the last, a clean run refills the dash
+  for (const r of G.rings) {
+    r.t += dt; if (r.t > 16) r.dead = true;
+    if (d2(r, p) > (r.r + p.r) ** 2) continue;
+    r.dead = true; for (const q of G.rings) if (q.i < r.i) q.dead = true;
+    G.ringsHit++; addCoins(r.x, r.y, 1 + (r.i >> 1), 1 + tier(), 1, true); addChain(FURY.graze); p.spd = Math.max(p.spd, p.speed * 1.45); ev('ring', { x: r.x, y: r.y, i: r.i }); if (r.i === 7) { p.ch = p.chMax; G.slowmo = Math.max(G.slowmo, 0.25); }
   }
   for (const it of G.items) {
     it.t += dt; const q = d2(it, p); if (q > far2 * 1.5) it.dead = true;
@@ -651,7 +693,7 @@ export const update = (dt, steer) => {
     else if (it.kind === 'magnet') for (const c of G.cores) c.pull = true;
     else pulse(p.x, p.y, 26 * G.s, 40 * p.dm);
   }
-  for (const k of ['missiles', 'jets', 'pb', 'eb', 'rockets', 'flares', 'mines', 'cores', 'items', 'marks', 'fires']) sweep(G[k]);
+  for (const k of ['missiles', 'jets', 'pb', 'eb', 'rockets', 'flares', 'mines', 'cores', 'items', 'marks', 'fires', 'rings']) sweep(G[k]);
   if (G.queued > 0 && G.mode === 'play') { G.queued--; openCards(); }
 };
 
@@ -672,7 +714,8 @@ export const pilot = () => {
     let b = null, bs = 1e9;
     for (const it of G.items) { const q = d2(it, p) * 0.2; if (q < bs) { bs = q; b = it; } }
     for (const c of G.cores) { const a = Math.abs(U.turn(p.ang, Math.atan2(c.y - p.y, c.x - p.x))), q = d2(c, p) * (1 + a); if (q < bs) { bs = q; b = c; } }
-    const e = G.boss || G.jets.find((q) => q.type === 'gold') || nearestJet(p.x, p.y, 30 * G.s);
+    if (G.rings.length && !G.boss) { const r = G.rings[0]; b = r; }
+    const e = G.boss || G.jets.find((q) => q.type === 'gold' || q.type === 'cargo') || nearestJet(p.x, p.y, 30 * G.s);
     if (G.boss) {
       // strafing passes: run in, break off before ramming, come round again
       const q = Math.sqrt(d2(G.boss, p)), R = G.boss.r;

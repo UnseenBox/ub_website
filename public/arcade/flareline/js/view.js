@@ -5,26 +5,29 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { G, tier } from './sim.js';
-import { U, FRAMES, JETS } from './data.js';
+import { U, JETS } from './data.js';
+import { planeById } from './planes.js';
+import { planeModel } from './planemodels.js';
 import { MODELS, panelTexture } from './models.js';
 import { World, THEMES } from './world.js';
 import { Particles, Trails, Quads, Debris, FIRE, SPARK, SMOKE, GLOW, RING } from './fx.js';
 
 const R = Math.random, TILT = 1.13, FOV = 40;
 export const V = { W: 1, H: 1, fps: 60, q: 0, cine: null, flash: 0, hurt: 0, time: 0, theme: -1, cinematic: false };
-let ren, scene, cam, comp, bloom, fin, world, P, T, Q, deb, coreM, mineM, boomL, bossMesh, panel, pmrem;
-const fleet = {}, player = [], envs = [], wrecks = [], streaks = [];
+let ren, scene, cam, comp, bloom, fin, world, P, T, Q, deb, coreM, coinM, mineM, boomL, bossMesh, panel, pmrem;
+const fleet = {}, player = {}, envs = [], wrecks = [], streaks = [];
 const eul = new THREE.Euler(0, 0, 0, 'YZX'), quat = new THREE.Quaternion(), mtx = new THREE.Matrix4(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(), tmpC = new THREE.Color();
 const focus = new THREE.Vector3(), camA = { p: new THREE.Vector3(), l: new THREE.Vector3() }, camB = { p: new THREE.Vector3(), l: new THREE.Vector3() };
 let lead = { x: 0, y: 0 }, zoom = 46;
 
 // Metal with a coloured edge light so aircraft read clearly against any background
-const metal = (m, rim, k = 1, env = 0.85) => {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: panel, metalness: m, roughness: 0.38, envMapIntensity: env, side: THREE.DoubleSide });
+const metal = (m, rim, k = 1, env = 0.85, self = 0.12) => {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: panel, metalness: m, roughness: 0.3, envMapIntensity: env, side: THREE.DoubleSide });
+  mat.customProgramCacheKey = () => 'jet' + self;
   mat.onBeforeCompile = (s) => {
     s.uniforms.uRim = { value: new THREE.Color(rim).multiplyScalar(k * 0.5) };
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRim;')
-      .replace('#include <opaque_fragment>', 'outgoingLight += uRim * pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.02, ' + self.toFixed(2) + ') + uRim * pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6);\n#include <opaque_fragment>');
   };
   return mat;
 };
@@ -59,27 +62,27 @@ export const init = (canvas) => {
   ren.toneMapping = THREE.NoToneMapping; pmrem = new THREE.PMREMGenerator(ren);
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 9000); panel = panelTexture();
   world = new World(scene, ren); P = new Particles(scene, world.noise); T = new Trails(scene, world.noise); Q = new Quads(scene, world.noise); deb = new Debris(scene, metal(0.5, '#ff5a20', 0.6));
-  for (const f of FRAMES) { const m = MODELS[f.id], mesh = new THREE.Mesh(m.geo, metal(m.metal, '#cfeaff', [1.1, 1.3, 1.7, 2.4][player.length], 1.25)); mesh.rotation.order = 'YZX'; mesh.visible = false; scene.add(mesh); player.push(mesh); }
-  for (const t in JETS) if (!JETS[t].boss) fleet[t] = new Fleet(t, 70, '#ff3a1c', t === 'ace' ? 1.6 : 0.95);
+  for (const t in JETS) if (!JETS[t].boss) fleet[t] = new Fleet(t, 70, t === 'cargo' ? '#fff0c0' : '#ff4a7a', t === 'ace' ? 1.6 : 1);
   fleet.missile = new Fleet('missile', 140, '#ff8a50', 1); fleet.wingman = new Fleet('wingman', 6, '#bfe4ff', 1);
-  bossMesh = {}; for (const t of ['fortress', 'carrier', 'wraith']) { const m = new THREE.Mesh(MODELS[t].geo, metal(MODELS[t].metal, t === 'wraith' ? '#ff2a7a' : '#ff3a1c', t === 'wraith' ? 2 : 0.9)); m.rotation.order = 'YZX'; m.visible = false; scene.add(m); bossMesh[t] = m; }
+  bossMesh = {}; for (const t of ['fortress', 'carrier', 'wraith']) { const m = new THREE.Mesh(MODELS[t].geo, metal(MODELS[t].metal, t === 'wraith' ? '#ff2a7a' : '#ff4a7a', t === 'wraith' ? 2 : 0.9)); m.rotation.order = 'YZX'; m.visible = false; scene.add(m); bossMesh[t] = m; }
   coreM = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.34), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.6, 1.5) }), 340); coreM.frustumCulled = false; scene.add(coreM);
+  coinM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 18), new THREE.MeshStandardMaterial({ color: 0xffc21f, metalness: 0.55, roughness: 0.22, emissive: 0xff9a00, emissiveIntensity: 0.55 }), 240); coinM.frustumCulled = false; scene.add(coinM);
   mineM = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.5, 0), new THREE.MeshStandardMaterial({ color: 0x30363d, metalness: 0.8, roughness: 0.35 }), 60); mineM.frustumCulled = false; scene.add(mineM);
   boomL = new THREE.PointLight(0xff8a3a, 0, 70, 1.4); scene.add(boomL);
   for (let i = 0; i < 90; i++) streaks.push({ x: R() * 200, y: R() * 200, h: U.rand(-6, 7) });
   comp = new EffectComposer(ren, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
   comp.addPass(new RenderPass(scene, cam));
-  bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.5, 0.65, 1.0); comp.addPass(bloom);
+  bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.4, 0.55, 1.35); comp.addPass(bloom);
   fin = new ShaderPass(new THREE.ShaderMaterial({
     uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uHurt: { value: 0 }, uFlash: { value: 0 }, uSpd: { value: 0 }, uLow: { value: 0 }, uBar: { value: 0 }, uGold: { value: 0 } },
     vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform float uT,uHurt,uFlash,uSpd,uLow,uBar,uGold; varying vec2 v;
-    vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
-    void main(){ vec2 d=v-.5; float r=dot(d,d); vec3 c=vec3(0.); float k=uSpd*r*.05; float ab=.0008+r*.0035+uHurt*.006;
+    vec3 tone(vec3 c){ float s=.76,x=min(c.r,min(c.g,c.b)),o=x<.08?x-6.25*x*x:.04; c-=o; float p=max(c.r,max(c.g,c.b)); if(p<s) return c; float q=1.-s,n=1.-q*q/(p+q-s); c*=n/p; return mix(c,vec3(n),1.-1./(.15*(p-n)+1.)); } // keeps bright colours pure
+    void main(){ vec2 d=v-.5; float r=dot(d,d); vec3 c=vec3(0.); float k=uSpd*r*.05; float ab=uHurt*.006+uSpd*r*.0009;
       float j=fract(sin(dot(v,vec2(12.9898,78.233)))*43758.5453)*.5; vec2 o=d*(k*1.4+ab*1.4); vec3 s0=texture2D(tDiffuse,v-o*(j-.9)).rgb,s1=texture2D(tDiffuse,v).rgb,s2=texture2D(tDiffuse,v-o*(j+.4)).rgb; c=vec3(s0.r*.6+s1.r*.4,s0.g*.2+s1.g*.6+s2.g*.2,s1.b*.4+s2.b*.6);
-      c=c*.6+uFlash*vec3(1.,.95,.88); c=aces(c); c=pow(c,vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),.38); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.1);
-      c*=1.-r*.85; float e=smoothstep(.1,.5,r); c=mix(c,vec3(.75,.03,.02)*(.4+l),e*(uHurt+uLow*(.45+.3*sin(uT*6.)))); c+=vec3(1.,.55,.1)*e*uGold*(.5+.12*sin(uT*9.));
-      float g=fract(sin(dot(v*vec2(913.1,731.7)+fract(uT)*7.,vec2(12.9898,78.233)))*43758.5453); c+=(g-.5)*.028; c*=step(uBar*.11,v.y)*step(uBar*.11,1.-v.y); gl_FragColor=vec4(c,1.); }`,
+      c=c*.82+uFlash*vec3(1.,.97,.95); c=tone(c); c=pow(max(c,0.),vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),.22); float l=dot(c,vec3(.3,.59,.11)); c=mix(vec3(l),c,1.14);
+      c*=1.-r*.3; float e=smoothstep(.1,.5,r); c=mix(c,vec3(1.,.08,.22)*(.45+l),e*(uHurt+uLow*(.45+.3*sin(uT*6.)))); c+=vec3(1.,.55,.1)*e*uGold*(.5+.12*sin(uT*9.));
+      c*=step(uBar*.11,v.y)*step(uBar*.11,1.-v.y); gl_FragColor=vec4(c,1.); }`,
   })); comp.addPass(fin);
   resize();
 };
@@ -105,7 +108,7 @@ const explode = (x, z, r, o = {}) => {
   P.add(RING, x, y, z, 0, 0, 0, 0.35 + r * 0.06, r * 0.4, r * 3.1, 0, 0.8, 0.45, 0.2);
   for (let i = 0; i < n; i++) { const a = R() * 6.283, s = (1 + R() * 4.2) * r * 0.9; P.add(FIRE, x + Math.cos(a) * r * 0.25, y, z + Math.sin(a) * r * 0.25, vx + Math.cos(a) * s, (R() - 0.2) * s, vz + Math.sin(a) * s, 0.45 + R() * 0.5 + r * 0.05, r * 0.45, r * (0.9 + R() * 0.8), 3.4, 1, 1, 1, i * 0.006); }
   for (let i = 0; i < n * 1.3; i++) { const a = R() * 6.283, s = (9 + R() * 26) * (0.6 + r * 0.22); P.add(SPARK, x, y, z, vx + Math.cos(a) * s, (R() - 0.3) * s * 0.6, vz + Math.sin(a) * s, 0.25 + R() * 0.5, 0.1 + r * 0.02, 0.03, 2.6, 1.6, 0.75, 0.25); }
-  for (let i = 0; i < n * 0.6; i++) { const a = R() * 6.283, s = R() * 2.5 * r; const k = 0.14 + R() * 0.12; P.add(SMOKE, x, y, z, vx * 0.5 + Math.cos(a) * s, 1, vz * 0.5 + Math.sin(a) * s, 1 + R() * 1.2 + r * 0.1, r * 0.6, r * (1.5 + R()), 2.4, k, k, k * 1.1, 0.08); }
+  for (let i = 0; i < n * 0.6; i++) { const a = R() * 6.283, s = R() * 2.5 * r; const k = 0.2 + R() * 0.14; P.add(SMOKE, x, y, z, vx * 0.5 + Math.cos(a) * s, 1, vz * 0.5 + Math.sin(a) * s, 1 + R() * 1.2 + r * 0.1, r * 0.6, r * (1.5 + R()), 2.4, k, k, k * 1.1, 0.08); }
   if (r > 2) { boomL.position.set(x, y + 4, z); boomL.intensity = Math.max(boomL.intensity, 260 * r); }
   if (big) for (let i = 0; i < 16; i++) { const a = R() * 6.283, q = R() * r * 1.3, d = 0.1 + i * 0.07; for (let j = 0; j < 7; j++) { const b = R() * 6.283; P.add(FIRE, x + Math.cos(a) * q, y, z + Math.sin(a) * q, Math.cos(b) * 9, R() * 6, Math.sin(b) * 9, 0.7 + R() * 0.5, 1.4, 4.4, 2.5, 1, 1, 1, d); } P.add(RING, x + Math.cos(a) * q, y, z + Math.sin(a) * q, 0, 0, 0, 0.5, 1, 9, 0, 0.9, 0.5, 0.2, d); }
 };
@@ -137,6 +140,9 @@ const handlers = {
   ram(e) { P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.4, 1, 12, 0, 1.6, 0.9, 0.3); V.kick = Math.max(V.kick || 0, 0.5); },
   fury(e) { V.flash = 0.7; V.kick = 1.4; for (let i = 0; i < 3; i++) P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.6 + i * 0.2, 1, 45 - i * 12, 0, 1.8, 1, 0.2, i * 0.06); for (let i = 0; i < 50; i++) { const a = R() * 6.283, v = 25 + R() * 60; P.add(SPARK, e.x, 0.2, e.y, Math.cos(a) * v, R() * 10, Math.sin(a) * v, 0.5 + R() * 0.5, 0.22, 0.04, 1.6, 2.2, 1.2, 0.3); } },
   gift(e) { V.flash = 0.4; for (let i = 0; i < 60; i++) { const a = R() * 6.283, v = 8 + R() * 45; P.add(SPARK, e.x, 0.2, e.y, Math.cos(a) * v, R() * 12, Math.sin(a) * v, 0.6 + R() * 0.7, 0.22, 0.04, 1.5, 2.2, 1.4, 0.3); } P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.7, 1, 24, 0, 1.8, 1.2, 0.3); },
+  coin(e) { P.add(GLOW, e.x, 0.5, e.y, G.p.vx, 0, G.p.vy, 0.16, 1, 1.8, 0, 1.2, 0.8, 0.15); },
+  spill(e) { for (let i = 0; i < 12; i++) { const a = R() * 6.283, v = 8 + R() * 22; P.add(SPARK, e.x, 0.3, e.y, Math.cos(a) * v, R() * 8, Math.sin(a) * v, 0.5 + R() * 0.3, 0.2, 0.04, 2, 2.2, 1.5, 0.3); } },
+  ring(e) { V.kick = Math.max(V.kick || 0, 0.5); P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.45, 4, 15, 0, 1.6, 1.2, 0.3); for (let i = 0; i < 16; i++) { const a = R() * 6.283, v = 20 + R() * 25; P.add(SPARK, e.x, 0.3, e.y, G.p.vx * 0.5 + Math.cos(a) * v, 0, G.p.vy * 0.5 + Math.sin(a) * v, 0.4, 0.16, 0.03, 2, 2, 1.4, 0.3); } },
   core(e) { P.add(GLOW, e.x, 0.5, e.y, G.p.vx, 0, G.p.vy, 0.14, 0.8, 1.4, 0, 0.2, 0.9, 0.5); },
   item(e) { P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.5, 1, 9, 0, 0.4, 1.3, 0.8); },
   evo(e) { V.flash = 0.45; P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.8, 1, 26, 0, 1.6, 1, 0.3); },
@@ -154,10 +160,14 @@ const flame = (x, z, ang, n, k, len, glow, y = 0) => {
 const trailO = (r, g, b, a, w0, w1, life, add, gap) => ({ r, g, b, a, w0, w1, life, add, gap });
 const SMK = trailO(0.92, 0.9, 0.9, 0.8, 0.24, 1.25, 1.7, 0, 1.4), HJ = trailO(0.15, 0.75, 1, 0.95, 0.5, 0.06, 0.7, 1, 1.2), SMKF = trailO(0.75, 0.75, 0.78, 0.35, 0.12, 0.55, 1.1, 0, 1.1), VAP = trailO(1, 1, 1, 0.5, 0.05, 0.3, 0.9, 0.12, 0.8), EXH = trailO(1, 0.16, 0.05, 0.4, 0.22, 0.05, 0.5, 1, 1);
 
+const plane = (id) => {
+  if (player[id]) return player[id];
+  const m = planeModel(id), mesh = new THREE.Mesh(m.geo, metal(m.metal, '#e2f2ff', 1.1, 0.95, 0.5)); mesh.rotation.order = 'YZX'; mesh.visible = false; scene.add(mesh); return (player[id] = mesh);
+};
 const drawPlayer = (dt, t) => {
-  const p = G.p, i = V.showFrame ?? p.frame, f = FRAMES[i], m = MODELS[f.id], k = m.scale * (V.cinematic ? 1 : 1.35), dead = G.mode === 'dead';
-  player.forEach((o, j) => { o.visible = j === i && !dead; }); if (dead) return;
-  const o = player[i], roll = U.clamp(p.av * 0.42, -1.15, 1.15);
+  const p = G.p, id = G.mode === 'title' && V.showPlane ? V.showPlane : G.plane.id, i = planeById(id).eng, m = planeModel(id), k = m.scale * (V.cinematic ? 1 : 1.5), dead = G.mode === 'dead', o = plane(id);
+  for (const q in player) player[q].visible = q === id && !dead; if (dead) return;
+  const roll = U.clamp(p.av * 0.42, -1.15, 1.15);
   V.roll = U.lerp(V.roll || 0, roll, 1 - Math.exp(-10 * dt));
   o.position.set(p.x, 0, p.y); o.rotation.set(V.roll, -p.ang, 0); o.scale.setScalar(k);
   const c = Math.cos(p.ang), s = Math.sin(p.ang), thr = 0.75 + 0.5 * p.spd / (p.speed || 20), burn = p.burnOn;
@@ -178,7 +188,7 @@ const drawPlayer = (dt, t) => {
     const L = p.burnR * 0.5, ev = p.weapons.burn >= 4, g = ev ? [0.5, 0.5, 1.6] : [1.5, 0.5, 0.12], w = p.burnR * 0.42;
     for (let j = -1; j <= 1; j++) { const a = p.ang + j * 0.2 + Math.sin(t * 17 + j * 2) * 0.03; Q.add(4, p.x - c * 2 - Math.cos(a) * L, -0.1, p.y - s * 2 - Math.sin(a) * L, a, L, w * (j ? 0.6 : 0.9), g[0], g[1], g[2], j * 0.31 + 0.4); }
   }
-  if (m.prop) Q.add(5, p.x + c * m.prop, 0, p.y + s * m.prop, p.ang, 1.35, 1.35, 1, 1, 1, 1);
+  if (m.prop) for (const z of m.props || [0]) Q.add(5, p.x + (c * m.prop - s * z) * k, 0, p.y + (s * m.prop + c * z) * k, p.ang, 1.2 * k, 1.2 * k, 1, 1, 1, 1);
   const hard = U.clamp((Math.abs(p.av) / p.turn - 0.35) * 1.7, 0, 1), cr = Math.cos(V.roll), sr = Math.sin(V.roll);
   m.tips.forEach(([x, z], j) => T.point('w' + j, p.x + (c * x - s * z * cr) * k, -z * sr * k, p.y + (s * x + c * z * cr) * k, t, { ...VAP, a: 0.06 + hard * 0.75 }));
   if (p.inv > 0.25 && G.mode === 'play') { const a = Math.min(1, p.inv); Q.add(7, p.x, 0, p.y, 0, 3.6 * k, 3.6 * k, 0.35, 0.9, 1.6, a * (0.6 + 0.4 * Math.sin(t * 22))); }
@@ -191,7 +201,7 @@ const drawWorldObjects = (dt, t) => {
     const m = MODELS[e.type], fl = e.flash > 0 ? 5 : 1, roll = U.clamp(e.av * 0.55, -1.2, 1.2), shake = e.stun > 0 ? Math.sin(t * 40 + e.id) * 0.5 : 0;
     if (Math.abs(e.x - p.x) > far || Math.abs(e.y - p.y) > far) continue;
     const y = e.d.boss ? (e.type === 'wraith' ? 0 : -2.5) : 0, vis = 1 - e.cloak;
-    if (!e.d.boss) { Q.add(8, e.x, -1.4, e.y, 0, e.r * 3.4, e.r * 3.4, 0, 0, 0, 0.4); fleet[e.type].put(e.x, 0, e.y, e.ang, roll + shake, 0, 1.4, ...(e.type === 'gold' ? [fl * 3.4, fl * 2, fl * 0.35] : [fl])); if (e.type === 'gold') { Q.add(0, e.x, 0, e.y, 0, 7, 7, 1.2, 0.75, 0.15, 0.7 + 0.2 * Math.sin(t * 6)); if (R() < dt * 30) P.add(SPARK, e.x, 0.4, e.y, R() * 10 - 5, R() * 4, R() * 10 - 5, 0.6, 0.14, 0.03, 1.5, 2, 1.3, 0.3); } }
+    if (!e.d.boss) { Q.add(8, e.x, -1.4, e.y, 0, e.r * 3.4, e.r * 3.4, 0, 0, 0, 0.4); fleet[e.type].put(e.x, 0, e.y, e.ang, roll + shake, 0, 1.4, ...(e.type === 'gold' ? [fl * 3.4, fl * 2, fl * 0.35] : [fl])); if (e.type === 'cargo') { Q.add(7, e.x, 0.2, e.y, 0, 8 + Math.sin(t * 5) * 0.5, 8 + Math.sin(t * 5) * 0.5, 1.4, 1, 0.2, 0.8); if (R() < dt * 14) P.add(SPARK, e.x, 0.4, e.y, R() * 14 - 7, R() * 4, R() * 14 - 7, 0.6, 0.16, 0.03, 1.5, 2, 1.4, 0.3); } if (e.type === 'gold') { Q.add(0, e.x, 0, e.y, 0, 7, 7, 1.2, 0.75, 0.15, 0.7 + 0.2 * Math.sin(t * 6)); if (R() < dt * 30) P.add(SPARK, e.x, 0.4, e.y, R() * 10 - 5, R() * 4, R() * 10 - 5, 0.6, 0.14, 0.03, 1.5, 2, 1.3, 0.3); } }
     if (vis > 0.25) for (const n of m.nozzles) flame(e.x, e.y, e.ang, n, e.d.boss ? 1 : 1.3, e.d.boss ? 3.2 : e.type === 'drone' ? 1.1 : 1.7, m.glow, y);
     if (m.tips.length && !e.d.boss) T.point('j' + e.id, e.x - Math.cos(e.ang) * 2.4, 0, e.y - Math.sin(e.ang) * 2.4, t, EXH);
     if (e.type === 'wraith') m.tips.forEach(([x, z], j) => T.point('b' + j, e.x + Math.cos(e.ang) * x - Math.sin(e.ang) * z, 0, e.y + Math.sin(e.ang) * x + Math.cos(e.ang) * z, t, trailO(1, 0.1, 0.45, vis * 0.7, 0.3, 0.05, 1, 1, 1)));
@@ -223,8 +233,11 @@ const drawWorldObjects = (dt, t) => {
   for (const f of G.fires) { const k = 1 - f.t / f.life; Q.add(0, f.x, -0.3, f.y, 0, f.r * 1.5, f.r * 1.5, 0.35, 0.3, 1.3, k * 0.6); if (R() < dt * 16) P.add(FIRE, f.x + (R() - 0.5) * f.r, 0, f.y + (R() - 0.5) * f.r, 0, 1, 0, 0.5, f.r * 0.4, f.r * 0.8, 0, 0.45, 0.7, 2.4); }
   for (const m of G.marks) if (m.t > 0) Q.add(3, m.x, -0.4, m.y, 0, m.r, m.r, 1, 0.14, 0.06, m.t / m.delay);
   n = 0; quat.setFromEuler(eul.set(0.5, t * 3, 0));
-  for (const c of G.cores) { if (c.t < 0 || n >= 340) continue; const s = Math.min(1, c.t * 5) * (0.85 + Math.min(0.8, c.v * 0.12)) * G.s; coreM.setMatrixAt(n++, mtx.compose(v3.set(c.x, 0, c.y), quat, sc.setScalar(s))); Q.add(0, c.x, 0, c.y, 0, 1.25 * s, 1.25 * s, 0.1, 0.85, 0.48, 0.6); }
+  for (const c of G.cores) { if (c.t < 0 || n >= 340 || c.coin) continue; const s = Math.min(1, c.t * 5) * (0.85 + Math.min(0.8, c.v * 0.12)) * G.s; coreM.setMatrixAt(n++, mtx.compose(v3.set(c.x, 0, c.y), quat, sc.setScalar(s))); Q.add(0, c.x, 0, c.y, 0, 1.25 * s, 1.25 * s, 0.1, 0.85, 0.48, 0.6); }
   coreM.count = n; coreM.instanceMatrix.needsUpdate = true;
+  n = 0; for (const c of G.cores) { if (!c.coin || n >= 240) continue; const s = Math.min(1, c.t * 5) * G.s * 1.5; quat.setFromEuler(eul.set(Math.PI / 2 * 0.55, t * 5 + c.x, 0)); coinM.setMatrixAt(n++, mtx.compose(v3.set(c.x, 0.2, c.y), quat, sc.setScalar(s))); Q.add(0, c.x, 0, c.y, 0, 1.5 * s, 1.5 * s, 1, 0.65, 0.1, 0.5); }
+  coinM.count = n; coinM.instanceMatrix.needsUpdate = true;
+  for (const r of G.rings) { const nx = r === G.rings[0], s = r.r * 1.15 * Math.min(1, Math.max(0, r.t * 5 - r.i * 0.3)), a = nx ? 1.5 + 0.5 * Math.sin(t * 12) : 0.6; if (s <= 0) continue; for (let j = 0; j < 2; j++) Q.add(7, r.x, j * 0.4, r.y, 0, s * (1 - j * 0.13), s * (1 - j * 0.13), nx ? 1.6 : 0.5, nx ? 1.1 : 0.9, nx ? 0.25 : 1.5, a); if (nx) Q.add(0, r.x, 0, r.y, 0, s, s, 1.2, 0.8, 0.15, 0.35); }
   for (const it of G.items) { const q = it.kind === 'heart' ? [1.2, 0.25, 0.3] : it.kind === 'magnet' ? [0.3, 1.1, 0.6] : [0.3, 0.7, 1.5]; Q.add(0, it.x, 0, it.y, 0, 4.5, 4.5, ...q, 0.7); Q.add(7, it.x, 0, it.y, 0, 2.4 + Math.sin(t * 5) * 0.2, 2.4 + Math.sin(t * 5) * 0.2, ...q, 1.5); }
 };
 const drawWrecks = (dt) => {
@@ -238,10 +251,10 @@ const drawWrecks = (dt) => {
 };
 // thin air streaks (and rain in the storm) blown past the plane: cheap and it sells the speed
 const drawStreaks = (dt, t) => {
-  const p = G.p, B = G.viewH * 1.1 * Math.max(1, G.aspect * 0.75), rain = world.cur.rain, n = 16 + Math.round(rain * 70), L = 1.2 + p.spd * 0.05;
+  const p = G.p, B = G.viewH * 1.1 * Math.max(1, G.aspect * 0.75), rain = world.cur.rain * 0.6, n = 26 + Math.round(rain * 70), L = 1.2 + p.spd * 0.055;
   for (let i = 0; i < n; i++) {
     const s = streaks[i], x = p.x + ((((s.x * B / 100 - p.x) % (2 * B)) + 2 * B) % (2 * B)) - B, y = p.y + ((((s.y * B / 100 - p.y) % (2 * B)) + 2 * B) % (2 * B)) - B, w = i >= 16;
-    Q.add(1, x, s.h, y, p.ang + (w ? 0.12 : 0), w ? L * 0.7 : L * 1.6, w ? 0.028 : 0.035, w ? 0.5 : 0.9, w ? 0.65 : 0.95, 1, w ? 0.2 * rain : 0.12);
+    Q.add(1, x, s.h, y, p.ang + (w ? 0.12 : 0), w ? L * 0.7 : L * 1.6, w ? 0.028 : 0.035, w ? 0.5 : 0.9, w ? 0.65 : 0.95, 1, w ? 0.2 * rain : 0.2);
   }
 };
 
@@ -257,8 +270,9 @@ const moveCamera = (dt, rdt, t) => {
   let mix = 0; V.bar = 0;
   const cine = V.cine, small = G.aspect < 1 ? 1.5 : 1;
   if (G.mode === 'title') {
-    const a = t * 0.16, d = (13.5 + Math.sin(a * 1.3) * 1.5) * small, sd = Math.sin(a) * 6.5 + 2, h = 2.6 + Math.sin(a * 0.8 + 1) * 1.5;
-    setShot(camB, p.x + c * d - s * sd, h, p.y + s * d + c * sd, p.x - c * 3, small > 1 ? 0.5 : -0.9, p.y - s * 3); mix = 1;
+    // the hangar shot: slow turn around the front, plane held in the middle of the free space
+    const a = Math.sin(t * 0.22) * 0.75 + 0.5, low = V.H < 560 && small === 1, d = (small > 1 ? 21 : low ? 17 : 12.5), ca = Math.cos(p.ang + a), sa = Math.sin(p.ang + a), dn = small > 1 ? -1.6 : low ? -3.1 : -1.5;
+    setShot(camB, p.x + ca * d, 5.2 * (small > 1 ? 1.5 : 1), p.y + sa * d, p.x - c * 0.3, dn, p.y - s * 0.3); mix = 1;
   } else if (cine) {
     cine.t += rdt; const q = cine.t / cine.dur;
     if (cine.kind === 'start') { const d = 13 * small; setShot(camB, p.x - c * d, 4.2, p.y - s * d, p.x + c * 9, 0.4, p.y + s * 9); mix = 1 - ease((q - 0.28) / 0.72); }
@@ -274,7 +288,7 @@ const moveCamera = (dt, rdt, t) => {
 let slow = 0, warm = 0, acc = 0;
 // dt: game time step for effects (slowed in slow motion). rdt: real time.
 export const draw = (dt, rdt) => {
-  V.time += dt; const t = V.time, th = G.mode === 'title' ? 0 : tier();
+  V.time += dt; const t = V.time, th = G.mode === 'title' ? 0 : Math.min(3, G.bosses);
   if (V.theme !== th) { V.theme = th; scene.environment = envFor(th); }
   P.now = t;
   drawPlayer(dt, t); drawWorldObjects(dt, t); drawWrecks(dt); drawStreaks(dt, t);
@@ -285,7 +299,7 @@ export const draw = (dt, rdt) => {
   P.flush(t); T.flush(t, cam.position); Q.flush(t);
   boomL.intensity *= Math.exp(-7 * dt); V.flash *= Math.exp(-5 * rdt); V.hurt *= Math.exp(-3.2 * rdt);
   const u = fin.material.uniforms, p = G.p; u.uT.value = performance.now() / 1000 % 100; u.uHurt.value = V.hurt; u.uFlash.value = V.flash; u.uBar.value = V.bar || 0;
-  u.uLow.value = G.mode === 'play' && p.hp < p.maxHp * 0.3 ? 1 - p.hp / (p.maxHp * 0.3) : 0; u.uSpd.value = 0.2 + p.frame * 0.12 + (V.kick || 0) * 1.6 + (G.fury > 0 ? 0.35 : 0); u.uGold.value = U.lerp(u.uGold.value, G.mode === 'play' && G.fury > 0 ? Math.min(1, G.fury) : 0, 1 - Math.exp(-6 * rdt));
+  u.uLow.value = G.mode === 'play' && p.hp < p.maxHp * 0.3 ? 1 - p.hp / (p.maxHp * 0.3) : 0; u.uSpd.value = 0.32 + p.frame * 0.12 + (V.kick || 0) * 1.6 + (G.fury > 0 ? 0.35 : 0); u.uGold.value = U.lerp(u.uGold.value, G.mode === 'play' && G.fury > 0 ? Math.min(1, G.fury) : 0, 1 - Math.exp(-6 * rdt));
   comp.render(rdt);
   // steady slow frames lower the resolution one step; it never bounces back up
   if (V.steady && rdt > 0.001) { acc = acc ? acc * 0.95 + rdt * 0.05 : rdt; V.fps = 1 / acc; warm += rdt; if (warm > 2.5) { slow = acc > 1 / 45 ? slow + rdt : 0; if (slow > 1.5 && V.q < RATIO.length - 1) { V.q++; slow = 0; warm = 1; resize(); } } }
@@ -294,7 +308,7 @@ export const draw = (dt, rdt) => {
 export const warmUp = () => { ren.compile(scene, cam); };
 // A small picture of any aircraft, rendered from its real 3D model (used by the HUD and menus)
 export const thumb = (type, w = 320, h = 200) => {
-  const s = new THREE.Scene(), m = MODELS[type], o = new THREE.Mesh(m.geo, metal(m.metal, JETS[type] ? '#ff5a3a' : '#cfeaff', 0.7)), r = m.geo.boundingSphere.radius, cs = m.geo.boundingSphere.center;
+  const s = new THREE.Scene(), m = MODELS[type] || planeModel(type), o = new THREE.Mesh(m.geo, metal(m.metal, JETS[type] ? '#ff5a3a' : '#cfeaff', 0.7)), r = m.geo.boundingSphere.radius * (MODELS[type] ? 1 : 0.87), cs = m.geo.boundingSphere.center;
   s.environment = envFor(0); s.add(o); const l = new THREE.DirectionalLight(0xffe2bd, 4.5); l.position.set(-4, 9, 5); s.add(l);
   const k = new THREE.PerspectiveCamera(24, w / h, 0.1, 500); k.position.set(cs.x + r * 1.5, cs.y + r * 2.4, cs.z + r * 2.9); k.lookAt(cs.x, cs.y, cs.z);
   const rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.UnsignedByteType }), px = new Uint8Array(w * h * 4);

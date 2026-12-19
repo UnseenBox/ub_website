@@ -25,11 +25,12 @@ export const noiseTexture = (S = 512) => {
 export const safe = (src) => 'float pw(float a,float b){return pow(max(a,1e-5),b);} vec3 pw(vec3 a,vec3 b){return pow(max(a,vec3(1e-5)),b);}\n' + src.replace(/\bpow\(/g, 'pw(');
 const WHITE = new THREE.Color(1, 1, 1);
 const C = (h) => new THREE.Color(h);
-// One look per tier: golden-hour archipelago, city coast at night, crimson dawn far above the weather.
+// One look per stage: tropical noon, neon city night, violet sunset, arctic morning.
 export const THEMES = [
-  { deep: C('#04384f'), shallow: C('#17a0a0'), land: C('#5f8a35'), rock: C('#7d6a4c'), sand: C('#c9b48c'), sun: C('#ffb871'), sunI: 3.0, sky: C('#1f5288'), hor: C('#ec8f58'), cloudL: C('#ffe4cb'), cloudD: C('#7387a6'), cov: 0.66, city: 0, dir: [0.35, 0.62, -0.72], amb: 1.0, alt: 48, rain: 0, rim: C('#7fb8ff') },
-  { deep: C('#03091a'), shallow: C('#0a2947'), land: C('#0a111e'), rock: C('#121929'), sand: C('#1b2436'), sun: C('#8fb4ff'), sunI: 1.5, sky: C('#060e22'), hor: C('#1d3260'), cloudL: C('#5674ad'), cloudD: C('#0b1229'), cov: 0.6, city: 1, dir: [-0.4, 0.7, -0.6], amb: 0.62, alt: 62, rain: 1, rim: C('#ff8a4a') },
-  { deep: C('#1b0d22'), shallow: C('#4b2038'), land: C('#2c1826'), rock: C('#4e2c34'), sand: C('#7b4a44'), sun: C('#ff7a4a'), sunI: 3.1, sky: C('#160c34'), hor: C('#e2492f'), cloudL: C('#ff9d78'), cloudD: C('#35183a'), cov: 0.575, city: 0.15, dir: [0.1, 0.5, -0.86], amb: 0.85, alt: 100, rain: 0, rim: C('#6fa8ff') },
+  { deep: C('#0b63c4'), shallow: C('#25dccf'), land: C('#43b864'), rock: C('#8fa08f'), sand: C('#ffe6a8'), sun: C('#fff1d6'), sunI: 2.5, sky: C('#1f7dff'), hor: C('#a9dcff'), cloudL: C('#ffffff'), cloudD: C('#a3bff0'), cov: 0.675, city: 0, dir: [0.35, 0.7, -0.62], amb: 1.12, alt: 48, rain: 0, rim: C('#d5ecff') },
+  { deep: C('#150a45'), shallow: C('#4a24b0'), land: C('#20155c'), rock: C('#2c1f78'), sand: C('#45309c'), sun: C('#b79cff'), sunI: 1.7, sky: C('#12093f'), hor: C('#5b2fc4'), cloudL: C('#8d6cff'), cloudD: C('#21145c'), cov: 0.63, city: 1, dir: [-0.4, 0.7, -0.6], amb: 0.78, alt: 62, rain: 1, rim: C('#ff62cc') },
+  { deep: C('#4a1c86'), shallow: C('#e0508f'), land: C('#a8459c'), rock: C('#c0609a'), sand: C('#ffb48c'), sun: C('#ffc08a'), sunI: 2.8, sky: C('#5a35e0'), hor: C('#ff8fa8'), cloudL: C('#ffdccd'), cloudD: C('#a066d0'), cov: 0.64, city: 0.12, dir: [0.1, 0.55, -0.82], amb: 1.0, alt: 90, rain: 0, rim: C('#8fd6ff') },
+  { deep: C('#0c4a8f'), shallow: C('#6fe3ff'), land: C('#ffffff'), rock: C('#b4d0ff'), sand: C('#d8f0ff'), sun: C('#ffffff'), sunI: 2.9, sky: C('#2a6cf0'), hor: C('#cdeaff'), cloudL: C('#ffffff'), cloudD: C('#b5cdf8'), cov: 0.68, city: 0, dir: [-0.3, 0.75, -0.6], amb: 1.3, alt: 70, rain: 0, rim: C('#ffd0f0') },
 ];
 
 // Costly noise is drawn once into tiling textures, so each screen pixel needs only a few lookups.
@@ -44,7 +45,7 @@ const BAKE = {
 };
 const COMMON = `
 uniform sampler2D N; uniform float uT, uFlash; uniform vec3 uSun, uSunC, uHor, uSky, uCam;
-vec3 haze(vec3 c, float d){ float f = 1. - exp(-pow(d*.0008, 1.4)); return mix(c, uHor, clamp(f,0.,1.)); }`;
+vec3 haze(vec3 c, float d){ float f = 1. - exp(-pow(d*.0005, 1.5)); return mix(c, uHor, clamp(f,0.,1.)); }`;
 
 export class World {
   constructor(scene, ren) {
@@ -71,20 +72,20 @@ export class World {
         float e = H.r - .535 + (f.b-.5)*.012; vec3 wat = vec3(0.), lan = vec3(0.);
         if(e < .004){
           vec2 w = texture2D(WV,p*.013+vec2(t*.008,t*.005)).rg + texture2D(WV,p*.041-vec2(t*.011,-t*.007)).rg*.7;
-          vec3 n = normalize(vec3(w.x*mix(2.4,.5,far),1.,w.y*mix(2.4,.5,far)));
+          vec3 n = normalize(vec3(w.x*mix(1.5,.3,far),1.,w.y*mix(1.5,.3,far)));
           float depth = smoothstep(-.085,0.,e);
-          wat = mix(uDeep,uShallow,depth*depth*.9)*(.6+.7*m.g);
-          float fr = pow(1.-max(dot(n,V),0.),4.); wat = mix(wat, mix(uSky,uHor,far*.6), clamp(fr*.85+.02,0.,1.));
-          float sp = max(dot(reflect(-V,n),uSun),0.); wat += uAmb*uAmb*uSunC*(pow(sp,260.)*3.6+pow(sp,30.)*.2);
+          wat = mix(mix(uDeep,uShallow,.12+m.g*.16),uShallow,smoothstep(.35,1.,depth)*.92);
+          float fr = pow(1.-max(dot(n,V),0.),4.); wat = mix(wat, mix(uSky,uHor,far*.6), clamp(fr*.36,0.,1.));
+          float sp = max(dot(reflect(-V,n),uSun),0.); wat += uAmb*uAmb*uSunC*(pow(sp,420.)*.5+pow(sp,24.)*.07);
           float foam = smoothstep(-.0055,-.0005,e+(f.r-.5)*.004), wave = smoothstep(.5,1.,sin(e*620.+t*1.6+m.r*9.))*smoothstep(-.026,-.005,e)*.16;
-          wat = mix(wat, vec3(uAmb*uAmb*.8)*mix(vec3(1.),uSky*3.,uCity*.8), clamp(foam*.42+wave*f.r,0.,1.));
+          wat = mix(wat, vec3(uAmb*uAmb*.8)*mix(vec3(1.),uSky*3.,uCity*.8), clamp(foam*.75+wave*.6,0.,1.));
           wat += uCity*vec3(1.,.5,.2)*.1*smoothstep(-.03,0.,e)*smoothstep(.5,.64,H.a);
         }
         if(e > 0.){
-          vec3 ln = normalize(vec3(H.g*24.+(f.r-.5)*.5,1.,H.b*24.+(f.g-.5)*.5)); float dif = max(dot(ln,uSun),0.);
-          lan = mix(uSand, uLand*(.45+f.b*.9+m.r*.3), smoothstep(.002,.011,e)); lan = mix(lan, uRock*(.5+f.a*.9), smoothstep(.06,.12,e+m.a*.05-.02));
-          lan = mix(lan, uLand*.4, smoothstep(.5,.72,m.a)*smoothstep(.012,.03,e)*.7);
-          lan *= uAmb*.28 + dif*mix(uSunC,vec3(dot(uSunC,vec3(.33))),.6)*.52;
+          vec3 ln = normalize(vec3(H.g*22.,1.,H.b*22.)); float dif = max(dot(ln,uSun),0.);
+          lan = mix(uSand, uLand*(.92+f.b*.1+m.r*.14), smoothstep(.0045,.0062,e)); lan = mix(lan, uRock*(.95+f.a*.12), smoothstep(.082,.09,e+m.a*.05-.02));
+          lan = mix(lan, uLand*.72, smoothstep(.53,.56,m.a)*smoothstep(.012,.016,e)*.9);
+          lan *= uAmb*.4 + dif*mix(uSunC,vec3(dot(uSunC,vec3(.33))),.6)*.52;
           if(uCity>.01){
             float c0 = smoothstep(.5,.64,H.a)*smoothstep(.004,.02,e)*smoothstep(.11,.05,e);
             if(c0>.01){ vec2 q = mat2(.94,.34,-.34,.94)*p, r = abs(fract(q*.085)-.5), r2 = abs(fract(q*.34)-.5); float road = smoothstep(.47,.5,max(r.x,r.y)), st = smoothstep(.43,.5,max(r2.x,r2.y))*.35;
@@ -93,7 +94,7 @@ export class World {
           }
         }
         vec3 col = e<0. ? wat : mix(wat,lan,smoothstep(0.,.004,e));
-        col *= 1.-.4*smoothstep(uCov,uCov+.1,texture2D(CT,(p+uSun.xz*30.+vec2(t*1.6,t*.5))*CP).r);
+        col *= 1.-.2*smoothstep(uCov,uCov+.1,texture2D(CT,(p+uSun.xz*30.+vec2(t*1.6,t*.5))*CP).r);
         col += uFlash*vec3(.25,.32,.5)*.5;
         gl_FragColor = vec4(haze(col,dist),1.);
       }`) }));

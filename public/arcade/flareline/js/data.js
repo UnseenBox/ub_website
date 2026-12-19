@@ -15,16 +15,20 @@ export const U = {
   },
 };
 
-// The plane you fly. Enemy speeds are multiples of the current frame's speed, so dodging feels the same at any Mach.
-export const FRAMES = [
-  { id: 'prop', speed: 25, turn: 2.6, view: 94, mach: 0.5, hp: 100, r: 1.1 },
-  { id: 'jet', speed: 30, turn: 2.7, view: 104, mach: 0.9, hp: 130, r: 1.2 },
-  { id: 'strike', speed: 36, turn: 2.85, view: 116, mach: 2.2, hp: 190, r: 1.35 },
-  { id: 'hyper', speed: 42, turn: 3, view: 130, mach: 4.5, hp: 270, r: 1.5 },
+// You fly the plane you bought (planes.js) for the whole run. Each boss you beat opens the next stage: faster, wider, richer.
+// Enemy speeds are multiples of the stage speed, so dodging feels the same throughout.
+export const STAGES = [
+  { speed: 41, view: 98, mach: 1 },
+  { speed: 46, view: 106, mach: 1.3 },
+  { speed: 52, view: 114, mach: 1.7 },
+  { speed: 58, view: 122, mach: 2.2 },
 ];
-export const JET_LEVEL = 5; // the prop plane becomes a jet here; the next two frames come from beating bosses
+// Everyone turns this much quicker than the tables below say, to match the flying speed.
+export const AGILITY = 1.32;
+// Enemy planes: none before `from` seconds, then one, then a second, then more and more. Until then the sky belongs to missiles.
+export const JETS_IN = { from: 24, every: 13, ramp: 60 };
 // Dash: a burst you cannot be hurt in. Missiles near you change sides. Near misses refill it.
-export const DASH = { time: 0.42, speed: 2.5, reach: 15, regen: 3.4, charges: 2, graze: 0.4 };
+export const DASH = { time: 0.42, speed: 2.3, reach: 16, regen: 3.4, charges: 2, graze: 0.4 };
 // Fury: kills, near misses and stolen missiles fill it; then nothing can stop you for a while.
 export const FURY = { time: 7, kill: 0.02, graze: 0.07, steal: 0.045 };
 export const TIERS = [
@@ -48,6 +52,8 @@ export const JETS = {
   drone: { hp: 5, spd: 1.1, turn: 1.7, r: 1.1, xp: 0.7, cost: 0.5, ram: 7, ai: 'ram', group: 7, form: true },
   gold: { hp: 55, spd: 0.88, turn: 1.3, r: 1.9, xp: 6, cost: 0, ram: 0, ai: 'flee' },
   interceptor: { hp: 38, spd: 1.3, turn: 1.1, r: 1.8, xp: 5, cost: 3, ram: 16, ai: 'chase', launch: { kind: 'dart', cd: 4, n: 2 } },
+  // a transport stuffed with money: it spills some every time you hurt it
+  cargo: { hp: 120, spd: 0.62, turn: 0.35, r: 3.4, xp: 8, cost: 0, ram: 12, ai: 'haul' },
   bomber: { hp: 130, spd: 0.62, turn: 0.5, r: 3.2, xp: 10, cost: 5, ram: 25, ai: 'cross', launch: { kind: 'cluster', cd: 6, n: 1 } },
   ace: { hp: 90, spd: 1.16, turn: 2.0, r: 1.5, xp: 10, cost: 5, ram: 16, ai: 'chase', gun: { dmg: 5, rate: 9, burst: 7, cd: 2, range: 24 }, launch: { kind: 'hunter', cd: 6, n: 1 } },
   fortress: { hp: 1100, spd: 0.55, turn: 0.45, r: 6.5, xp: 60, ram: 18, boss: true, ai: 'boss' },
@@ -55,7 +61,7 @@ export const JETS = {
   wraith: { hp: 22000, spd: 1.22, turn: 1.7, r: 3.4, xp: 300, ram: 18, boss: true, ai: 'boss' },
 };
 export const JET_TABLE = [
-  [['fighter', 6], ['striker', 2.6], ['drone', 4]],
+  [['fighter', 5], ['striker', 3.2], ['drone', 3]],
   [['fighter', 4], ['striker', 3], ['drone', 2.5], ['interceptor', 2.5], ['bomber', 0.7], ['ace', 0.4]],
   [['fighter', 2], ['striker', 3], ['drone', 2.5], ['interceptor', 3.5], ['bomber', 1.3], ['ace', 1.6]],
 ];
@@ -65,6 +71,8 @@ export const MISSILE_TABLE = [
   [['sam', 4], ['dart', 3], ['hunter', 3], ['cluster', 2.5]],
 ];
 export const WAVES = [{ type: 'drone', n: 18 }, { type: 'striker', n: 8 }, { type: 'interceptor', n: 9 }];
+// Something different happens in the sky every half minute, in this order, over and over.
+export const EVENTS = ['rings', 'storm', 'cargo', 'storm', 'wave'], EVENT_GAP = 25;
 
 // Auto-firing weapons: 4 levels, then an evolution. The words are only used for tooltips.
 export const WEAPONS = {
