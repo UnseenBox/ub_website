@@ -88,7 +88,7 @@ export const resize = () => {
   V.W = innerWidth; V.H = innerHeight; const pr = Math.min(devicePixelRatio || 1, RATIO[V.q]);
   ren.setPixelRatio(pr); ren.setSize(V.W, V.H); comp.setPixelRatio(pr); comp.setSize(V.W, V.H);
   const s = MSAA[V.q]; for (const t of [comp.renderTarget1, comp.renderTarget2]) if (t.samples !== s) { t.samples = s; t.dispose(); }
-  cam.aspect = V.W / V.H; cam.updateProjectionMatrix(); G.aspect = cam.aspect; G.short = V.H < 520;
+  cam.aspect = V.W / V.H; cam.updateProjectionMatrix(); G.aspect = cam.aspect; G.short = V.H < 430;
 };
 export const project = (x, y, out = {}) => { v3.set(x, 0, y).project(cam); out.x = (v3.x * 0.5 + 0.5) * V.W; out.y = (0.5 - v3.y * 0.5) * V.H; out.behind = v3.z > 1; return out; };
 export const pick = (px, py, out = {}) => {
