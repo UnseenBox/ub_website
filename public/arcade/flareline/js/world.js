@@ -27,7 +27,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 const C = (h) => new THREE.Color(h);
 // One look per tier: golden-hour archipelago, city coast at night, crimson dawn far above the weather.
 export const THEMES = [
-  { deep: C('#04384f'), shallow: C('#17a0a0'), land: C('#3f5526'), rock: C('#74614a'), sand: C('#c9b48c'), sun: C('#ffb871'), sunI: 3.0, sky: C('#1f5288'), hor: C('#ec8f58'), cloudL: C('#ffe4cb'), cloudD: C('#5d6f8c'), cov: 0.63, city: 0, dir: [0.35, 0.62, -0.72], amb: 1.0, alt: 48, rain: 0, rim: C('#7fb8ff') },
+  { deep: C('#04384f'), shallow: C('#17a0a0'), land: C('#5f8a35'), rock: C('#7d6a4c'), sand: C('#c9b48c'), sun: C('#ffb871'), sunI: 3.0, sky: C('#1f5288'), hor: C('#ec8f58'), cloudL: C('#ffe4cb'), cloudD: C('#7387a6'), cov: 0.66, city: 0, dir: [0.35, 0.62, -0.72], amb: 1.0, alt: 48, rain: 0, rim: C('#7fb8ff') },
   { deep: C('#03091a'), shallow: C('#0a2947'), land: C('#0a111e'), rock: C('#121929'), sand: C('#1b2436'), sun: C('#8fb4ff'), sunI: 1.5, sky: C('#060e22'), hor: C('#1d3260'), cloudL: C('#5674ad'), cloudD: C('#0b1229'), cov: 0.6, city: 1, dir: [-0.4, 0.7, -0.6], amb: 0.62, alt: 62, rain: 1, rim: C('#ff8a4a') },
   { deep: C('#1b0d22'), shallow: C('#4b2038'), land: C('#2c1826'), rock: C('#4e2c34'), sand: C('#7b4a44'), sun: C('#ff7a4a'), sunI: 3.1, sky: C('#160c34'), hor: C('#e2492f'), cloudL: C('#ff9d78'), cloudD: C('#35183a'), cov: 0.575, city: 0.15, dir: [0.1, 0.5, -0.86], amb: 0.85, alt: 100, rain: 0, rim: C('#6fa8ff') },
 ];

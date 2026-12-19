@@ -49,7 +49,7 @@ export class Particles {
 }
 
 // ---------------------------------------------------------------- ribbons: missile smoke, wingtip vapour, exhaust streaks
-const MT = 200, MP = 44;
+const MT = 280, MP = 44;
 export class Trails {
   constructor(scene, noise) {
     this.t = new Map(); this.free = []; for (let i = MT - 1; i >= 0; i--) this.free.push(i);
@@ -100,7 +100,7 @@ export class Trails {
 // ---------------------------------------------------------------- glow quads rebuilt every frame
 // kinds: 0 soft billboard glow, 1 flat streak (tracer), 2 flat beam, 3 flat target mark, 4 exhaust flame, 5 spinning propeller, 6 lens star, 7 flat shield ring, 8 soft shade that lifts aircraft off a busy background
 export class Quads {
-  constructor(scene, noise, cap = 1400) {
+  constructor(scene, noise, cap = 2400) {
     this.cap = cap; this.n = 0; const g = this.g = quad(), mk = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.A = mk('aA', 4); this.B = mk('aB', 4); this.C = mk('aC', 4);
     this.mat = new THREE.ShaderMaterial({

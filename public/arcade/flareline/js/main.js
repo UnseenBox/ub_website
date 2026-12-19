@@ -1,5 +1,5 @@
 // Input, menus, the frame loop, resume after a page update, and a small debug API for automated playtests.
-import { G, newRun, update, pickCard, reroll, recalc, pilot, spawnBoss } from './sim.js';
+import { G, newRun, update, pickCard, reroll, recalc, pilot, spawnBoss, dash } from './sim.js';
 import { U, WEAPONS, PASSIVES, TRADES, MAX_PASSIVE, FRAMES, TIERS, xpNeed } from './data.js';
 import * as IC from './icons.js';
 import * as SND from './audio.js';
@@ -21,16 +21,21 @@ const steer = () => {
   if (I.mouse) { VW.pick(I.mouse.x, I.mouse.y, aim); const dx = aim.x - G.p.x, dy = aim.y - G.p.y; return Math.hypot(dx, dy) > 2.2 ? { x: dx, y: dy } : null; }
   return null;
 };
+// dash: click, Space, Shift, a quick tap, a second finger, or the on-screen button
+let tapT = 0, tapX = 0, tapY = 0;
+const boost = () => { if (G.mode === 'play' && !paused && !V.cinematic) dash(); };
 const initInput = () => {
   const st = $('stage');
-  st.addEventListener('pointerdown', (e) => { SND.unlock(); if (e.pointerType === 'mouse') I.mouse = { kind: 'mouse', x: e.clientX, y: e.clientY }; else if (!I.touch) { I.mouse = null; I.touch = { kind: 'touch', id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY }; try { st.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } } });
+  st.addEventListener('pointerdown', (e) => { SND.unlock(); if (e.pointerType === 'mouse') { I.mouse = { kind: 'mouse', x: e.clientX, y: e.clientY }; boost(); } else if (I.touch) boost(); else { tapT = performance.now(); tapX = e.clientX; tapY = e.clientY; I.mouse = null; I.touch = { kind: 'touch', id: e.pointerId, sx: e.clientX, sy: e.clientY, x: e.clientX, y: e.clientY }; try { st.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } } });
   addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') { I.mouse = { kind: 'mouse', x: e.clientX, y: e.clientY }; return; }
     const t = I.touch; if (!t || e.pointerId !== t.id) return; t.x = e.clientX; t.y = e.clientY;
     const dx = t.x - t.sx, dy = t.y - t.sy, l = Math.hypot(dx, dy); if (l > 48) { t.sx += dx / l * (l - 48); t.sy += dy / l * (l - 48); }
   });
-  const end = (e) => { if (I.touch && e.pointerId === I.touch.id) I.touch = null; };
+  const end = (e) => { if (!I.touch || e.pointerId !== I.touch.id) return; I.touch = null; if (e.type === 'pointerup' && performance.now() - tapT < 230 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 16) boost(); };
   addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  $('dash').addEventListener('pointerdown', (e) => { e.stopPropagation(); SND.unlock(); boost(); });
+  st.addEventListener('contextmenu', (e) => e.preventDefault());
   addEventListener('blur', () => { I.keys = {}; });
   addEventListener('keydown', (e) => { I.keys[e.code] = true; if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault(); if (!e.repeat) onKey(e); });
   addEventListener('keyup', (e) => { I.keys[e.code] = false; });
@@ -64,7 +69,7 @@ const time = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart
 const best = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } };
 const bestHTML = (b) => (b ? `${IC.svg('crown')}<b>${time(b.t)}</b>${IC.svg('skull')}<b>${b.k}</b>` : '');
 const begin = () => {
-  SND.unlock(); newRun(); VW.reset(); V.showFrame = undefined; pendingCine = null; paused = false; shown = false; deadT = 0;
+  SND.unlock(); newRun(); VW.reset(); V.showFrame = undefined; pendingCine = null; paused = false; shown = false; deadT = 0; taught = 0; V.teach = false; V.kick = 0;
   for (const id of ['title', 'cards', 'pause', 'death']) show(id, false); show('tr', true);
   VW.playCine('start', 1.9); V.flash = 0.8; SND.play('start');
 };
@@ -77,7 +82,7 @@ const pause = (on) => {
 };
 const gameOver = () => {
   const p = G.p, prev = best(), nb = !prev || G.t > prev.t; $('deadJet').src = thumbs[FRAMES[p.frame].id].url; $('dTime').textContent = time(G.t);
-  $('stats').innerHTML = [['skull', G.kills], ['missile', G.dodged], ['dodge', G.grazes], ['chevrons', p.level], ['engine', p.mach.toFixed(1)], ['crown', G.bosses]].map(([i, v]) => `<div>${IC.svg(i)}<b>${v}</b></div>`).join('');
+  $('stats').innerHTML = [['skull', G.kills], ['dodge', G.grazes], ['aam', G.stolen], ['chevrons', p.level], ['star', G.bestChain], ['crown', G.bosses]].map(([i, v]) => `<div>${IC.svg(i)}<b>${v}</b></div>`).join('');
   if (nb) try { localStorage.setItem(KEY, JSON.stringify({ t: G.t, k: G.kills })); } catch (_) { /* storage unavailable */ }
   $('bestLine').innerHTML = nb ? (prev ? `<span class="newbest">${IC.svg('crown')}${IC.svg('up')}</span>` : '') : bestHTML(prev);
   show('tr', false); show('death', true); SND.play('over');
@@ -85,6 +90,7 @@ const gameOver = () => {
 const mute = (m) => { SND.setMuted(m); $('mute').innerHTML = IC.svg(m ? 'mute' : 'sound'); $('mute').setAttribute('aria-label', m ? 'Sound off' : 'Sound on'); };
 function onKey(e) {
   if (G.mode === 'cards') { const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code]; if (n !== undefined) choose(n); if (e.code === 'KeyR') again(); return; }
+  if (e.code === 'Space' || e.code.startsWith('Shift')) boost();
   if (e.code === 'KeyP' || e.code === 'Escape') pause(!paused);
   if (e.code === 'KeyM') mute(!SND.A.muted);
   if ((e.code === 'Enter' || e.code === 'Space') && (G.mode === 'title' || !$('death').classList.contains('hide'))) begin();
@@ -103,7 +109,7 @@ const titleStep = (dt) => {
 };
 
 // ---------------------------------------------------------------- loop
-let last = 0, pendingCine = null;
+let last = 0, pendingCine = null, taught = 0, chSeen = -1;
 const stepGame = (dt, st) => { const n = Math.max(1, Math.ceil(dt / 0.0185)); for (let i = 0; i < n && G.mode === 'play'; i++) update(dt / n, st); };
 const drain = () => {
   for (const e of G.ev) {
@@ -127,6 +133,8 @@ const tick = (rdt) => {
     if (pendingCine && (pendingCine.t -= rdt) <= 0) { const q = pendingCine; pendingCine = null; V.showFrame = undefined; VW.onEvent(q.e); SND.play('tier'); }
     const cine = V.cine && V.cine.kind === 'frame';
     dt *= cine ? 0.1 + 0.9 * Math.max(0, 1 - (V.mix ?? 1)) ** 3 : G.slowmo > 0 ? 0.32 : 1; if (cine) G.slowmo = 0;
+    // the first time missiles are on you, time slows so you can see the way out
+    if (V.teach && taught < 3.2) { taught += rdt; dt *= 0.28; }
     stepGame(dt, V.cinematic ? null : steer());
   } else if (G.mode === 'cards') dt = 0;
   else if (G.mode === 'dead' && !paused) { dt *= 0.45; G.shake = Math.max(0, G.shake - rdt); if ((deadT += rdt) > 1.7 && deadT < 90) { deadT = 99; gameOver(); } for (const m of G.missiles) { m.x += Math.cos(m.ang) * 20 * dt; m.y += Math.sin(m.ang) * 20 * dt; } for (const e of G.jets) { e.x += Math.cos(e.ang) * 18 * dt; e.y += Math.sin(e.ang) * 18 * dt; } }
@@ -135,6 +143,7 @@ const tick = (rdt) => {
   const struck = VW.draw(dt, rdt); if (struck) SND.play('thunder');
   const live = G.mode === 'play' && !paused; HUD.draw(rdt, live ? I.touch || I.mouse : null);
   document.body.classList.toggle('fly', live && !!I.mouse);
+  if (V.touch) { const ch = Math.floor(G.p.ch * 20); if (ch !== chSeen) { chSeen = ch; $('dash').style.setProperty('--c', Math.min(1, G.p.ch % 1 || (G.p.ch >= 1 ? 1 : 0))); $('dash').classList.toggle('off', G.p.ch < 1); } show('dash', live); }
   const p = G.p, heat = U.clamp(0.1 + G.t / 420 + (G.boss ? 0.45 : 0) + G.missiles.length * 0.02, 0, 1);
   SND.tick(rdt, { on: live, frame: p.frame, spd: p.spd / p.base, turn: U.clamp(Math.abs(p.av) / p.turn, 0, 1), threat: live ? V.threat || 0 : 0, heat, boss: !!G.boss, slow: live && (G.slowmo > 0 || !!(V.cine && V.cine.kind === 'frame' && V.cinematic)), music: G.mode === 'title' ? 0.8 : live ? 0.6 + heat * 0.22 : G.mode === 'cards' || paused ? 0.4 : 0.3 });
 };
@@ -152,8 +161,8 @@ const restore = (r) => {
 const start = (data) => {
   newRun(); G.mode = 'title';
   try { VW.init($('game')); } catch (e) { console.error(e); show('nogl', true); show('title', false); return; }
-  for (const t of ['prop', 'jet', 'strike', 'hyper', 'fighter', 'striker', 'drone', 'interceptor', 'fortress', 'carrier', 'wraith']) thumbs[t] = VW.thumb(t);
-  HUD.init($('hud'), thumbs); initInput();
+  for (const t of ['prop', 'jet', 'strike', 'hyper', 'fighter', 'striker', 'drone', 'interceptor', 'gold', 'fortress', 'carrier', 'wraith']) thumbs[t] = VW.thumb(t);
+  V.touch = matchMedia('(pointer:coarse)').matches; HUD.init($('hud'), thumbs); initInput();
   for (const el of document.querySelectorAll('[data-ic]')) el.insertAdjacentHTML('afterbegin', IC.svg(el.dataset.ic));
   $('evo').innerHTML = FRAMES.map((f, i) => `<img alt="" src="${thumbs[f.id].url}">${i < 3 ? IC.svg('play', 'ic ar') : ''}`).join('');
   for (const [id, f] of [['play', begin], ['again', begin], ['restart', begin], ['resume', () => pause(false)], ['pauseBtn', () => pause(!paused)], ['mute', () => { SND.unlock(); mute(!SND.A.muted); }], ['reroll', again]]) $(id).addEventListener('click', f);
@@ -173,6 +182,7 @@ window.FL = {
   tick: (n = 1, dt = 1 / 60) => { V.steady = false; for (let i = 0; i < n; i++) tick(dt); return FL.state(); },
   // freeze a moment for a screenshot: plays n drawn frames, then holds without the pause menu
   hold: (n = 60) => { paused = false; auto = true; FL.tick(n); paused = G.mode === 'play'; return FL.state(); },
+  dash, fury: () => { G.rage = 0.999; },
   boss: () => spawnBoss(TIERS[Math.min(2, G.bosses)].boss).type,
   state: () => ({ mode: G.mode, paused, t: +G.t.toFixed(1), lv: G.p.level, frame: G.p.frame, hp: Math.round(G.p.hp), max: G.p.maxHp, kills: G.kills, dodged: G.dodged, missiles: G.missiles.length, jets: G.jets.length, boss: G.boss && G.boss.type, bosses: G.bosses, weapons: { ...G.p.weapons }, fps: Math.round(V.fps), q: V.q }),
 };

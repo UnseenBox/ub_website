@@ -195,6 +195,7 @@ D.wingman = () => ({
 export const MODELS = {};
 for (const k in D) { const m = D[k](); MODELS[k] = { glow: [1, 0.22, 0.06], scale: 1, ...m }; }
 MODELS.prop.glow = [1, 0.45, 0.12];
+MODELS.gold = { ...MODELS.interceptor, glow: [1.4, 0.85, 0.15] };
 
 // Panel lines, rivets and wear, projected from above over every aircraft.
 export const panelTexture = () => {

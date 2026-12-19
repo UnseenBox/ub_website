@@ -17,40 +17,45 @@ export const U = {
 
 // The plane you fly. Enemy speeds are multiples of the current frame's speed, so dodging feels the same at any Mach.
 export const FRAMES = [
-  { id: 'prop', speed: 17, turn: 2.5, view: 46, mach: 0.5, hp: 100, r: 1.1 },
-  { id: 'jet', speed: 22, turn: 2.6, view: 55, mach: 0.9, hp: 130, r: 1.2 },
-  { id: 'strike', speed: 27, turn: 2.75, view: 66, mach: 2.2, hp: 190, r: 1.35 },
-  { id: 'hyper', speed: 32, turn: 2.9, view: 78, mach: 4.5, hp: 270, r: 1.5 },
+  { id: 'prop', speed: 25, turn: 2.6, view: 94, mach: 0.5, hp: 100, r: 1.1 },
+  { id: 'jet', speed: 30, turn: 2.7, view: 104, mach: 0.9, hp: 130, r: 1.2 },
+  { id: 'strike', speed: 36, turn: 2.85, view: 116, mach: 2.2, hp: 190, r: 1.35 },
+  { id: 'hyper', speed: 42, turn: 3, view: 130, mach: 4.5, hp: 270, r: 1.5 },
 ];
 export const JET_LEVEL = 5; // the prop plane becomes a jet here; the next two frames come from beating bosses
+// Dash: a burst you cannot be hurt in. Missiles near you change sides. Near misses refill it.
+export const DASH = { time: 0.42, speed: 2.5, reach: 15, regen: 3.4, charges: 2, graze: 0.4 };
+// Fury: kills, near misses and stolen missiles fill it; then nothing can stop you for a while.
+export const FURY = { time: 7, kill: 0.02, graze: 0.07, steal: 0.045 };
 export const TIERS = [
   { first: 1, last: 9, boss: 'fortress' },
   { first: 10, last: 17, boss: 'carrier' },
   { first: 18, last: 26, boss: 'wraith' },
 ];
-export const xpNeed = (lv) => Math.round(5 + 2.1 * Math.pow(lv, 1.75));
+export const xpNeed = (lv) => Math.round(10 + 2 * Math.pow(lv, 1.75));
 
 // spd: × frame speed. turn: rad/s. Missiles are faster than you but turn wider: that is the whole game.
 export const MISSILES = {
-  sam: { spd: 1.38, turn: 1.5, life: 6.5, dmg: 16, hp: 5, r: 0.5 },
-  dart: { spd: 2.0, turn: 0.85, life: 4.2, dmg: 14, hp: 4, r: 0.45 },
-  hunter: { spd: 1.2, turn: 2.05, life: 8.5, dmg: 20, hp: 10, r: 0.6 },
-  cluster: { spd: 1.28, turn: 1.3, life: 7, dmg: 22, hp: 10, r: 0.7, split: 5 },
+  sam: { spd: 1.5, turn: 1.5, life: 7.5, dmg: 16, hp: 13, r: 0.5 },
+  dart: { spd: 2.0, turn: 0.85, life: 4.6, dmg: 14, hp: 9, r: 0.45 },
+  hunter: { spd: 1.32, turn: 2.05, life: 9, dmg: 20, hp: 20, r: 0.6 },
+  cluster: { spd: 1.4, turn: 1.3, life: 7, dmg: 22, hp: 18, r: 0.7, split: 5 },
   micro: { spd: 1.55, turn: 1.6, life: 3, dmg: 7, hp: 2, r: 0.35 },
 };
 export const JETS = {
-  fighter: { hp: 14, spd: 1.02, turn: 1.6, r: 1.3, xp: 2, cost: 1, ram: 12, ai: 'chase', gun: { dmg: 3, rate: 7, burst: 5, cd: 2.4, range: 20 } },
-  striker: { hp: 24, spd: 0.96, turn: 1.4, r: 1.5, xp: 3, cost: 2, ram: 12, ai: 'stand', launch: { kind: 'sam', cd: 5.5, n: 1 } },
-  drone: { hp: 6, spd: 1.18, turn: 1.8, r: 0.8, xp: 1, cost: 0.6, ram: 8, ai: 'ram', group: 4 },
-  interceptor: { hp: 42, spd: 1.4, turn: 1.1, r: 1.5, xp: 5, cost: 3, ram: 16, ai: 'chase', launch: { kind: 'dart', cd: 4, n: 2 } },
-  bomber: { hp: 130, spd: 0.62, turn: 0.5, r: 3.2, xp: 11, cost: 5, ram: 25, ai: 'cross', launch: { kind: 'cluster', cd: 6, n: 1 } },
+  fighter: { hp: 11, spd: 0.94, turn: 1.6, r: 1.6, xp: 1.5, cost: 1, group: 5, form: true, ram: 12, ai: 'chase', gun: { dmg: 3, rate: 7, burst: 5, cd: 2.4, range: 20 } },
+  striker: { hp: 22, spd: 0.92, turn: 1.4, r: 1.8, xp: 3, cost: 2, ram: 12, ai: 'stand', launch: { kind: 'sam', cd: 5.5, n: 1 } },
+  drone: { hp: 5, spd: 1.1, turn: 1.7, r: 1.1, xp: 0.7, cost: 0.5, ram: 7, ai: 'ram', group: 7, form: true },
+  gold: { hp: 55, spd: 0.88, turn: 1.3, r: 1.9, xp: 6, cost: 0, ram: 0, ai: 'flee' },
+  interceptor: { hp: 38, spd: 1.3, turn: 1.1, r: 1.8, xp: 5, cost: 3, ram: 16, ai: 'chase', launch: { kind: 'dart', cd: 4, n: 2 } },
+  bomber: { hp: 130, spd: 0.62, turn: 0.5, r: 3.2, xp: 10, cost: 5, ram: 25, ai: 'cross', launch: { kind: 'cluster', cd: 6, n: 1 } },
   ace: { hp: 90, spd: 1.16, turn: 2.0, r: 1.5, xp: 10, cost: 5, ram: 16, ai: 'chase', gun: { dmg: 5, rate: 9, burst: 7, cd: 2, range: 24 }, launch: { kind: 'hunter', cd: 6, n: 1 } },
   fortress: { hp: 1100, spd: 0.55, turn: 0.45, r: 6.5, xp: 60, ram: 18, boss: true, ai: 'boss' },
   carrier: { hp: 8000, spd: 0.5, turn: 0.4, r: 9, xp: 160, ram: 18, boss: true, ai: 'boss' },
   wraith: { hp: 22000, spd: 1.22, turn: 1.7, r: 3.4, xp: 300, ram: 18, boss: true, ai: 'boss' },
 };
 export const JET_TABLE = [
-  [['fighter', 6], ['striker', 2.2], ['drone', 2]],
+  [['fighter', 6], ['striker', 2.6], ['drone', 4]],
   [['fighter', 4], ['striker', 3], ['drone', 2.5], ['interceptor', 2.5], ['bomber', 0.7], ['ace', 0.4]],
   [['fighter', 2], ['striker', 3], ['drone', 2.5], ['interceptor', 3.5], ['bomber', 1.3], ['ace', 1.6]],
 ];
@@ -59,7 +64,7 @@ export const MISSILE_TABLE = [
   [['sam', 6], ['dart', 2.5], ['hunter', 2], ['cluster', 1.2]],
   [['sam', 4], ['dart', 3], ['hunter', 3], ['cluster', 2.5]],
 ];
-export const WAVES = [{ type: 'drone', n: 8 }, { type: 'striker', n: 5 }, { type: 'interceptor', n: 6 }];
+export const WAVES = [{ type: 'drone', n: 18 }, { type: 'striker', n: 8 }, { type: 'interceptor', n: 9 }];
 
 // Auto-firing weapons: 4 levels, then an evolution. The words are only used for tooltips.
 export const WEAPONS = {

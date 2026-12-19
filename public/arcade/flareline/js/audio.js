@@ -94,6 +94,14 @@ const S = {
   flare: () => { if (ok('flare', 0.15)) shot('flare', { g: 0.55, v: 0.08, pan: (Math.random() - 0.5) * 0.6 }); },
   laser: () => { if (ok('zap', 0.2)) shot('zap', { g: 0.7, v: 0.08 }); },
   // a run of pickups climbs a scale on a tuned crystal glass
+  dash: () => { shot('rocket', { g: 0.95, r: 0.7, v: 0.04, pr: 1 }); shot('launch', { g: 0.75, r: 0.82, pr: 1 }); duck(0.6, 0.12); },
+  steal: (e) => { if (ok('steal', 0.07)) shot('split', at(e, { g: 0.5, r: 1.25, v: 0.06, pr: 1 })); },
+  ram: (e) => { if (ok('ram', 0.08)) shot('clash', at(e, { g: 0.8, r: 0.85, pr: 1 })); },
+  fury: () => { shot('emp', { g: 0.9, r: 0.8, pr: 1 }); shot('start', { g: 1, r: 1.15, pr: 1, v: 0 }); duck(0.2, 0.7); },
+  furyend: () => shot('fizzle', { g: 0.7, r: 0.8, pr: 1 }),
+  multi: (e) => { if (ok('multi', 0.3)) shot('clash', { g: 0.75, r: 1 + Math.min(0.35, e.n * 0.015), v: 0, pr: 1 }); },
+  gold: () => { if (ok('gold', 1)) shot('item', { g: 0.75, r: 0.8, v: 0, pr: 1 }); },
+  gift: () => { shot('evo', { g: 0.8, r: 1.2, v: 0, pr: 1 }); },
   core: () => { if (!ok('core', 0.045)) return; const t = ctx.currentTime; coreN = t - coreT < 0.55 ? Math.min(14, coreN + 1) : 0; coreT = t; shot('core', { g: 0.26, r: 0.75 * 2 ** ([0, 2, 4, 7, 9][coreN % 5] / 12 + ((coreN / 5) | 0)), v: 0 }); },
   item: (e) => { if (ok('item', 0.1)) shot(e.kind === 'heart' ? 'heal' : 'item', { g: 0.7, v: 0, pr: 1 }); },
   level: () => shot('level', { g: 0.8, ui: 1, v: 0, pr: 1 }),
@@ -161,7 +169,8 @@ export const tick = (rdt, o) => {
     if (musCur) to(musCur.s.playbackRate, dead ? 0.94 : 1, 0.5);
     if (!loops) return;
     const on = o.on ? 1 : 0, R = FRAMES[p.frame].view, mix = ENG[o.frame], strain = o.turn, th = 0.84 + 0.2 * o.spd; to(B.eng.gain, on ? 0.88 : title ? 0.3 : 0, on ? 0.15 : 0.25);
-    for (const k of LAYERS) lay(k, (mix[k] || 0) * (k === 'rev' ? 0.3 + strain * 1.6 : k === 'ab' ? 0.8 + strain * 0.5 : 1), (th + strain * (o.frame ? 0.09 : 0.14)) * slow, -(p.av || 0) * 0.06);
+    for (const k of LAYERS) lay(k, (mix[k] || 0) * (k === 'ab' && !mix.ab ? 0 : 1) * (k === 'rev' ? 0.3 + strain * 1.6 : k === 'ab' ? 0.8 + strain * 0.5 : 1), (th + strain * (o.frame ? 0.09 : 0.14)) * slow, -(p.av || 0) * 0.06);
+    if (p.dash > 0 || G.fury > 0) lay('ab', 0.75, (G.fury > 0 ? 1.25 : 1.4) * slow);
     lay('wind', 0.1 + strain * 0.34 + o.frame * 0.03, (0.85 + strain * 0.4 + o.frame * 0.06) * slow); lay('rain', T === 1 ? 0.55 : 0);
     // the missile behind you: a real rocket motor, panned and bent by how fast it closes
     const c = on && chaser(); let near = 0, rate = 1, pan = 0;
