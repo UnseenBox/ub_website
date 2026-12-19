@@ -80,6 +80,11 @@ const S = {
     if (ok('boomM', 0.07)) shot('boomM', at(e, { g: 0.6, v: 0.12 }));
   },
   launch: (e) => { if (e.own) { if (ok('rocket', 0.07)) shot('rocket', { g: 0.4, v: 0.1, pan: (Math.random() - 0.5) * 0.5 }); } else if (ok('launch', 0.1)) shot('launch', at(e, { g: 0.55, v: 0.08 })); },
+  wgun: () => { if (ok('wgun', 0.09)) shot('gun', { g: 0.16, r: 1.35, v: 0.08, pan: (Math.random() - 0.5) * 0.8 }); },
+  pop: (e) => { if (ok('pop', 0.09)) shot('boomS', at(e, { g: 0.3, r: 1.15, v: 0.14 })); },
+  nuke: (e) => { if (ok('nuke', 0.12)) { shot('boomL', at(e, { g: 1.05, r: 0.72, v: 0.08, pr: 1 })); shot('boomM', at(e, { g: 0.6, r: 0.8, v: 0.1 })); duck(0.45, 0.25); } },
+  bolt: (e) => { if (!e.n && ok('bolt', 0.16)) { shot('zap', { g: 0.85, r: 0.85, v: 0.14, pr: 1, pan: at(e).pan }); shot('split', { g: 0.4, r: 1.2, v: 0.1 }); } },
+  over: (e) => { shot('boomL', { g: 0.9, r: 0.85, pr: 1, v: 0.04 }); if (e.fresh) shot('thunder', { g: 0.7, r: 1.1, pr: 1, v: 0.05 }); duck(0.4, 0.3); },
   gun: () => { gunT = 0.13; if (G.p.weapons.gun > 3) { if (ok('gun', 0.11)) shot('gun', { g: 0.2, v: 0.06 }); } else if (ok('gun', 0.05)) shot('gun', { g: 0.4, v: 0.05, pan: (Math.random() - 0.5) * 0.24 }); },
   egun: (e) => { if (ok('egun', 0.075)) shot('egun', at(e, { g: 0.34, v: 0.06 })); },
   spark: (e) => { if (ok('spark', 0.05)) shot(Math.random() < 0.16 ? 'ric' : 'hit', at(e, { g: 0.24, v: 0.12 })); },
@@ -90,9 +95,9 @@ const S = {
   clash: (e) => { if (ok('clash', 0.1)) shot('clash', at(e, { g: 0.95, pr: 1 })); },
   graze: (e) => { if (ok('graze', 0.06)) shot('graze', { g: 0.62, r: 1 + Math.min(12, e.n || 0) * 0.04, pan: U.clamp(at(e).pan * 5, -0.8, 0.8), v: 0.06, pr: 1 }); },
   lock: () => { if (ok('lock', 0.2)) shot('lock', { g: 0.34, v: 0 }); },
-  emp: () => { if (ok('emp', 0.2)) { shot('emp', { g: 1, pr: 1, v: 0.04 }); duck(0.25, 0.5); } },
+  emp: () => { if (ok('emp', 0.2)) { shot('emp', { g: 1, pr: 1, v: 0.04 }); shot('thunder', { g: 0.6, r: 1.2, v: 0.08, pr: 1 }); duck(0.25, 0.5); } },
   flare: () => { if (ok('flare', 0.15)) shot('flare', { g: 0.55, v: 0.08, pan: (Math.random() - 0.5) * 0.6 }); },
-  laser: () => { if (ok('zap', 0.2)) shot('zap', { g: 0.7, v: 0.08 }); },
+  laser: () => { if (ok('laser', 0.2)) { shot('zap', { g: 0.9, r: 0.7, v: 0.05, pr: 1 }); shot('boomM', { g: 0.75, r: 0.7, v: 0.06, pr: 1 }); shot('thunder', { g: 0.4, r: 1.4, v: 0.05 }); duck(0.45, 0.4); } },
   // a run of pickups climbs a scale on a tuned crystal glass
   dash: () => { shot('rocket', { g: 0.95, r: 0.7, v: 0.04, pr: 1 }); shot('launch', { g: 0.75, r: 0.82, pr: 1 }); duck(0.6, 0.12); },
   steal: (e) => { if (ok('steal', 0.07)) shot('split', at(e, { g: 0.5, r: 1.25, v: 0.06, pr: 1 })); },
@@ -112,9 +117,11 @@ const S = {
   gold: () => { if (ok('gold', 1)) shot('item', { g: 0.75, r: 0.8, v: 0, pr: 1 }); },
   gift: () => { shot('evo', { g: 0.8, r: 1.2, v: 0, pr: 1 }); },
   core: () => { if (!ok('core', 0.045)) return; const t = ctx.currentTime; coreN = t - coreT < 0.55 ? Math.min(14, coreN + 1) : 0; coreT = t; shot('core', { g: 0.26, r: 0.75 * 2 ** ([0, 2, 4, 7, 9][coreN % 5] / 12 + ((coreN / 5) | 0)), v: 0 }); },
-  item: (e) => { if (ok('item', 0.1)) shot(e.kind === 'heart' ? 'heal' : 'item', { g: 0.7, v: 0, pr: 1 }); },
+  prize: (e) => { shot('evo', { g: 0.75, r: e.full ? 1 : 1.25, v: 0, pr: 1 }); shot('clash', { g: 0.4, r: 1.3, v: 0.03 }); if (e.full) { shot('tier', { g: 0.95, pr: 1, v: 0 }); duck(0.25, 1.2); } },
+  item: (e) => { if (e.kind === 'card') return; if (ok('item', 0.1)) shot(e.kind === 'heart' ? 'heal' : 'item', { g: 0.7, v: 0, pr: 1 }); },
   level: () => shot('level', { g: 0.8, ui: 1, v: 0, pr: 1 }),
-  pick: () => shot('pick', { g: 0.85, ui: 1, pr: 1 }),
+  slam: (e) => { shot('clash', { g: 0.55, ui: 1, r: 0.72 + e.i * 0.09, v: 0.02, pr: 1 }); shot('boomM', { g: 0.4, ui: 1, r: 0.75, v: 0.04 }); if (e.big) shot('thunder', { g: 0.7, ui: 1, pr: 1 }); },
+  pick: (e) => { shot('pick', { g: 0.8, ui: 1, pr: 1 }); if (e.big) { shot('boomL', { g: 0.9, ui: 1, r: 0.9, pr: 1 }); shot('clash', { g: 0.7, ui: 1, r: 0.8, pr: 1 }); } if (e.evo) shot('thunder', { g: 1, ui: 1, pr: 1 }); },
   hover: () => { if (ok('hover', 0.05)) shot('hover', { g: 0.45, ui: 1 }); },
   click: () => shot('click', { g: 0.6, ui: 1, pr: 1 }),
   reroll: () => shot('reroll', { g: 0.75, ui: 1, pr: 1 }),
@@ -187,9 +194,9 @@ export const tick = (rdt, o) => {
     lay('chase', near ** 1.5 * 0.85, rate * slow, pan);
     // cockpit lock tone: pulses, faster and higher, then solid
     const th1 = on ? o.threat : 0; gate -= rdt; if (gate <= 0) { gateOn = th1 > 0.04 && (!gateOn || th1 > 0.86); gate = gateOn ? 0.05 : U.lerp(0.5, 0.035, th1); } loops.tone.g.gain.setTargetAtTime(gateOn ? 0.05 + th1 * 0.1 : 0, ctx.currentTime, 0.006); if (th1) to(loops.tone.s.playbackRate, 0.62 + th1 * 0.24, 0.03);
-    gunT -= rdt; lay('gat', on && gunT > 0 && p.weapons.gun > 3 ? 0.42 : 0, 1); lay('burn', on && p.burnOn ? 0.4 : 0, 0.8);
+    gunT -= rdt; lay('gat', on && gunT > 0 && p.weapons.gun > 3 ? 0.42 : 0, 1); lay('burn', on && p.burnOn ? 0.75 : 0, 0.72);
     let own = 0, hot = 0, warn = 0; if (on) for (const b of G.beams) b.own ? own = 1 : b.warn ? warn = 1 : hot = 1;
-    lay('beam', own * 0.4, 1.15); lay('bossbeam', hot * 0.7, 0.62); lay('arc', warn * 0.5 + hot * 0.3, warn ? 1.3 : 0.9);
+    lay('beam', own * 0.8, 0.85); lay('bossbeam', hot * 0.7, 0.62); lay('arc', warn * 0.5 + hot * 0.3, warn ? 1.3 : 0.9);
     const b = on && G.boss, bd = b ? U.clamp(1.25 - Math.hypot(b.x - p.x, b.y - p.y) / R, 0.15, 1) : 0, bp = b ? (b.x - p.x) / R : 0, wr = b && b.type === 'wraith';
     lay('bomber', b && !wr ? bd * 0.7 : 0, b && b.type === 'carrier' ? 0.72 : 0.95, bp); lay('bossjet', wr ? bd * 0.6 : 0, 1.3, bp);
     if (on) flybys(rdt, R); else was = null;

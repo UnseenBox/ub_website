@@ -1,21 +1,33 @@
 // Everything that stays between flights: money, hangar, workshop, missions, daily gift. Saved in the browser.
-import { PLANES, planeById, UPS, upCost, MISSIONS, DAILY } from './planes.js';
+import { PLANES, planeById, UPS, upCost, MISSIONS, DAILY, DAILY_CARDS } from './planes.js';
 
 const KEY = 'flareline:save', KINDS = Object.keys(MISSIONS);
-export const S = { coins: 0, own: ['cub'], plane: 'cub', ups: {}, mis: {}, act: ['kills', 'stolen', 'rings'], day: '', streak: 0, best: null, muted: false, runs: 0 };
+export const S = { coins: 0, own: ['cub'], plane: 'cub', ups: {}, mis: {}, act: ['kills', 'stolen', 'rings'], day: '', streak: 0, best: null, muted: false, runs: 0, cards: {}, want: '' };
 export const load = () => {
   try {
     const s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === 'object') for (const k in S) if (s[k] !== undefined && s[k] !== null) S[k] = s[k];
     if (!S.best) S.best = JSON.parse(localStorage.getItem('flareline:best'));
   } catch (_) { /* a damaged or blocked save starts fresh */ }
   S.coins = Math.max(0, +S.coins || 0); S.own = Array.isArray(S.own) ? S.own.filter((id) => PLANES.some((p) => p.id === id)) : []; if (!S.own.includes('cub')) S.own.unshift('cub'); if (!S.own.includes(S.plane)) S.plane = 'cub';
+  if (!S.cards || typeof S.cards !== 'object' || Array.isArray(S.cards)) S.cards = {}; for (const k in S.cards) S.cards[k] = Math.max(0, S.cards[k] | 0);
   S.act = (Array.isArray(S.act) ? S.act : []).filter((k) => MISSIONS[k] && !missionDone(k)); fill();
 };
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (_) { /* storage unavailable */ } };
 
 // ---- hangar and workshop
 export const owns = (id) => S.own.includes(id);
-export const buy = (id) => { const p = planeById(id); if (owns(id) || S.coins < p.price) return false; S.coins -= p.price; S.own.push(id); S.plane = id; save(); return true; };
+export const has = (id) => Math.min(planeById(id).cards, S.cards[id] || 0);
+export const unlocked = (id) => owns(id) || has(id) >= planeById(id).cards;
+// which plane the next card shows: mostly the one you are after, then its neighbours, and now and then a dream plane
+export const rollCard = () => {
+  const open = PLANES.filter((p) => !unlocked(p.id)); if (!open.length) return null; const want = open.find((p) => p.id === S.want), r = Math.random();
+  if (want && r < 0.55) return want.id; if (r < 0.88) return open[Math.floor(Math.random() ** 1.7 * Math.min(4, open.length))].id; return open[Math.floor(Math.random() * open.length)].id;
+};
+export const addCard = (id) => { const p = planeById(id), was = unlocked(id); S.cards[id] = Math.min(p.cards, (S.cards[id] || 0) + 1); save(); return { id, n: S.cards[id], need: p.cards, full: !was && S.cards[id] >= p.cards }; };
+// remember the locked plane you looked at last: its cards turn up more often
+export const wish = (id) => { if (!owns(id) && S.want !== id) { S.want = id; save(); } };
+export const goal = () => (S.want && !owns(S.want) ? planeById(S.want) : nextPlane());
+export const buy = (id) => { const p = planeById(id); if (!unlocked(id) || owns(id) || S.coins < p.price) return false; S.coins -= p.price; S.own.push(id); S.plane = id; save(); return true; };
 export const select = (id) => { if (owns(id)) { S.plane = id; save(); } };
 export const upLevel = (k) => S.ups[k] || 0;
 export const buyUp = (k) => { const l = upLevel(k), c = upCost(k, l); if (l >= UPS[k].max || S.coins < c) return false; S.coins -= c; S.ups[k] = l + 1; save(); return true; };
@@ -52,5 +64,5 @@ export const bank = (G) => {
 
 // ---- daily gift: a longer streak pays more, missing a day starts over
 const dayNo = (d = new Date()) => Math.floor((d.getTime() - d.getTimezoneOffset() * 6e4) / 864e5);
-export const gift = () => { const t = dayNo(), last = +S.day || 0, ready = t !== last, streak = t - last === 1 || t === last ? S.streak : 0; return { ready, day: ready ? streak % DAILY.length : (S.streak - 1 + DAILY.length) % DAILY.length, pay: DAILY[streak % DAILY.length] }; };
-export const claim = () => { const g = gift(); if (!g.ready) return 0; const t = dayNo(); S.streak = t - (+S.day || 0) === 1 ? S.streak + 1 : 1; S.day = t; S.coins += g.pay; save(); return g.pay; };
+export const gift = () => { const t = dayNo(), last = +S.day || 0, ready = t !== last, streak = t - last === 1 || t === last ? S.streak : 0; return { ready, day: ready ? streak % DAILY.length : (S.streak - 1 + DAILY.length) % DAILY.length, pay: DAILY[streak % DAILY.length], cards: DAILY_CARDS[streak % DAILY.length] }; };
+export const claim = () => { const g = gift(); if (!g.ready) return null; const t = dayNo(); S.streak = t - (+S.day || 0) === 1 ? S.streak + 1 : 1; S.day = t; S.coins += g.pay; save(); const got = []; for (let i = 0; i < g.cards; i++) { const id = rollCard(); if (id) got.push(addCard(id)); } return got; };

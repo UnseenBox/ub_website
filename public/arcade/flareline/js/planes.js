@@ -31,6 +31,10 @@ export const PLANES = [
   { id: 'hyper', name: 'Nova', price: 44000, cls: 3, eng: 3, spd: 1.45, turn: 3.2, hp: 360, dm: 3.1, perk: { fury: 1.5, furyT: 3, regen: 1.3 }, tell: [['burn', 'Fury is longer and fills faster'], ['dash', 'Dash recharges faster']] },
   { id: 'royal', name: 'Sovereign', price: 60000, cls: 3, eng: 3, spd: 1.4, turn: 3.7, hp: 420, dm: 3.5, perk: { coin: 1.6, ch: 2, reach: 1.3, start: { wing: 2 } }, tell: [['coin', '+60% money'], ['dash', '4 dashes'], ['wing', 'Starts with two wingmen']] },
 ];
+// Cards: found in flight, each shows one plane. A plane can only be bought once you hold all of its cards.
+const CARDS = { twin: 2, gull: 3, sabre: 4, tusk: 5, needle: 6, jet: 7, delta: 8, kestrel: 9, swing: 10, strike: 11, canard: 12, flank: 13, fsw: 14, night: 15, blackbird: 25, lancer: 28, manta: 32, apex: 40, hyper: 45, royal: 60 };
+for (const p of PLANES) p.cards = CARDS[p.id] || 0;
+export const CLASS_COL = ['#dfe7ff', '#35e0ff', '#b98aff', '#ffd23f'];
 export const planeById = (id) => PLANES.find((p) => p.id === id) || PLANES[0];
 
 // Permanent upgrades bought in the workshop: they help whatever you fly.
@@ -55,4 +59,4 @@ export const MISSIONS = {
   gold: { icon: 'gift', goal: [1, 5, 14, 30, 60, 130], pay: [80, 240, 550, 1200, 2800, 6500], text: 'Catch golden jets' },
   rings: { icon: 'ring', goal: [5, 25, 70, 160, 350, 800], pay: [60, 200, 500, 1100, 2500, 5800], text: 'Fly through rings' },
 };
-export const DAILY = [100, 200, 350, 500, 750, 1100, 2000];
+export const DAILY = [100, 200, 350, 500, 750, 1100, 2000], DAILY_CARDS = [1, 1, 1, 2, 2, 2, 4];

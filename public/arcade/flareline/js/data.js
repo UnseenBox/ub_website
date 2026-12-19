@@ -56,9 +56,9 @@ export const JETS = {
   cargo: { hp: 120, spd: 0.62, turn: 0.35, r: 3.4, xp: 8, cost: 0, ram: 12, ai: 'haul' },
   bomber: { hp: 130, spd: 0.62, turn: 0.5, r: 3.2, xp: 10, cost: 5, ram: 25, ai: 'cross', launch: { kind: 'cluster', cd: 6, n: 1 } },
   ace: { hp: 90, spd: 1.16, turn: 2.0, r: 1.5, xp: 10, cost: 5, ram: 16, ai: 'chase', gun: { dmg: 5, rate: 9, burst: 7, cd: 2, range: 24 }, launch: { kind: 'hunter', cd: 6, n: 1 } },
-  fortress: { hp: 1100, spd: 0.55, turn: 0.45, r: 6.5, xp: 60, ram: 18, boss: true, ai: 'boss' },
-  carrier: { hp: 8000, spd: 0.5, turn: 0.4, r: 9, xp: 160, ram: 18, boss: true, ai: 'boss' },
-  wraith: { hp: 22000, spd: 1.22, turn: 1.7, r: 3.4, xp: 300, ram: 18, boss: true, ai: 'boss' },
+  fortress: { hp: 3400, spd: 0.55, turn: 0.45, r: 6.5, xp: 60, ram: 18, boss: true, ai: 'boss' },
+  carrier: { hp: 19000, spd: 0.5, turn: 0.4, r: 9, xp: 160, ram: 18, boss: true, ai: 'boss' },
+  wraith: { hp: 54000, spd: 1.22, turn: 1.7, r: 3.4, xp: 300, ram: 18, boss: true, ai: 'boss' },
 };
 export const JET_TABLE = [
   [['fighter', 5], ['striker', 3.2], ['drone', 3]],
@@ -76,14 +76,14 @@ export const EVENTS = ['rings', 'storm', 'cargo', 'storm', 'wave'], EVENT_GAP = 
 
 // Auto-firing weapons: 4 levels, then an evolution. The words are only used for tooltips.
 export const WEAPONS = {
-  gun: { name: 'Cannon', evo: 'Storm cannon', tip: 'shoots what is in front of you' },
-  aam: { name: 'Missiles', evo: 'Hornet swarm', tip: 'homing missiles hunt enemy jets' },
-  flare: { name: 'Flares', evo: 'Angel wings', tip: 'burning decoys pull missiles away' },
-  wing: { name: 'Wingman', evo: 'Squadron', tip: 'drones fly and shoot beside you' },
-  laser: { name: 'Laser', evo: 'Twin scythe', tip: 'a beam cuts through everything in line' },
-  emp: { name: 'Pulse', evo: 'Blackout', tip: 'a shockwave kills missiles around you' },
-  mine: { name: 'Mines', evo: 'Minefield', tip: 'drops explosives on your tail' },
-  burn: { name: 'Afterburner', evo: 'Plasma wake', tip: 'your exhaust burns anything behind you' },
+  gun: { name: 'Ripper', evo: 'Hailstorm', tip: 'explosive shells tear up everything ahead' },
+  aam: { name: 'Havoc', evo: 'Armageddon', tip: 'a salvo of homing missiles' },
+  flare: { name: 'Phoenix', evo: 'Death angel', tip: 'wings of fire that burst on contact' },
+  wing: { name: 'Wolfpack', evo: 'Black squadron', tip: 'armed wingmen hunt beside you' },
+  laser: { name: 'Annihilator', evo: 'Triple scythe', tip: 'a beam cuts through everything in line' },
+  emp: { name: 'Thunder', evo: 'Stormgod', tip: 'lightning jumps from enemy to enemy' },
+  mine: { name: 'Shockbomb', evo: 'Doomsday', tip: 'bombs that set off more bombs' },
+  burn: { name: 'Dragonfire', evo: 'Inferno', tip: 'a river of flame behind you' },
 };
 export const PASSIVES = {
   engine: { name: 'Engine', tip: '+6% speed' },

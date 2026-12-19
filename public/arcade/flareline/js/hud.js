@@ -3,6 +3,7 @@ import { G, tier } from './sim.js';
 import { U, TIERS } from './data.js';
 import * as IC from './icons.js';
 import { V, project } from './view.js';
+import { planeById, CLASS_COL } from './planes.js';
 
 const MINT = '#4dffb0', CY = '#dff3ff', AMB = '#ffb52e', GOLD = '#ffd23f', BLU = '#35e0ff', RED = '#ff2e5a', INK = 'rgba(13,16,52,.72)', FONT = 'Outfit,system-ui,sans-serif';
 let c, cv, u = 1, thumbs = {}, hpShow = 1, dim = 1, graze = 0, lvPop = 0, lastLv = 1, xpShow = 0, killPop = 0, lastK = 0;
@@ -104,6 +105,23 @@ const reveal = () => {
   for (let i = 0; i < 4; i++) IC.draw(c, 'jet', W / 2 + (i - 1.5) * 34 * u, H * 0.23, 24 * u, i <= G.p.frame ? GOLD : 'rgba(255,255,255,.3)'); c.restore();
 };
 
+// a plane card: dark glass, the plane on it, an edge in the colour of its class. It turns on its axis.
+let picOf = () => null; export const setPics = (f) => { picOf = f; };
+const face = (id, x, y, w, turn = 0, al = 1) => {
+  const h = w * 1.34, k = Math.cos(turn), col = CLASS_COL[planeById(id).cls]; c.save(); c.globalAlpha *= al; c.translate(x, y); c.scale(Math.max(0.06, Math.abs(k)), 1); glow(col, 20); c.fillStyle = col; c.beginPath(); c.roundRect(-w / 2, -h / 2, w, h, w * 0.1); c.fill(); noGlow();
+  const g = c.createLinearGradient(0, -h / 2, 0, h / 2); g.addColorStop(0, '#2b2f7a'); g.addColorStop(1, '#0a0a1e'); c.fillStyle = g; c.beginPath(); c.roundRect(-w / 2 + w * 0.05, -h / 2 + w * 0.05, w * 0.9, h - w * 0.1, w * 0.07); c.fill();
+  if (k > 0) { const im = picOf(id); if (im) { const iw = w * 1.04; c.drawImage(im, -iw / 2, -iw * im.height / im.width / 2 - h * 0.05, iw, iw * im.height / im.width); } for (let i = 0; i <= planeById(id).cls; i++) IC.draw(c, 'star', (i - planeById(id).cls / 2) * w * 0.19, h * 0.36, w * 0.17, col); } else IC.draw(c, 'jet', 0, 0, w * 0.6, col);
+  c.restore();
+};
+// a card just collected: it flips in large, its counter ticks up, then it flies off to the corner
+const prizes = []; export const prize = (q) => { prizes.push({ ...q, t: 0 }); if (prizes.length > 6) prizes.splice(1, 1); };
+const showPrize = (rdt, W, H) => {
+  const q = prizes[0]; if (!q) return; q.t += rdt; const D = q.full ? 2.6 : 1.7, i = Math.min(1, q.t * 3.6), e = 1 - (1 - i) ** 3, out = U.clamp((q.t - D + 0.35) / 0.35, 0, 1) ** 2; if (q.t > D) { prizes.shift(); return; }
+  const pl = planeById(q.id), col = CLASS_COL[pl.cls], w = (q.full ? 168 : 128) * u * (0.4 + 0.6 * e) * (1 - out * 0.8), x = U.lerp(W / 2, 40 * u, out), y = U.lerp(H * 0.73, 130 * u, out), n = U.clamp((q.t - 0.45) * 4, 0, 1), v = q.n - 1 + n;
+  c.save(); c.globalAlpha = (1 - out * 0.6); if (q.full) { c.save(); c.translate(x, y); c.rotate(q.t * 0.7); c.fillStyle = col; c.globalAlpha = 0.22 * (1 - out); for (let j = 0; j < 12; j++) { c.rotate(Math.PI / 6); c.beginPath(); c.moveTo(0, 0); c.lineTo(-13 * u, -210 * u); c.lineTo(13 * u, -210 * u); c.fill(); } c.restore(); }
+  face(q.id, x, y, w, (1 - e) * 9.42); if (e > 0.9 && !out) { const bw = 150 * u, by = y + w * 0.67 + 20 * u; c.fillStyle = INK; para(x - bw / 2, by, bw, 13 * u); c.fill(); c.fillStyle = q.full ? MINT : col; para(x - bw / 2, by, Math.max(13 * u, bw * v / q.need), 13 * u); c.fill(); txt(q.n + '/' + q.need, x + bw / 2 + 12 * u, by + 7 * u, 27 * u, '#fff', 'left', 800); if (q.full) { glow(MINT, 18); IC.draw(c, 'check', x - bw / 2 - 24 * u, by + 6 * u, 32 * u, MINT); noGlow(); } }
+  c.restore();
+};
 // finished missions slide in from the side
 const tq = []; let coinShow = 0, coinPop = 0;
 export const toast = (q) => { tq.push({ ...q, t: 0 }); };
@@ -113,14 +131,14 @@ const toasts = (rdt, W, H) => {
 };
 export const draw = (rdt, ptr) => {
   c.setTransform(dim, 0, 0, dim, 0, 0); c.clearRect(0, 0, V.W, V.H);
-  if (G.mode === 'title') return;
+  if (G.mode === 'title') { prizes.length = 0; return; }
   const t = performance.now() / 1000, p = G.p, W = V.W, H = V.H;
   if (V.cine && V.cine.kind === 'frame' && V.cinematic) { V.threat = 0; reveal(); return; }
   const fade = 1 - U.clamp(((V.mix || 0) - 0.05) * 2, 0, 1); if (fade <= 0 || G.mode === 'dead') { V.threat = 0; return; }
   c.globalAlpha = 1;
   const [px, py] = threats(t);
   // pickups floating in the world
-  for (const it of G.items) { project(it.x, it.y, b); const col = { heart: '#ff6a6a', magnet: MINT, emp: '#8ab8ff' }[it.kind]; if (b.x > 0 && b.y > 0 && b.x < W && b.y < H) { glow(col, 12); IC.draw(c, it.kind, b.x, b.y, 26 * u, '#fff'); noGlow(); } else { const g = Math.atan2(b.y - H / 2, b.x - W / 2), m = 52 * u, k = Math.min((W / 2 - m) / Math.abs(Math.cos(g) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(g) || 1e-6)); IC.draw(c, it.kind, W / 2 + Math.cos(g) * k, H / 2 + Math.sin(g) * k, 20 * u, col); } }
+  for (const it of G.items) { if (it.t < 0) continue; project(it.x, it.y, b); if (it.kind === 'card') { const m = 60 * u; face(it.id, U.clamp(b.x, m, W - m), U.clamp(b.y, m, H - m), 62 * u, t * 4); continue; } const col = { heart: '#ff6a6a', magnet: MINT, emp: '#8ab8ff' }[it.kind]; if (b.x > 0 && b.y > 0 && b.x < W && b.y < H) { glow(col, 12); IC.draw(c, it.kind, b.x, b.y, 26 * u, '#fff'); noGlow(); } else { const g = Math.atan2(b.y - H / 2, b.x - W / 2), m = 52 * u, k = Math.min((W / 2 - m) / Math.abs(Math.cos(g) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(g) || 1e-6)); IC.draw(c, it.kind, W / 2 + Math.cos(g) * k, H / 2 + Math.sin(g) * k, 20 * u, col); } }
   // where you are steering
   if (ptr && ptr.kind === 'mouse' && G.mode === 'play') { c.strokeStyle = 'rgba(190,240,255,.75)'; c.lineWidth = 1.6 * u; c.beginPath(); c.arc(ptr.x, ptr.y, 9 * u, 0, 7); c.moveTo(ptr.x + 14 * u, ptr.y); c.lineTo(ptr.x + 6 * u, ptr.y); c.moveTo(ptr.x - 14 * u, ptr.y); c.lineTo(ptr.x - 6 * u, ptr.y); c.moveTo(ptr.x, ptr.y + 14 * u); c.lineTo(ptr.x, ptr.y + 6 * u); c.moveTo(ptr.x, ptr.y - 14 * u); c.lineTo(ptr.x, ptr.y - 6 * u); c.stroke(); const d = Math.hypot(ptr.x - px, ptr.y - py), n = Math.floor((d - 90 * u) / (16 * u)); c.fillStyle = 'rgba(190,240,255,.28)'; for (let i = 0; i < n; i++) { const k = (76 * u + i * 16 * u) / d; c.beginPath(); c.arc(px + (ptr.x - px) * k, py + (ptr.y - py) * k, 1.5 * u, 0, 7); c.fill(); } }
   if (ptr && ptr.kind === 'touch') { c.strokeStyle = 'rgba(190,240,255,.35)'; c.lineWidth = 2; c.beginPath(); c.arc(ptr.sx, ptr.sy, 48, 0, 7); c.stroke(); c.fillStyle = 'rgba(190,240,255,.5)'; c.beginPath(); c.arc(ptr.x, ptr.y, 20, 0, 7); c.fill(); }
@@ -144,7 +162,7 @@ export const draw = (rdt, ptr) => {
   txt(`${Math.floor(G.t / 60)}:${String(Math.floor(G.t % 60)).padStart(2, '0')}`, hx + hw + 4 * u, ty, 20 * u, 'rgba(255,255,255,.6)', 'right', 600);
   // money this flight
   if (G.coins > coinShow + 0.5) coinPop = 1; coinPop = Math.max(0, coinPop - rdt * 5); coinShow = G.coins < coinShow ? G.coins : U.lerp(coinShow, G.coins, 1 - Math.exp(-12 * rdt)); const cyy = hy + hh + 50 * u; IC.draw(c, 'coin', hx + 10 * u, cyy, (24 + coinPop * 6) * u, GOLD); txt(String(Math.round(coinShow)), hx + 28 * u, cyy + 1 * u, (29 + coinPop * 4) * u, GOLD, 'left', 800);
-  toasts(rdt, W, H);
+  toasts(rdt, W, H); showPrize(rdt, W, H);
   // weapons
   const ids = Object.keys(p.weapons), sz = 46 * u; ids.forEach((id, i) => {
     const l = p.weapons[id], evo = l >= 4, x = small ? x0 + i * (sz + 7 * u) : x0 + i * (sz + 9 * u), y = H - 24 * u - sz, col = evo ? '#1a1446' : CY; c.fillStyle = evo ? '#ffd23f' : INK; para(x, y, sz, sz, 7 * u); c.fill(); 

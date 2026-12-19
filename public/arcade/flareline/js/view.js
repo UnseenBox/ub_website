@@ -63,7 +63,7 @@ export const init = (canvas) => {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 9000); panel = panelTexture();
   world = new World(scene, ren); P = new Particles(scene, world.noise); T = new Trails(scene, world.noise); Q = new Quads(scene, world.noise); deb = new Debris(scene, metal(0.5, '#ff5a20', 0.6));
   for (const t in JETS) if (!JETS[t].boss) fleet[t] = new Fleet(t, 70, t === 'cargo' ? '#fff0c0' : '#ff4a7a', t === 'ace' ? 1.6 : 1);
-  fleet.missile = new Fleet('missile', 140, '#ff8a50', 1); fleet.wingman = new Fleet('wingman', 6, '#bfe4ff', 1);
+  fleet.missile = new Fleet('missile', 240, '#ff8a50', 1); fleet.wingman = new Fleet('wingman', 8, '#bfe4ff', 1);
   bossMesh = {}; for (const t of ['fortress', 'carrier', 'wraith']) { const m = new THREE.Mesh(MODELS[t].geo, metal(MODELS[t].metal, t === 'wraith' ? '#ff2a7a' : '#ff4a7a', t === 'wraith' ? 2 : 0.9)); m.rotation.order = 'YZX'; m.visible = false; scene.add(m); bossMesh[t] = m; }
   coreM = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.34), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.6, 1.5) }), 340); coreM.frustumCulled = false; scene.add(coreM);
   coinM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.62, 0.62, 0.16, 18), new THREE.MeshStandardMaterial({ color: 0xffc21f, metalness: 0.55, roughness: 0.22, emissive: 0xff9a00, emissiveIntensity: 0.55 }), 240); coinM.frustumCulled = false; scene.add(coinM);
@@ -102,8 +102,10 @@ export const reset = () => { T.clear(); wrecks.length = 0; deb.l.length = 0; P.A
 export const playCine = (kind, dur) => { V.cine = { kind, dur, t: 0 }; if (kind !== 'start') { V.flash = 0.9; P.A.array.fill(-99); P.lo = 0; P.hi = P.cap - 1; wrecks.length = 0; deb.l.length = 0; } };
 
 // ---------------------------------------------------------------- effects
+let booms = 0; const bolts = []; // explosions this frame (many at once are drawn lighter) and live lightning
+const BEAM = [[0.25, 0.95, 1.6], [0.3, 0.55, 2], [1.1, 0.35, 2], [2, 0.25, 0.75], [2, 0.75, 0.18]];
 const explode = (x, z, r, o = {}) => {
-  const y = o.y || 0, n = Math.ceil(5 + r * 4), vx = o.vx || 0, vz = o.vy || 0, big = r > 5;
+  booms++; const y = o.y || 0, n = Math.ceil((5 + r * 4) * (booms > 5 && r < 5 ? 0.4 : 1)), vx = o.vx || 0, vz = o.vy || 0, big = r > 5;
   P.add(GLOW, x, y + 0.5, z, 0, 0, 0, 0.22 + r * 0.03, r * 2.4, r * 3.4, 0, 0.9, 0.46, 0.2);
   P.add(RING, x, y, z, 0, 0, 0, 0.35 + r * 0.06, r * 0.4, r * 3.1, 0, 0.8, 0.45, 0.2);
   for (let i = 0; i < n; i++) { const a = R() * 6.283, s = (1 + R() * 4.2) * r * 0.9; P.add(FIRE, x + Math.cos(a) * r * 0.25, y, z + Math.sin(a) * r * 0.25, vx + Math.cos(a) * s, (R() - 0.2) * s, vz + Math.sin(a) * s, 0.45 + R() * 0.5 + r * 0.05, r * 0.45, r * (0.9 + R() * 0.8), 3.4, 1, 1, 1, i * 0.006); }
@@ -112,6 +114,7 @@ const explode = (x, z, r, o = {}) => {
   if (r > 2) { boomL.position.set(x, y + 4, z); boomL.intensity = Math.max(boomL.intensity, 260 * r); }
   if (big) for (let i = 0; i < 16; i++) { const a = R() * 6.283, q = R() * r * 1.3, d = 0.1 + i * 0.07; for (let j = 0; j < 7; j++) { const b = R() * 6.283; P.add(FIRE, x + Math.cos(a) * q, y, z + Math.sin(a) * q, Math.cos(b) * 9, R() * 6, Math.sin(b) * 9, 0.7 + R() * 0.5, 1.4, 4.4, 2.5, 1, 1, 1, d); } P.add(RING, x + Math.cos(a) * q, y, z + Math.sin(a) * q, 0, 0, 0, 0.5, 1, 9, 0, 0.9, 0.5, 0.2, d); }
 };
+const KINDC = { gun: [2, 1, 0.25], aam: [2, 0.55, 0.2], flare: [2, 1.2, 0.35], wing: [0.35, 1, 2], laser: [0.3, 1.2, 2], emp: [0.8, 0.8, 2.2], mine: [2, 0.35, 0.2], burn: [2, 0.6, 0.12] }; // colour of each weapon
 const handlers = {
   boom(e) {
     explode(e.x, e.y, e.boss ? e.r : e.r * 1.3, e);
@@ -119,7 +122,27 @@ const handlers = {
     if (e.boss) V.flash = Math.max(V.flash, 1.2);
   },
   launch(e) { const c = Math.cos(e.ang), s = Math.sin(e.ang); for (let i = 0; i < 5; i++) P.add(SMOKE, e.x, 0, e.y, -c * 7 * R() + R() * 2 - 1, 0, -s * 7 * R() + R() * 2 - 1, 0.7 + R() * 0.4, 0.4, 1.7, 3, 0.8, 0.8, 0.82); P.add(GLOW, e.x, 0, e.y, 0, 0, 0, 0.16, 2, 3, 0, 1.5, 0.7, 0.3); },
-  gun(e) { P.add(GLOW, e.x, 0.1, e.y, G.p.vx, 0, G.p.vy, 0.07, 0.9, 1.3, 0, 1.5, 1, 0.5); },
+  gun(e) { const c = Math.cos(G.p.ang), s = Math.sin(G.p.ang), k = 1.5 + e.l * 0.45; P.add(GLOW, e.x, 0.1, e.y, G.p.vx, 0, G.p.vy, 0.06, k, k * 1.5, 0, 1.9, 1, 0.4); P.add(FIRE, e.x + c, 0.1, e.y + s, G.p.vx + c * 22, 0, G.p.vy + s * 22, 0.1, k * 0.5, k * 0.9, 2, 1, 1, 1); if (R() < 0.5) P.add(SMOKE, e.x, 0, e.y, G.p.vx * 0.5 + R() * 6 - 3, 1, G.p.vy * 0.5 + R() * 6 - 3, 0.5, 0.4, 1.6, 2, 0.6, 0.6, 0.62); },
+  wgun(e) { P.add(GLOW, e.x, 0.1, e.y, G.p.vx, 0, G.p.vy, 0.05, 1, 1.5, 0, 0.5, 1.2, 1.9); },
+  pop(e) { P.add(GLOW, e.x, 0.3, e.y, 0, 0, 0, 0.14, e.r * 0.9, e.r * 1.6, 0, 1.7, 0.75, 0.25); for (let i = 0; i < 3; i++) { const a = R() * 6.283; P.add(FIRE, e.x, 0.2, e.y, Math.cos(a) * 9, R() * 3, Math.sin(a) * 9, 0.28, e.r * 0.25, e.r * 0.7, 2.5, 1, 1, 1); } },
+  nuke(e) {
+    const r = e.r; explode(e.x, e.y, r * 0.62); V.flash = Math.max(V.flash || 0, 0.16); V.kick = Math.max(V.kick || 0, 0.35);
+    P.add(GLOW, e.x, 1, e.y, 0, 0, 0, 0.16, r * 2, r * 3, 0, 2, 1.6, 1.1); for (let i = 0; i < 3; i++) P.add(RING, e.x, 0.1 * i, e.y, 0, 0, 0, 0.4 + i * 0.16, r * 0.3, r * (2.5 - i * 0.5), 0, 1.9, 1 - i * 0.25, 0.3, i * 0.05);
+    for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283 + R() * 0.2, v = r * (3 + R() * 2); P.add(SPARK, e.x, 0.2, e.y, Math.cos(a) * v, R() * 8, Math.sin(a) * v, 0.4 + R() * 0.4, 0.22, 0.04, 1.8, 2.2, 1, 0.3); }
+  },
+  drop(e) { P.add(SMOKE, e.x, 0, e.y, 0, 0, 0, 0.5, 0.6, 2, 2, 0.5, 0.5, 0.55); },
+  bolt(e) {
+    bolts.push({ ...e, t: 0.2, s: -1, p: [] }); if (bolts.length > 40) bolts.shift();
+    P.add(GLOW, e.x2, 0.4, e.y2, 0, 0, 0, 0.2, 3, 5.5, 0, 0.7, 1, 2); for (let i = 0; i < 7; i++) { const a = R() * 6.283, v = 14 + R() * 26; P.add(SPARK, e.x2, 0.3, e.y2, Math.cos(a) * v, R() * 6, Math.sin(a) * v, 0.25 + R() * 0.2, 0.15, 0.03, 2.5, 0.9, 1.3, 2.4); }
+  },
+  melt(e) { if (R() < 0.6) { const a = e.ang + (R() - 0.5) * 1.5, v = 18 + R() * 40; P.add(SPARK, e.x, 0.4, e.y, Math.cos(a) * v, R() * 8, Math.sin(a) * v, 0.3 + R() * 0.25, 0.2, 0.03, 2, 2, 1.6, 1.2); } },
+  laser(e) { const g = BEAM[e.l]; V.kick = Math.max(V.kick || 0, 0.7); V.flash = Math.max(V.flash || 0, 0.14); P.add(GLOW, e.x, 0.5, e.y, G.p.vx, 0, G.p.vy, 0.3, 5, 15, 0, ...g); P.add(RING, e.x, 0, e.y, G.p.vx, 0, G.p.vy, 0.4, 2, 18, 0, ...g); },
+  // a weapon just picked: it lights up around you
+  over(e) {
+    const g = KINDC[e.id]; V.flash = Math.max(V.flash || 0, e.fresh ? 0.5 : 0.25); V.kick = Math.max(V.kick || 0, e.fresh ? 1.3 : 0.7);
+    for (let i = 0; i < 3; i++) P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.5 + i * 0.18, 1, (e.fresh ? 46 : 28) - i * 10, 0, ...g, i * 0.06); P.add(GLOW, e.x, 0.5, e.y, G.p.vx, 0, G.p.vy, 0.5, 5, 22, 0, ...g);
+    for (let i = 0; i < 44; i++) { const a = R() * 6.283, v = 25 + R() * 70; P.add(SPARK, e.x, 0.3, e.y, Math.cos(a) * v, R() * 10, Math.sin(a) * v, 0.4 + R() * 0.5, 0.22, 0.04, 1.6, g[0] * 1.4, g[1] * 1.4, g[2] * 1.4); }
+  },
   egun(e) { P.add(GLOW, e.x, 0, e.y, 0, 0, 0, 0.08, 0.9, 1.2, 0, 1.5, 0.4, 0.2); },
   spark(e) { for (let i = 0; i < 4; i++) { const a = e.ang + Math.PI + (R() - 0.5) * 1.9, s = 8 + R() * 18; P.add(SPARK, e.x, 0.2, e.y, Math.cos(a) * s, R() * 6, Math.sin(a) * s, 0.14 + R() * 0.18, 0.07, 0.02, 3, 1.5, 1, 0.5); } P.add(GLOW, e.x, 0.2, e.y, 0, 0, 0, 0.09, 0.6, 0.9, 0, 1.4, 0.9, 0.5); },
   hurt(e) { V.hurt = Math.min(1, V.hurt + (e.d > 7 ? 0.8 : 0.22)); for (let i = 0; i < (e.d > 7 ? 14 : 4); i++) { const a = R() * 6.283, s = 8 + R() * 24; P.add(SPARK, e.x, 0.4, e.y, G.p.vx + Math.cos(a) * s, R() * 9, G.p.vy + Math.sin(a) * s, 0.3 + R() * 0.3, 0.1, 0.03, 2.5, 1.8, 0.7, 0.2); } },
@@ -129,8 +152,8 @@ const handlers = {
   clash(e) { P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.45, 1, 7, 0, 0.35, 0.95, 0.65); },
   graze(e) { for (let i = 0; i < 6; i++) { const a = R() * 6.283; P.add(SPARK, e.x, 0.3, e.y, G.p.vx * 0.7 + Math.cos(a) * 15, 0, G.p.vy * 0.7 + Math.sin(a) * 15, 0.3, 0.08, 0.02, 2, 0.4, 1.5, 1.2); } },
   lock(e) { P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.7, 5, 1, 0, 1.5, 0.15, 0.1); },
-  emp(e) { for (let i = 0; i < 3; i++) P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.5 + i * 0.12, 1, e.r * (1 - i * 0.12), 0, 0.3, 0.8, 1.7, i * 0.05); P.add(GLOW, e.x, 0, e.y, 0, 0, 0, 0.3, e.r * 0.5, e.r * 0.8, 0, 0.25, 0.6, 1.3); for (let i = 0; i < 26; i++) { const a = R() * 6.283, s = e.r * 3; P.add(SPARK, e.x, 0, e.y, Math.cos(a) * s, 0, Math.sin(a) * s, 0.4, 0.1, 0.02, 2, 0.4, 1, 2); } },
-  flare(e) { P.add(GLOW, e.x, 0, e.y, 0, 0, 0, 0.3, 3, 6, 0, 1.6, 1.1, 0.5); },
+  emp(e) { V.flash = Math.max(V.flash || 0, 0.22); V.kick = Math.max(V.kick || 0, 0.6); for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283 + R() * 0.4, q = e.r * (0.75 + R() * 0.3); bolts.push({ x: e.x, y: e.y, x2: e.x + Math.cos(a) * q, y2: e.y + Math.sin(a) * q, n: 1, t: 0.3, s: -1, p: [] }); } for (let i = 0; i < 4; i++) P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.5 + i * 0.12, 1, e.r * (1 - i * 0.12), 0, 0.3, 0.8, 1.7, i * 0.05); P.add(GLOW, e.x, 0, e.y, 0, 0, 0, 0.3, e.r * 0.5, e.r * 0.8, 0, 0.25, 0.6, 1.3); for (let i = 0; i < 26; i++) { const a = R() * 6.283, s = e.r * 3; P.add(SPARK, e.x, 0, e.y, Math.cos(a) * s, 0, Math.sin(a) * s, 0.4, 0.1, 0.02, 2, 0.4, 1, 2); } },
+  flare(e) { P.add(GLOW, e.x, 0, e.y, 0, 0, 0, 0.35, 6, 14 + e.l * 2, 0, 1.9, 1.1, 0.4); P.add(RING, e.x, 0, e.y, G.p.vx, 0, G.p.vy, 0.4, 2, 16, 0, 1.8, 1, 0.3); },
   dash(e) {
     const c = Math.cos(e.ang), s = Math.sin(e.ang); V.kick = 1;
     P.add(GLOW, e.x, 0, e.y, 0, 0, 0, 0.3, 4, 11, 0, 0.4, 1.1, 1.8); for (let i = 0; i < 2; i++) P.add(RING, e.x, 0, e.y, 0, 0, 0, 0.4 + i * 0.14, 1, 13 * G.s * (1 - i * 0.35), 0, 0.3, 1, 1.7, i * 0.05);
@@ -157,7 +180,9 @@ const flame = (x, z, ang, n, k, len, glow, y = 0) => {
   Q.add(0, px - c * 0.2, y, pz - s * 0.2, 0, n[2] * k * 3.2, n[2] * k * 3.2, glow[0], glow[1], glow[2], 0.55);
   return [px, pz];
 };
-const trailO = (r, g, b, a, w0, w1, life, add, gap) => ({ r, g, b, a, w0, w1, life, add, gap });
+const trailO = (r, g, b, a, w0, w1, life, add, gap) => ({ r, g, b, a, w0, w1, life, add, gap }), FLT = trailO(1.5, 0.48, 0.08, 0.95, 0.75, 0.15, 0.7, 0.35, 0.8);
+const CRD = trailO(1.6, 1, 0.2, 0.8, 0.9, 0.1, 0.5, 0.5, 1);
+const OWNR = trailO(1.5, 0.42, 0.08, 0.95, 0.5, 0.1, 0.6, 0.3, 1), WINGT = trailO(0.2, 0.6, 1.5, 0.8, 0.4, 0.05, 0.5, 0.5, 1);
 const SMK = trailO(0.92, 0.9, 0.9, 0.8, 0.24, 1.25, 1.7, 0, 1.4), HJ = trailO(0.15, 0.75, 1, 0.95, 0.5, 0.06, 0.7, 1, 1.2), SMKF = trailO(0.75, 0.75, 0.78, 0.35, 0.12, 0.55, 1.1, 0, 1.1), VAP = trailO(1, 1, 1, 0.5, 0.05, 0.3, 0.9, 0.12, 0.8), EXH = trailO(1, 0.16, 0.05, 0.4, 0.22, 0.05, 0.5, 1, 1);
 
 const plane = (id) => {
@@ -185,8 +210,10 @@ const drawPlayer = (dt, t) => {
   }
   if (!V.cinematic) Q.add(8, p.x, -1.4, p.y, 0, 7.5 * k, 7.5 * k, 0, 0, 0, 0.62);
   if (burn) {
-    const L = p.burnR * 0.5, ev = p.weapons.burn >= 4, g = ev ? [0.5, 0.5, 1.6] : [1.5, 0.5, 0.12], w = p.burnR * 0.42;
-    for (let j = -1; j <= 1; j++) { const a = p.ang + j * 0.2 + Math.sin(t * 17 + j * 2) * 0.03; Q.add(4, p.x - c * 2 - Math.cos(a) * L, -0.1, p.y - s * 2 - Math.sin(a) * L, a, L, w * (j ? 0.6 : 0.9), g[0], g[1], g[2], j * 0.31 + 0.4); }
+    const L = p.burnR * 0.5, ev = p.weapons.burn >= 4, g = ev ? [0.6, 0.5, 2] : [1.9, 0.55, 0.1], w = p.burnR * p.burnW * 0.8;
+    Q.add(0, p.x - c * L * 0.8, -0.4, p.y - s * L * 0.8, 0, p.burnR * 0.75, p.burnR * 0.75, g[0], g[1], g[2], 0.4);
+    for (let i = 0, n = Math.min(9, dt * 260); i < n; i++) { const a = p.ang + Math.PI + (R() - 0.5) * p.burnW * 1.7, v = p.burnR * (1.6 + R() * 1.8), q = R() * 4; P.add(FIRE, p.x - c * 2 + Math.cos(a) * q, 0, p.y - s * 2 + Math.sin(a) * q, p.vx * 0.5 + Math.cos(a) * v, R() * 2, p.vy * 0.5 + Math.sin(a) * v, 0.3 + R() * 0.3, 0.8, p.burnR * 0.16 + R() * 1.6, 1.6, ...(ev ? [0.3, 0.4, 1.9] : [1, 1, 1])); }
+    for (let j = -2; j <= 2; j++) { const a = p.ang + j * p.burnW * 0.36 + Math.sin(t * 17 + j * 2) * 0.05; Q.add(4, p.x - c * 2 - Math.cos(a) * L, -0.1, p.y - s * 2 - Math.sin(a) * L, a, L, w * (j ? 0.6 : 0.9), g[0], g[1], g[2], j * 0.31 + 0.4); }
   }
   if (m.prop) for (const z of m.props || [0]) Q.add(5, p.x + (c * m.prop - s * z) * k, 0, p.y + (s * m.prop + c * z) * k, p.ang, 1.2 * k, 1.2 * k, 1, 1, 1, 1);
   const hard = U.clamp((Math.abs(p.av) / p.turn - 0.35) * 1.7, 0, 1), cr = Math.cos(V.roll), sr = Math.sin(V.roll);
@@ -196,6 +223,7 @@ const drawPlayer = (dt, t) => {
   if (p.hp < p.maxHp * 0.22 && R() < dt * 26) P.add(FIRE, p.x - c * 1.2, 0.2, p.y - s * 1.2, p.vx * 0.6, 0, p.vy * 0.6, 0.35, 0.3, 0.9, 1);
 };
 const drawWorldObjects = (dt, t) => {
+  booms = 0;
   const p = G.p, far = G.viewH * 1.5 * Math.max(1, G.aspect * 0.7);
   for (const e of G.jets) {
     const m = MODELS[e.type], fl = e.flash > 0 ? 5 : 1, roll = U.clamp(e.av * 0.55, -1.2, 1.2), shake = e.stun > 0 ? Math.sin(t * 40 + e.id) * 0.5 : 0;
@@ -221,16 +249,30 @@ const drawWorldObjects = (dt, t) => {
     if (!low) flame(m.x, m.y, m.ang, [-1.2, 0, 0.26], s * 1.4, mic ? 1 : 1.7, g);
     T.point('m' + m.id, m.x - c * 1.2 * s, 0, m.y - n * 1.2 * s, t, mic ? SMKF : m.kind === 'hunter' ? { ...SMK, r: 0.95, g: 0.55, b: 0.72 } : SMK);
   }
-  for (const r of G.rockets) { fleet.missile.put(r.x, 0, r.y, r.ang, t * 5, 0, r.hj ? 1.6 : 1.1, r.hj ? 0.5 : 0.6, r.hj ? 2.2 : 1.1, r.hj ? 3.4 : 1.3); flame(r.x, r.y, r.ang, [-1, 0, 0.24], r.hj ? 1.5 : 1.1, 1.6, [0.3, 0.8, 1]); if (r.hj) Q.add(0, r.x, 0, r.y, 0, 2.6, 2.6, 0.2, 0.8, 1.5, 0.8); T.point('r' + r.id, r.x - Math.cos(r.ang), 0, r.y - Math.sin(r.ang), t, r.hj ? HJ : SMKF); }
-  for (const w of G.drones) { fleet.wingman.put(w.x, 0, w.y, w.ang, U.clamp(w.av * 0.42, -1.1, 1.1), 0, 1.25); flame(w.x, w.y, w.ang, MODELS.wingman.nozzles[0], 1, 1.2, [0.4, 0.8, 1]); }
-  for (const b of G.pb) Q.add(1, b.x, 0, b.y, b.ang, b.small ? 1.4 : 2.5, b.small ? 0.17 : b.boom ? 0.42 : 0.28, b.boom ? 0.5 : 1, b.boom ? 0.8 : 0.72, b.boom ? 1.5 : 0.25, 1);
+  for (const r of G.rockets) { fleet.missile.put(r.x, 0, r.y, r.ang, t * 5, 0, r.hj ? 1.6 : 1.35, r.hj ? 0.5 : 2.4, r.hj ? 2.2 : 1.6, r.hj ? 3.4 : 1); flame(r.x, r.y, r.ang, [-1, 0, 0.3], 1.5, 2, r.own ? [2, 0.9, 0.25] : [0.3, 0.8, 1]); if (r.own) Q.add(0, r.x, 0, r.y, 0, 2.4, 2.4, 1.8, 0.8, 0.2, 0.7); if (r.hj) Q.add(0, r.x, 0, r.y, 0, 2.6, 2.6, 0.2, 0.8, 1.5, 0.8); T.point('r' + r.id, r.x - Math.cos(r.ang), 0, r.y - Math.sin(r.ang), t, r.hj ? HJ : OWNR); }
+  for (const w of G.drones) { fleet.wingman.put(w.x, 0, w.y, w.ang, U.clamp(w.av * 0.42, -1.1, 1.1), 0, 1.75, 1, 1.15, 1.4); flame(w.x, w.y, w.ang, MODELS.wingman.nozzles[0], 1.5, 2, [0.4, 0.9, 1.4]); Q.add(8, w.x, -1.4, w.y, 0, 4, 4, 0, 0, 0, 0.4); T.point('W' + w.id, w.x - Math.cos(w.ang) * 2, 0, w.y - Math.sin(w.ang) * 2, t, WINGT); }
+  for (const b of G.pb) { if (b.small) Q.add(1, b.x, 0, b.y, b.ang, 2.4, 0.3, 0.3, 0.95, 1.7, 1); else { const k = 1 + b.lv * 0.16; Q.add(1, b.x, 0, b.y, b.ang, 3.4 * k, (b.boom ? 0.62 : 0.42) * k, 1.6, b.lv > 3 ? 0.3 : 0.75, b.lv > 3 ? 0.25 : 0.15, 1); if (b.boom) Q.add(0, b.x, 0, b.y, 0, 1.8 * k, 1.8 * k, 1.6, 0.7, 0.2, 0.6); } }
   for (const b of G.eb) { Q.add(1, b.x, 0, b.y, b.ang, 1.8, 0.34, 1.5, 0.13, 0.06, 1); Q.add(0, b.x, 0, b.y, 0, 1.4, 1.4, 1, 0.1, 0.05, 0.5); }
-  for (const b of G.beams) Q.add(2, b.x + Math.cos(b.ang) * b.len / 2, b.own ? 0 : -1, b.y + Math.sin(b.ang) * b.len / 2, b.ang, b.len / 2, b.w * (b.warn ? 0.6 : 1.8), b.own ? 0.25 : 1.4, b.own ? 0.95 : 0.1, b.own ? 1.5 : 0.08, b.warn ? 0.55 : 1);
-  for (const f of G.flares) { const a = Math.min(1, f.life); Q.add(0, f.x, 0, f.y, 0, 2.2, 2.2, 1.6, 0.95, 0.4, a); Q.add(6, f.x, 0, f.y, 0, 3.4, 3.4, 1.4, 0.9, 0.5, a * (0.6 + R() * 0.4)); T.point('f' + f.id, f.x, 0, f.y, t, trailO(0.95, 0.88, 0.8, 0.6, 0.15, 0.7, 1.1, 0, 0.7)); }
+  for (const b of G.beams) {
+    const c = Math.cos(b.ang), s = Math.sin(b.ang), h = b.len / 2, x = b.x + c * h, y = b.y + s * h;
+    if (!b.own) { Q.add(2, x, -1, y, b.ang, h, b.w * (b.warn ? 0.6 : 1.8), 1.4, 0.1, 0.08, b.warn ? 0.55 : 1); continue; }
+    const g = BEAM[b.lv], f = 1 + 0.14 * Math.sin(t * 70); // a wide glow, the burning core, and a hot muzzle
+    Q.add(2, x, -0.5, y, b.ang, h, b.w * 5 * f, g[0] * 0.3, g[1] * 0.3, g[2] * 0.3, 0.4); Q.add(9, x, 0.3, y, b.ang, h, b.w * 2 * f, g[0] * 0.55, g[1] * 0.55, g[2] * 0.55, 1);
+    Q.add(0, b.x + c * 2.5, 0.5, b.y + s * 2.5, 0, b.w * 3.2 * f, b.w * 3.2 * f, ...g, 0.8); Q.add(6, b.x + c * 2.5, 0.6, b.y + s * 2.5, 0, b.w * 7 * f, b.w * 7 * f, ...g, 0.9);
+    for (let i = 0; i < dt * 220; i++) { const q = R() * b.len, v = (R() < 0.5 ? -1 : 1) * (8 + R() * 22); P.add(SPARK, b.x + c * q, 0.3, b.y + s * q, -s * v + c * 30, R() * 4, c * v + s * 30, 0.25 + R() * 0.25, 0.16, 0.03, 2, g[0] * 1.5, g[1] * 1.5, g[2] * 1.5); }
+  }
+  // lightning: a jagged line redrawn every few frames
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i]; if ((b.t -= dt) <= 0) { bolts.splice(i, 1); continue; }
+    const fr = t * 28 | 0, dx = b.x2 - b.x, dy = b.y2 - b.y, L = Math.hypot(dx, dy) || 1, n = Math.max(3, Math.min(11, L / 3.2 | 0));
+    if (fr !== b.s) { b.s = fr; b.p = [[b.x, b.y]]; for (let j = 1; j < n; j++) { const k = j / n, o = (R() - 0.5) * Math.min(7, L * 0.28); b.p.push([b.x + dx * k - dy / L * o, b.y + dy * k + dx / L * o]); } b.p.push([b.x2, b.y2]); }
+    const a = Math.min(1, b.t * 9); for (let j = 1; j < b.p.length; j++) { const [x, y] = b.p[j - 1], [u, v] = b.p[j], h = Math.hypot(u - x, v - y) / 2; Q.add(9, (x + u) / 2, 0.6, (y + v) / 2, Math.atan2(v - y, u - x), h * 1.14, 1.35, 0.4, 0.3, 1.3, a); }
+  }
+  for (const f of G.flares) { const a = Math.min(1, f.life); Q.add(0, f.x, 0, f.y, 0, 2.8, 2.8, 1.9, 0.6, 0.1, a); Q.add(6, f.x, 0, f.y, 0, 4.4, 4.4, 1.5, 0.7, 0.25, a * (0.6 + R() * 0.4)); T.point('f' + f.id, f.x, 0, f.y, t, FLT); }
   let n = 0; quat.identity();
-  for (const m of G.mines) { if (n >= 60) break; quat.setFromEuler(eul.set(m.t, m.t * 1.3, 0)); mineM.setMatrixAt(n++, mtx.compose(v3.set(m.x, 0, m.y), quat, sc.setScalar(1))); Q.add(0, m.x, 0.5, m.y, 0, 1.3, 1.3, 0.4, 1, 1.4, 0.35 + 0.65 * Math.pow(Math.abs(Math.sin(m.t * 5)), 6)); }
+  for (const m of G.mines) { if (n >= 60) break; quat.setFromEuler(eul.set(m.t, m.t * 1.3, 0)); mineM.setMatrixAt(n++, mtx.compose(v3.set(m.x, 0, m.y), quat, sc.setScalar(1.9))); const bl = Math.pow(Math.abs(Math.sin(m.t * (5 + m.t * 2))), 5); Q.add(0, m.x, 0.5, m.y, 0, 3.6, 3.6, 2, 0.25, 0.1, 0.3 + 0.7 * bl); Q.add(7, m.x, -0.5, m.y, 0, m.r * 0.62, m.r * 0.62, 2, 0.3, 0.12, 0.16 + 0.3 * bl); }
   mineM.count = n; mineM.instanceMatrix.needsUpdate = true;
-  for (const f of G.fires) { const k = 1 - f.t / f.life; Q.add(0, f.x, -0.3, f.y, 0, f.r * 1.5, f.r * 1.5, 0.35, 0.3, 1.3, k * 0.6); if (R() < dt * 16) P.add(FIRE, f.x + (R() - 0.5) * f.r, 0, f.y + (R() - 0.5) * f.r, 0, 1, 0, 0.5, f.r * 0.4, f.r * 0.8, 0, 0.45, 0.7, 2.4); }
+  for (const f of G.fires) { const k = 1 - f.t / f.life; Q.add(0, f.x, -0.3, f.y, 0, f.r * 1.6, f.r * 1.6, ...(f.blue ? [0.4, 0.35, 1.6] : [1.6, 0.45, 0.1]), k * 0.6); if (R() < dt * 12) P.add(FIRE, f.x + (R() - 0.5) * f.r, 0, f.y + (R() - 0.5) * f.r, 0, 1, 0, 0.5, f.r * 0.4, f.r * 0.9, 0, ...(f.blue ? [0.45, 0.7, 2.4] : [1, 1, 1])); }
   for (const m of G.marks) if (m.t > 0) Q.add(3, m.x, -0.4, m.y, 0, m.r, m.r, 1, 0.14, 0.06, m.t / m.delay);
   n = 0; quat.setFromEuler(eul.set(0.5, t * 3, 0));
   for (const c of G.cores) { if (c.t < 0 || n >= 340 || c.coin) continue; const s = Math.min(1, c.t * 5) * (0.85 + Math.min(0.8, c.v * 0.12)) * G.s; coreM.setMatrixAt(n++, mtx.compose(v3.set(c.x, 0, c.y), quat, sc.setScalar(s))); Q.add(0, c.x, 0, c.y, 0, 1.25 * s, 1.25 * s, 0.1, 0.85, 0.48, 0.6); }
@@ -238,7 +280,7 @@ const drawWorldObjects = (dt, t) => {
   n = 0; for (const c of G.cores) { if (!c.coin || n >= 240) continue; const s = Math.min(1, c.t * 5) * G.s * 1.5; quat.setFromEuler(eul.set(Math.PI / 2 * 0.55, t * 5 + c.x, 0)); coinM.setMatrixAt(n++, mtx.compose(v3.set(c.x, 0.2, c.y), quat, sc.setScalar(s))); Q.add(0, c.x, 0, c.y, 0, 1.5 * s, 1.5 * s, 1, 0.65, 0.1, 0.5); }
   coinM.count = n; coinM.instanceMatrix.needsUpdate = true;
   for (const r of G.rings) { const nx = r === G.rings[0], s = r.r * 1.15 * Math.min(1, Math.max(0, r.t * 5 - r.i * 0.3)), a = nx ? 1.5 + 0.5 * Math.sin(t * 12) : 0.6; if (s <= 0) continue; for (let j = 0; j < 2; j++) Q.add(7, r.x, j * 0.4, r.y, 0, s * (1 - j * 0.13), s * (1 - j * 0.13), nx ? 1.6 : 0.5, nx ? 1.1 : 0.9, nx ? 0.25 : 1.5, a); if (nx) Q.add(0, r.x, 0, r.y, 0, s, s, 1.2, 0.8, 0.15, 0.35); }
-  for (const it of G.items) { const q = it.kind === 'heart' ? [1.2, 0.25, 0.3] : it.kind === 'magnet' ? [0.3, 1.1, 0.6] : [0.3, 0.7, 1.5]; Q.add(0, it.x, 0, it.y, 0, 4.5, 4.5, ...q, 0.7); Q.add(7, it.x, 0, it.y, 0, 2.4 + Math.sin(t * 5) * 0.2, 2.4 + Math.sin(t * 5) * 0.2, ...q, 1.5); }
+  for (const it of G.items) { if (it.t < 0) continue; if (it.kind === 'card') { const k = 1 + 0.12 * Math.sin(t * 7); Q.add(0, it.x, 0, it.y, 0, 11 * k, 11 * k, 1.6, 1, 0.3, 0.9); Q.add(6, it.x, 0.2, it.y, 0, 13 * k, 13 * k, 1.6, 1.1, 0.4, 0.8); T.point('K' + G.items.indexOf(it) + it.id, it.x, 0, it.y, t, CRD); if (R() < dt * 50) P.add(SPARK, it.x, 0.3, it.y, R() * 20 - 10, R() * 5, R() * 20 - 10, 0.5, 0.18, 0.03, 1.6, 2.2, 1.5, 0.4); continue; } const q = it.kind === 'heart' ? [1.2, 0.25, 0.3] : it.kind === 'magnet' ? [0.3, 1.1, 0.6] : [0.3, 0.7, 1.5]; Q.add(0, it.x, 0, it.y, 0, 4.5, 4.5, ...q, 0.7); Q.add(7, it.x, 0, it.y, 0, 2.4 + Math.sin(t * 5) * 0.2, 2.4 + Math.sin(t * 5) * 0.2, ...q, 1.5); }
 };
 const drawWrecks = (dt) => {
   for (const w of wrecks) {
@@ -307,10 +349,10 @@ export const draw = (dt, rdt) => {
 };
 export const warmUp = () => { ren.compile(scene, cam); };
 // A small picture of any aircraft, rendered from its real 3D model (used by the HUD and menus)
-export const thumb = (type, w = 320, h = 200) => {
+export const thumb = (type, w = 320, h = 200, top = false) => {
   const s = new THREE.Scene(), m = MODELS[type] || planeModel(type), o = new THREE.Mesh(m.geo, metal(m.metal, JETS[type] ? '#ff5a3a' : '#cfeaff', 0.7)), r = m.geo.boundingSphere.radius * (MODELS[type] ? 1 : 0.87), cs = m.geo.boundingSphere.center;
   s.environment = envFor(0); s.add(o); const l = new THREE.DirectionalLight(0xffe2bd, 4.5); l.position.set(-4, 9, 5); s.add(l);
-  const k = new THREE.PerspectiveCamera(24, w / h, 0.1, 500); k.position.set(cs.x + r * 1.5, cs.y + r * 2.4, cs.z + r * 2.9); k.lookAt(cs.x, cs.y, cs.z);
+  const k = new THREE.PerspectiveCamera(24, w / h, 0.1, 500); k.position.set(cs.x + r * 1.5, cs.y + r * 2.4, cs.z + r * 2.9); if (top) { k.up.set(1, 0, 0); k.position.set(cs.x, cs.y + r * 5.2, cs.z); } k.lookAt(cs.x, cs.y, cs.z); // top: seen from above, nose up
   const rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.UnsignedByteType }), px = new Uint8Array(w * h * 4);
   ren.setClearColor(0, 0); ren.setRenderTarget(rt); ren.clear(); ren.render(s, k); ren.readRenderTargetPixels(rt, 0, 0, w, h, px); ren.setRenderTarget(null); ren.setClearColor(0, 1); rt.dispose(); o.material.dispose();
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), d = g.createImageData(w, h);

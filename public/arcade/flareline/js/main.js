@@ -1,7 +1,8 @@
 // Input, hangar, menus, the frame loop, and a small debug API for automated playtests.
 import { G, setup, newRun, update, pickCard, reroll, recalc, pilot, spawnBoss, skyEvent, dash } from './sim.js';
 import { U, WEAPONS, PASSIVES, TRADES, MAX_PASSIVE, TIERS } from './data.js';
-import { PLANES, planeById, UPS, upCost, DAILY } from './planes.js';
+import * as DEMO from './demo.js';
+import { PLANES, planeById, UPS, upCost, DAILY, DAILY_CARDS, CLASS_COL } from './planes.js';
 import * as M from './meta.js';
 import * as IC from './icons.js';
 import * as SND from './audio.js';
@@ -45,24 +46,33 @@ const initInput = () => {
 
 // ---------------------------------------------------------------- cards: a big picture, a badge for the kind of pick, and level pips
 const pips = (n, max, next) => '<span class="pips">' + Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : i === n && next ? 'nx' : ''}"></i>`).join('') + '</span>';
+// each panel is a live demonstration: your plane firing that weapon at that level
+const KCOL = { pas: '#19d98f', trade: '#b36bff', fix: '#ff4a6e' }, demos = [], top = {};
 const cardHTML = (o, i) => {
-  const p = G.p; let art = IC.svg(o.id), badge, cls = o.kind, pip = '', tip;
-  if (o.kind === 'new') { badge = 'plus'; pip = pips(0, 4, true); tip = `${WEAPONS[o.id].name}: ${WEAPONS[o.id].tip}`; }
-  else if (o.kind === 'up') { badge = 'up'; pip = pips(p.weapons[o.id] + 1, 4, true); tip = `${WEAPONS[o.id].name}: ${WEAPONS[o.id].tip}`; }
-  else if (o.kind === 'evo') { badge = 'star'; pip = pips(4, 4); tip = `${WEAPONS[o.id].evo}: ${WEAPONS[o.id].tip}`; }
-  else if (o.kind === 'pas') { const l = p.passives[o.id] || 0; badge = l ? 'up' : 'plus'; pip = pips(l, MAX_PASSIVE, true); tip = `${PASSIVES[o.id].name}: ${PASSIVES[o.id].tip}`; }
-  else if (o.kind === 'trade') { const t = TRADES[o.id]; badge = 'swap'; tip = `${t.name}: ${t.tip}`; art = `<span class="tr"><span class="g">${IC.svg(t.gain)}${IC.svg('up', 'ic s')}</span><span class="b">${IC.svg(t.cost)}${IC.svg('down', 'ic s')}</span></span>`; }
-  else { badge = 'plus'; tip = 'Repair 30%'; }
-  return `<button class="card ${cls}" data-i="${i}" title="${esc(tip)}" aria-label="${esc(tip)}"><span class="badge">${IC.svg(badge)}</span><span class="art">${art}</span>${pip}<kbd>${i + 1}</kbd></button>`;
+  const p = G.p, W = WEAPONS[o.id], l = p.passives[o.id] || 0; let name, tip, pip = '', sub = '', col = DEMO.COL[o.id] || KCOL[o.kind], d = { id: o.id, col };
+  if (W && o.kind !== 'pas') { const n = o.kind === 'new' ? 0 : o.kind === 'evo' ? 4 : p.weapons[o.id] + 1; name = o.kind === 'evo' ? W.evo : W.name; tip = W.tip; d.l = n; pip = n > 3 ? pips(4, 4) : pips(n, 4, true); }
+  else if (o.kind === 'pas') { name = PASSIVES[o.id].name; sub = tip = PASSIVES[o.id].tip; pip = pips(l, MAX_PASSIVE, true); }
+  else if (o.kind === 'trade') { const t = TRADES[o.id]; name = t.name; sub = tip = t.tip; d.pair = [t.gain, t.cost]; }
+  else { name = 'Repair'; sub = tip = '+30% health'; d.id = 'heart'; }
+  demos[i] = d;
+  return `<button class="card ${o.kind === 'up' ? 'lift' : o.kind}" data-i="${i}" style="--k:${o.kind === 'evo' ? '#ffc21f' : col}" title="${esc(tip)}" aria-label="${esc(`${name}: ${tip}`)}"><span class="cut"><canvas></canvas></span><span class="cap"><b>${esc(name)}</b>${sub ? `<em>${esc(sub)}</em>` : ''}${pip}</span><kbd>${i + 1}</kbd></button>`;
 };
 const renderCards = () => {
-  $('cardsLv').textContent = G.p.level - G.queued; $('cardRow').innerHTML = G.offer.map(cardHTML).join('');
+  $('cardsLv').textContent = G.p.level - G.queued; $('cardRow').innerHTML = G.offer.map(cardHTML).join(''); picked = -1; $('cards').classList.remove('done');
   $('reroll').innerHTML = IC.svg('reload') + '<span class="dots">' + '<i></i>'.repeat(G.rerolls) + '</span>'; show('reroll', G.rerolls > 0); cardsAt = performance.now();
+  const big = G.offer.some((o) => o.kind === 'evo'); for (let i = 0; i < 3; i++) setTimeout(() => { if (G.mode === 'cards') SND.play('slam', { i, big: big && i === 2 }); }, 90 + i * 90);
 };
-const again = () => { if (reroll()) { renderCards(); SND.play('reroll'); } };
+let demoN = 0;
+const drawDemos = (now) => {
+  const id = G.plane.id, pic = top[id] || (top[id] = VW.thumb(id, 160, 160, true)), r = Math.min(1.25, devicePixelRatio || 1); demoN++;
+  [...$('cardRow').children].forEach((e, i) => { const cv = e.querySelector('canvas'), w = Math.round(cv.clientWidth * r), h = Math.round(cv.clientHeight * r); if (!w || !h || !demos[i] || (V.fps < 50 && demoN % 2 && i !== demoN % 3)) return; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } DEMO.draw(cv.getContext('2d'), w, h, demos[i], now / 1000 + i * 0.37, pic); });
+};
+const again = () => { if (picked < 0 && reroll()) { renderCards(); SND.play('reroll'); } };
+let picked = -1;
 const choose = (i) => {
-  if (G.mode !== 'cards' || performance.now() - cardsAt < 320) return; // guard against clicks carried over from flying
-  if (pickCard(i)) { show('cards', false); shown = false; SND.play('pick'); }
+  if (G.mode !== 'cards' || picked >= 0 || !G.offer[i] || performance.now() - cardsAt < 420) return; // guard against clicks carried over from flying
+  picked = i; $('cards').classList.add('done'); $('cardRow').children[i].classList.add('hit'); SND.play('pick', { big: G.offer[i].kind !== 'pas' && G.offer[i].kind !== 'fix', evo: G.offer[i].kind === 'evo' });
+  setTimeout(() => { if (G.mode !== 'cards') return; pickCard(i); show('cards', false); shown = false; }, 300);
 };
 let shown = false;
 
@@ -72,7 +82,7 @@ const num = (n) => Math.floor(n).toLocaleString('en-US');
 const bestHTML = (b) => (b ? `${IC.svg('crown')}<b>${time(b.t)}</b>${IC.svg('skull')}<b>${b.k}</b>` : '');
 const begin = () => {
   if (G.mode !== 'title') M.bank(G);
-  SND.unlock(); setup.plane = S.plane; setup.ups = S.ups; newRun(); M.startRun(); VW.reset(); V.locked = false; misT = 0; pendingCine = null; paused = false; shown = false; deadT = 0; taught = 0; V.teach = false; V.kick = 0;
+  SND.unlock(); setup.plane = S.plane; setup.ups = S.ups; setup.card = M.rollCard; newRun(); M.startRun(); VW.reset(); V.locked = false; misT = 0; pendingCine = null; paused = false; shown = false; deadT = 0; taught = 0; V.teach = false; V.kick = 0;
   for (const id of ['title', 'cards', 'pause', 'death', 'shop', 'daily']) show(id, false); show('pauseBtn', true);
   VW.playCine('start', 1.9); V.flash = 0.8; SND.play('start');
 };
@@ -87,32 +97,38 @@ const gameOver = () => {
   const p = G.p, r = M.bank(G) || { got: 0, nb: false, prev: S.best }; $('deadJet').src = thumb(G.plane.id); $('dTime').textContent = time(G.t);
   $('stats').innerHTML = [['skull', G.kills], ['dodge', G.grazes], ['aam', G.stolen], ['chevrons', p.level], ['star', G.bestChain], ['crown', G.bosses]].map(([i, v]) => `<div>${IC.svg(i)}<b>${v}</b></div>`).join('');
   $('bestLine').innerHTML = r.nb ? (r.prev ? `<span class="newbest">${IC.svg('crown')}${IC.svg('up')}</span>` : '') : bestHTML(r.prev);
+  const won = {}; for (const id of G.got) won[id] = (won[id] || 0) + 1;
+  $('won').innerHTML = Object.entries(won).sort((a, b) => planeById(b[0]).price - planeById(a[0]).price).slice(0, 6).map(([id, n], i) => { const q = planeById(id); return `<li class="${M.unlocked(id) ? 'full' : ''}" style="--k:${CLASS_COL[q.cls]};animation-delay:${0.3 + i * 0.12}s" title="${esc(q.name)}"><img src="${thumb(id)}" alt="${esc(q.name)}"><b>+${n}</b><span><i style="width:${M.has(id) / q.cards * 100}%"></i></span></li>`; }).join('');
   countUp(r.got); show('pauseBtn', false); show('death', true); SND.play('over');
 };
 // the money counts up, then fills the bar of the next plane you could own
 let countId = 0;
 const countUp = (got) => {
-  const id = ++countId, t0 = performance.now(), next = M.nextPlane(), from = S.coins - got, box = $('nextPlane'); box.classList.toggle('hide', !next); if (next) { $('nextImg').src = thumb(next.id); $('nextPrice').innerHTML = money(next.price); }
+  const id = ++countId, t0 = performance.now(), next = M.goal(), from = S.coins - got, box = $('nextPlane'); box.classList.toggle('hide', !next); if (next) { $('nextImg').src = thumb(next.id); $('nextPrice').innerHTML = need(next) + money(next.price); }
+  const open = next && M.unlocked(next.id);
   const step = () => {
     if (id !== countId) return; const k = Math.min(1, (performance.now() - t0 - 350) / 1300), v = got * (1 - (1 - Math.max(0, k)) ** 3); $('earned').innerHTML = '+' + money(v);
-    if (next) { const f = Math.min(1, (from + v) / next.price); $('nextBar').style.width = f * 100 + '%'; box.classList.toggle('ready', f >= 1); }
-    if (k > 0 && k < 1) SND.play('tick'); if (k < 1) requestAnimationFrame(step); else if (next && S.coins >= next.price) SND.play('mission');
+    if (next) { const f = Math.min(1, (from + v) / next.price); $('nextBar').style.width = f * 100 + '%'; box.classList.toggle('ready', f >= 1 && open); }
+    if (k > 0 && k < 1) SND.play('tick'); if (k < 1) requestAnimationFrame(step); else if (open && S.coins >= next.price) SND.play('mission');
   }; step();
 };
 
 // ---------------------------------------------------------------- hangar
+const need = (p) => (M.unlocked(p.id) ? '' : `<span class="need">${IC.svg('card')}<b>${M.has(p.id)}/${p.cards}</b></span>`);
 const money = (n) => `${IC.svg('coin')}<b>${num(n)}</b>`, CLS = ['Classic', 'Jet', 'Elite', 'Legend'];
 const thumb = (id) => { if (!thumbs[id]) thumbs[id] = VW.thumb(id, 220, 138); return thumbs[id].url; };
 let seen = 0, hopT = 0;
 const STAT = [['engine', 'Speed', (p) => (p.spd - 0.85) / 0.62], ['agility', 'Turning', (p) => (p.turn - 2.1) / 1.65], ['armor', 'Health', (p) => p.hp / 430], ['warhead', 'Damage', (p) => p.dm / 3.5]];
 const wallet = () => { for (const e of document.querySelectorAll('.wallet')) e.innerHTML = money(S.coins); };
 const browse = (i, quiet) => {
-  seen = (i + PLANES.length) % PLANES.length; const p = PLANES[seen], own = M.owns(p.id), can = S.coins >= p.price, b = $('play'); if (own) M.select(p.id);
+  seen = (i + PLANES.length) % PLANES.length; const p = PLANES[seen], own = M.owns(p.id), open = M.unlocked(p.id), can = open && S.coins >= p.price, b = $('play'); if (own) M.select(p.id); else if (!quiet) M.wish(p.id);
   V.showPlane = p.id; V.locked = !own; hopT = 1; $('pName').textContent = p.name; $('pCls').textContent = CLS[p.cls]; $('title').dataset.cls = p.cls; $('title').classList.toggle('locked', !own);
   $('pStats').innerHTML = STAT.map(([ic, n, f]) => `<div title="${n}" aria-label="${n}">${IC.svg(ic)}<span><i style="width:${U.clamp(f(p), 0.06, 1) * 100}%"></i></span></div>`).join('');
   $('pPerks').innerHTML = p.tell.map(([ic, t]) => `<li title="${esc(t)}">${IC.svg(ic)}<span>${esc(t)}</span></li>`).join('');
-  b.className = 'go' + (own ? '' : can ? ' buy' : ' poor'); b.innerHTML = own ? IC.svg('play') : `${IC.svg(can ? 'coin' : 'lock')}<b>${num(p.price)}</b>`; b.setAttribute('aria-label', own ? 'Fly' : `Buy ${p.name} for ${num(p.price)}`);
-  [...$('strip').children].forEach((e, j) => { const q = PLANES[j], o = M.owns(q.id); e.className = 'sl' + (o ? '' : ' no') + (j === seen ? ' on' : '') + (!o && S.coins >= q.price ? ' can' : ''); });
+  // cards first, then money: without all the cards the big button sends you out to hunt for them
+  const bar = $('pCards'); bar.classList.toggle('hide', own || !p.cards); bar.classList.toggle('full', open); bar.style.setProperty('--k', CLASS_COL[p.cls]); bar.innerHTML = `${IC.svg(open ? 'check' : 'card')}<span><i style="width:${p.cards ? M.has(p.id) / p.cards * 100 : 0}%"></i></span><b>${M.has(p.id)}/${p.cards}</b>${open ? '' : `<em>${money(p.price)}</em>`}`;
+  b.className = 'go' + (own ? '' : !open ? ' hunt' : can ? ' buy' : ' poor'); b.innerHTML = own ? IC.svg('play') : !open ? `${IC.svg('play')}${IC.svg('card')}` : `${IC.svg(can ? 'coin' : 'lock')}<b>${num(p.price)}</b>`; b.setAttribute('aria-label', own ? 'Fly' : !open ? `Fly to find cards for ${p.name}: ${M.has(p.id)} of ${p.cards}` : `Buy ${p.name} for ${num(p.price)}`);
+  [...$('strip').children].forEach((e, j) => { const q = PLANES[j], o = M.owns(q.id); e.className = 'sl' + (o ? '' : ' no') + (j === seen ? ' on' : '') + (!o && M.unlocked(q.id) && S.coins >= q.price ? ' can' : '') + (M.unlocked(q.id) ? ' open' : ''); e.style.setProperty('--k', CLASS_COL[q.cls]); e.style.setProperty('--n', q.cards ? M.has(q.id) / q.cards * 100 + '%' : '0%'); });
   const el = $('strip').children[seen], st = $('strip'); if (el) st.scrollTo({ left: el.offsetLeft - st.clientWidth / 2 + el.clientWidth / 2, behavior: quiet ? 'auto' : 'smooth' }); if (!quiet) SND.play('hover');
 };
 const missionHTML = (q) => `<li title="${esc(q.text)}" aria-label="${esc(`${q.text}: ${num(q.v)} of ${num(q.goal)}, pays ${num(q.pay)}`)}">${IC.svg(q.icon)}<span class="mb"><em>${num(q.v)}/${num(q.goal)}</em><span><i style="width:${q.v / q.goal * 100}%"></i></span></span><span class="pay">${money(q.pay)}</span></li>`;
@@ -122,13 +138,14 @@ const hangar = () => {
   titleScene(); seen = Math.max(0, PLANES.findIndex((p) => p.id === S.plane)); $('titleBest').innerHTML = bestHTML(S.best); refresh();
 };
 const go = () => {
-  const p = PLANES[seen]; if (M.owns(p.id)) { M.select(p.id); begin(); return; }
+  const p = PLANES[seen]; if (M.owns(p.id)) { M.select(p.id); begin(); return; } if (!M.unlocked(p.id)) { M.wish(p.id); begin(); return; }
   if (M.buy(p.id)) { SND.unlock(); SND.play('buy'); V.flash = 0.9; party(); refresh(); $('title').classList.remove('new'); void $('title').offsetWidth; $('title').classList.add('new'); } else { SND.play('deny'); const b = $('play'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
 };
 const party = () => { for (let i = 0; i < 3; i++) VW.onEvent({ k: 'gift', x: G.p.x + U.rand(-3, 3), y: G.p.y + U.rand(-3, 3) }); };
 const shopHTML = () => Object.entries(UPS).map(([k, u]) => { const l = M.upLevel(k), full = l >= u.max, c = upCost(k, l); return `<button class="up${full ? ' full' : S.coins >= c ? ' can' : ''}" data-k="${k}" aria-label="${esc(`${u.name} level ${l}${full ? '' : `, next costs ${num(c)}`}`)}"><span class="ui">${IC.svg(u.icon)}</span><span class="un">${u.name}<em>+${Math.round(l * u.per * 100)}%</em></span><span class="lv">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span><span class="pr">${full ? IC.svg('check') : money(c)}</span></button>`; }).join('');
 const openShop = () => { $('ups').innerHTML = shopHTML(); wallet(); show('shop', true); SND.play('click'); };
-const openGift = () => { const g = M.gift(); $('days').innerHTML = DAILY.map((v, i) => `<li class="${i < g.day || (!g.ready && i === g.day) ? 'had' : i === g.day ? 'now' : ''}">${i < g.day || (!g.ready && i === g.day) ? IC.svg('check') : IC.svg('gift')}${money(v)}</li>`).join(''); show('claim', g.ready); show('daily', true); SND.play('click'); };
+const cardPic = (q, i) => { const p = planeById(q.id); return `<li class="${q.n >= q.need ? 'full' : ''}" style="--k:${CLASS_COL[p.cls]};animation-delay:${i * 0.14}s" title="${esc(p.name)}"><img src="${thumb(q.id)}" alt="${esc(p.name)}"><b>${q.n}/${q.need}</b><span><i style="width:${q.n / q.need * 100}%"></i></span></li>`; };
+const openGift = () => { $('giftCards').innerHTML = ''; const g = M.gift(); $('days').innerHTML = DAILY.map((v, i) => `<li class="${i < g.day || (!g.ready && i === g.day) ? 'had' : i === g.day ? 'now' : ''}">${i < g.day || (!g.ready && i === g.day) ? IC.svg('check') : IC.svg('gift')}${money(v)}<span class="dc">${IC.svg('card')}${DAILY_CARDS[i]}</span></li>`).join(''); show('claim', g.ready); show('daily', true); SND.play('click'); };
 const mute = (m) => { SND.setMuted(m); if (S.muted !== m) { S.muted = m; M.save(); } $('mute').innerHTML = IC.svg(m ? 'mute' : 'sound'); $('mute').setAttribute('aria-label', m ? 'Sound off' : 'Sound on'); };
 function onKey(e) {
   if (G.mode === 'cards') { const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code]; if (n !== undefined) choose(n); if (e.code === 'KeyR') again(); return; }
@@ -160,6 +177,7 @@ const stepGame = (dt, st) => { const n = Math.max(1, Math.ceil(dt / 0.0185)); fo
 const drain = () => {
   for (const e of G.ev) {
     if (e.k === 'tier') { pendingCine = { e, t: 1.5 }; continue; } // let the boss finish exploding first
+    if (e.k === 'item' && e.kind === 'card') { const r = M.addCard(e.id); HUD.prize(r); SND.play('prize', r); } // saved at once
     VW.onEvent(e); SND.play(e.k, e);
   }
   G.ev.length = 0;
@@ -180,11 +198,12 @@ const tick = (rdt) => {
     stepGame(dt, V.cinematic ? null : steer());
   } else if (G.mode === 'cards') dt = 0;
   else if (G.mode === 'dead' && !paused) { dt *= 0.45; G.shake = Math.max(0, G.shake - rdt); if ((deadT += rdt) > 1.7 && deadT < 90) { deadT = 99; gameOver(); } for (const m of G.missiles) { m.x += Math.cos(m.ang) * 20 * dt; m.y += Math.sin(m.ang) * 20 * dt; } for (const e of G.jets) { e.x += Math.cos(e.ang) * 18 * dt; e.y += Math.sin(e.ang) * 18 * dt; } }
-  if (G.mode === 'play' && (misT += rdt) > 0.4) { misT = 0; for (const q of M.check(G)) { HUD.toast(q); SND.play('mission'); } }
+  if (G.mode === 'play' && (misT += rdt) > 0.4) { misT = 0; for (const q of M.check(G)) { HUD.toast(q); SND.play('mission'); const id = M.rollCard(); if (id) { G.got.push(id); HUD.prize(M.addCard(id)); } } }
   drain();
-  if (G.mode === 'cards' && !shown) { shown = true; renderCards(); show('cards', true); }
-  const struck = VW.draw(dt, rdt); if (struck) SND.play('thunder');
-  const live = G.mode === 'play' && !paused; HUD.draw(rdt, live ? I.touch || I.mouse : null);
+  if (G.mode === 'cards' && !shown) { shown = true; show('cards', true); renderCards(); } if (G.mode === 'cards' && shown) drawDemos(performance.now());
+  // the battlefield is frozen behind the upgrade screen: leave its last picture up and spend the time on the panels
+  const live = G.mode === 'play' && !paused, still = G.mode === 'cards' && shown && performance.now() - cardsAt > 250;
+  if (!still) { if (VW.draw(dt, rdt)) SND.play('thunder'); HUD.draw(rdt, live ? I.touch || I.mouse : null); }
   document.body.classList.toggle('fly', live && !!I.mouse);
   if (V.touch) { const ch = Math.floor(G.p.ch * 20); if (ch !== chSeen) { chSeen = ch; $('dash').style.setProperty('--c', Math.min(1, G.p.ch % 1 || (G.p.ch >= 1 ? 1 : 0))); $('dash').classList.toggle('off', G.p.ch < 1); } show('dash', live); }
   const p = G.p, heat = U.clamp(0.1 + G.t / 420 + (G.boss ? 0.45 : 0) + G.missiles.length * 0.02, 0, 1);
@@ -196,11 +215,11 @@ const start = () => {
   M.load(); newRun(); G.mode = 'title';
   try { VW.init($('game')); } catch (e) { console.error(e); show('nogl', true); show('title', false); return; }
   for (const t of ['fighter', 'striker', 'drone', 'interceptor', 'gold', 'cargo', 'fortress', 'carrier', 'wraith']) thumbs[t] = VW.thumb(t);
-  V.touch = matchMedia('(pointer:coarse)').matches; HUD.init($('hud'), thumbs); initInput();
+  V.touch = matchMedia('(pointer:coarse)').matches; HUD.init($('hud'), thumbs); HUD.setPics((id) => { thumb(id); return thumbs[id]; }); initInput();
   for (const el of document.querySelectorAll('[data-ic]')) el.insertAdjacentHTML('afterbegin', IC.svg(el.dataset.ic));
-  $('strip').innerHTML = PLANES.map((p, i) => `<button class="sl" data-i="${i}" aria-label="${esc(p.name)}"><img alt=""></button>`).join('');
+  $('strip').innerHTML = PLANES.map((p, i) => `<button class="sl" data-i="${i}" aria-label="${esc(p.name)}"><img alt=""><span></span></button>`).join('');
   for (const [id, f] of [['play', go], ['prev', () => browse(seen - 1)], ['next', () => browse(seen + 1)], ['again', begin], ['restart', begin], ['home', hangar], ['home2', hangar], ['resume', () => pause(false)], ['pauseBtn', () => pause(!paused)], ['mute', () => { SND.unlock(); mute(!SND.A.muted); }], ['reroll', again],
-    ['nextPlane', () => { const n = M.nextPlane(); hangar(); if (n) browse(PLANES.indexOf(n)); }], ['shopBtn', openShop], ['giftBtn', openGift], ['shopX', () => { show('shop', false); refresh(); }], ['dailyX', () => show('daily', false)], ['claim', () => { if (M.claim()) { SND.play('up'); party(); openGift(); refresh(); } }]]) $(id).addEventListener('click', f);
+    ['nextPlane', () => { const n = M.goal(); hangar(); if (n) browse(PLANES.indexOf(n)); }], ['shopBtn', openShop], ['giftBtn', openGift], ['shopX', () => { show('shop', false); refresh(); }], ['dailyX', () => show('daily', false)], ['claim', () => { const got = M.claim(); if (got) { SND.play('up'); party(); openGift(); refresh(); if (got.length) SND.play('prize', got[0]); $('giftCards').innerHTML = got.map((q, i) => cardPic(q, i)).join(''); } }]]) $(id).addEventListener('click', f);
   $('strip').addEventListener('click', (e) => { const b = e.target.closest('.sl'); if (b) browse(+b.dataset.i); });
   $('ups').addEventListener('click', (e) => { const b = e.target.closest('.up'); if (!b) return; if (M.buyUp(b.dataset.k)) { SND.play('up'); $('ups').innerHTML = shopHTML(); wallet(); $('ups').querySelector(`[data-k=${b.dataset.k}]`).classList.add('pop'); } else SND.play('deny'); });
   $('cardRow').addEventListener('click', (e) => { const b = e.target.closest('.card'); if (b) choose(+b.dataset.i); });

@@ -8,7 +8,7 @@ const PREMULT = { transparent: true, depthWrite: false, blending: THREE.CustomBl
 // ---------------------------------------------------------------- particles: written once, then animated entirely on the GPU
 export const FIRE = 0, SPARK = 1, SMOKE = 2, GLOW = 3, RING = 4;
 export class Particles {
-  constructor(scene, noise, cap = 5000) {
+  constructor(scene, noise, cap = 8000) {
     this.cap = cap; this.i = 0; this.lo = cap; this.hi = -1; this.now = 0;
     const g = quad(), mk = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.P = mk('aP', 3); this.V = mk('aV', 3); this.A = mk('aA', 4); this.B = mk('aB', 4); this.C = mk('aC', 3);
@@ -98,9 +98,9 @@ export class Trails {
 }
 
 // ---------------------------------------------------------------- glow quads rebuilt every frame
-// kinds: 0 soft billboard glow, 1 flat streak (tracer), 2 flat beam, 3 flat target mark, 4 exhaust flame, 5 spinning propeller, 6 lens star, 7 flat shield ring, 8 soft shade that lifts aircraft off a busy background
+// kinds: 0 soft billboard glow, 1 flat streak (tracer), 2 flat beam, 3 flat target mark, 4 exhaust flame, 5 spinning propeller, 6 lens star, 7 flat shield ring, 9 solid energy beam that stays saturated over a bright sea, 8 soft shade that lifts aircraft off a busy background
 export class Quads {
-  constructor(scene, noise, cap = 2400) {
+  constructor(scene, noise, cap = 3200) {
     this.cap = cap; this.n = 0; const g = this.g = quad(), mk = (n, s) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a; };
     this.A = mk('aA', 4); this.B = mk('aB', 4); this.C = mk('aC', 4);
     this.mat = new THREE.ShaderMaterial({
@@ -112,12 +112,13 @@ export class Quads {
       fragmentShader: safe(`uniform sampler2D N; uniform float uT; varying vec2 v; varying vec4 c; varying float k,ln;
       void main(){ float r=length(v); vec3 o=vec3(0.); float al=0.;
         if(k<.5){ if(r>1.) discard; o=c.rgb*(pow(1.-r,3.)+pow(max(0.,1.-r*3.2),2.)*1.6); }
-        else if(k<1.5){ float a=pow(1.-abs(v.y),2.)*smoothstep(-1.,.75,v.x)*smoothstep(1.,.85,v.x); o=mix(c.rgb,vec3(1.),pow(1.-abs(v.y),8.)*.7)*a*3.; }
+        else if(k<1.5){ float a=pow(1.-abs(v.y),2.)*smoothstep(-1.,.75,v.x)*smoothstep(1.,.85,v.x); o=mix(c.rgb,vec3(1.),pow(1.-abs(v.y),8.)*.7)*a*2.4; al=min(1.,a*1.5)*.8*c.w; }
         else if(k<2.5){ float n=texture2D(N,vec2(v.x*ln*.02-uT*1.6,v.y*.2)).a; float e=1.-smoothstep(.9,1.,abs(v.x)); float g=pow(1.-abs(v.y),3.); float q=smoothstep(.34,.1,abs(v.y)+(n-.5)*.22); o=(c.rgb*g*1.6+mix(c.rgb,vec3(1.),.75)*q*3.2)*e; }
         else if(k<3.5){ float p=c.w; float ed=smoothstep(.05,0.,abs(r-.95)); float sw=smoothstep(.06,0.,abs(r-(1.-p)*.95)); float an=atan(v.y,v.x); float tk=smoothstep(.05,0.,abs(r-.83))*step(.0,sin(an*12.+uT*4.)); float cr=(smoothstep(.025,0.,abs(v.x))+smoothstep(.025,0.,abs(v.y)))*step(r,.22); o=c.rgb*(ed+sw*.8+tk*.6+cr+step(r,.95)*.2*p)*(.7+.3*sin(uT*30.*p))*1.5; gl_FragColor=vec4(o,0.); return; }
-        else if(k<4.5){ float x=(1.-v.x)*.5; float n=texture2D(N,vec2(x*.5+uT*2.6,v.y*.14+c.w)).a; float wd=mix(.55,.12,pow(x,.7))*(.8+n*.4); float b=smoothstep(wd,0.,abs(v.y)); float f=b*pow(1.-x,1.25); float di=pow(.5+.5*cos(x*42.-uT*9.),3.)*smoothstep(.6,0.,x)*smoothstep(wd*.6,0.,abs(v.y)); o=mix(c.rgb,vec3(1.,.96,.9),pow(b,3.)*smoothstep(.55,0.,x)*.8)*f*3.+c.rgb*di*1.8; }
+        else if(k<4.5){ float x=(1.-v.x)*.5; float n=texture2D(N,vec2(x*.5+uT*2.6,v.y*.14+c.w)).a; float wd=mix(.55,.12,pow(x,.7))*(.8+n*.4); float b=smoothstep(wd,0.,abs(v.y)); float f=b*pow(1.-x,1.25); float di=pow(.5+.5*cos(x*42.-uT*9.),3.)*smoothstep(.6,0.,x)*smoothstep(wd*.6,0.,abs(v.y)); o=mix(c.rgb,vec3(1.,.96,.9),pow(b,3.)*smoothstep(.55,0.,x)*.8)*f*2.5+c.rgb*di*1.6; al=min(1.,f*1.3)*.7; }
         else if(k<5.5){ if(r>1.) discard; float an=atan(v.y,v.x)*1.5-uT*31.; float bl=pow(abs(cos(an)),18.); float a=(.1+bl*.35)*smoothstep(1.,.96,r)*smoothstep(.06,.12,r); float tip=smoothstep(.9,.93,r)*smoothstep(1.,.97,r); o=mix(vec3(.16),vec3(1.,.75,.15),tip)*a; al=a*.75; }
         else if(k<6.5){ float a=pow(max(0.,1.-abs(v.x)),4.)*pow(max(0.,1.-abs(v.y)*14.),2.)+pow(max(0.,1.-abs(v.y)),4.)*pow(max(0.,1.-abs(v.x)*14.),2.)+pow(max(0.,1.-r),5.); o=c.rgb*a*2.; }
+        else if(k>8.5){ float e=1.-smoothstep(.93,1.,abs(v.x)); float n=texture2D(N,vec2(v.x*ln*.03-uT*2.4,v.y*.22)).a, m=texture2D(N,vec2(v.x*ln*.075-uT*4.1,v.y*.5+.3)).a; float y=abs(v.y)+(n-.5)*.34; float body=smoothstep(.96,.62,y); float core=smoothstep(.4,.14,y); float fil=smoothstep(.09,0.,abs(abs(v.y)-.58+(m-.5)*.9)); o=(c.rgb*(.62+m*.55)*body+mix(c.rgb,vec3(1.),.82)*core*1.7+mix(c.rgb,vec3(1.),.4)*fil*1.3*body)*e*c.w; al=body*.94*e*c.w; gl_FragColor=vec4(o,al); return; }
         else if(k>7.5){ al=pow(max(0.,1.-r),1.3)*c.w; gl_FragColor=vec4(0.,0.,0.,al); return; }
         else { float w=.035; float a=smoothstep(w,0.,abs(r-.94)); a+=pow(clamp(r,0.,1.),6.)*step(r,.94)*.3; o=c.rgb*a; }
         gl_FragColor=vec4(o*(k>2.5&&k<4.5?1.:c.w),al); }`),

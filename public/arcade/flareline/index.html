@@ -57,10 +57,15 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .gorow{display:flex;align-items:center;gap:16px}.gorow .sq{font-size:22px}
 #strip{position:relative;display:flex;gap:8px;max-width:100%;width:100%;overflow-x:auto;padding:8px 2px 4px;scrollbar-width:none}#strip::-webkit-scrollbar{display:none}
 .sl{position:relative;flex:none;width:92px;height:62px;border-radius:16px;background:var(--pan);display:grid;place-items:center;transition:transform .12s}.sl img{width:84px;display:block}.sl:first-child{margin-left:auto}.sl:last-child{margin-right:auto}
-.sl.no img{filter:brightness(0) invert(1);opacity:.32}.sl.no.on img{opacity:.6}.sl.on{box-shadow:0 0 0 3px #fff;background:var(--pan2);transform:translateY(-4px)}.sl.can::after{content:"";position:absolute;right:6px;top:6px;width:11px;height:11px;border-radius:50%;background:var(--mint)}
+.sl.no{background:rgba(10,12,44,.62)}.sl.no img{opacity:.78}.sl.no.on img{opacity:1}.sl>span{position:absolute;left:10px;right:10px;bottom:6px;height:5px;border-radius:5px;background:linear-gradient(90deg,var(--k) var(--n,0%),rgba(255,255,255,.2) 0);display:none}.sl.no:not(.open)>span{display:block}.sl.on{box-shadow:0 0 0 3px #fff;background:var(--pan2);transform:translateY(-4px)}.sl.can::after{content:"";position:absolute;right:6px;top:6px;width:11px;height:11px;border-radius:50%;background:var(--mint)}
 #title.new #pName{animation:newp .7s cubic-bezier(.2,1.6,.4,1)}@keyframes newp{from{transform:scale(2.2);opacity:0}}
 .best{display:flex;align-items:center;gap:7px;margin:0;font-size:19px;min-height:1em}.best .ic{color:var(--sun)}.best b+svg{margin-left:10px}
 
+/* plane cards */
+.go.hunt{background:#b98aff;box-shadow:0 7px 0 #7443d6,0 16px 34px rgba(10,14,60,.35)}
+#pCards{--k:#fff;display:flex;align-items:center;gap:10px;height:36px;padding:0 14px;border-radius:13px;background:var(--pan);font-size:18px;color:#fff}#pCards>.ic{font-size:22px;color:var(--k)}#pCards>span{width:130px;height:10px;border-radius:9px;background:rgba(255,255,255,.2);overflow:hidden}#pCards i{display:block;height:100%;border-radius:9px;background:var(--k);transition:width .35s}#pCards em{font-style:normal;display:inline-flex;align-items:center;gap:5px;color:var(--sun);margin-left:4px}#pCards.full{color:var(--mint)}#pCards.full>.ic{color:var(--mint)}#pCards.full i{background:var(--mint)}
+.won{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.won:empty{display:none}.won li{position:relative;width:78px;height:100px;padding:8px 5px;border-radius:13px;border:3px solid var(--k);background:linear-gradient(180deg,#2b2f7a,#0a0a1e);display:flex;flex-direction:column;align-items:center;justify-content:space-between;box-shadow:0 0 18px color-mix(in srgb,var(--k) 55%,transparent);animation:flip .5s cubic-bezier(.2,1.3,.4,1) both}.won img{width:76px;margin-top:-2px}.won b{font-size:18px;line-height:1}.won span{width:100%;height:6px;border-radius:5px;background:rgba(255,255,255,.2);overflow:hidden}.won i{display:block;height:100%;background:var(--k)}.won li.full{border-color:var(--mint)}.won li.full i{background:var(--mint)}@keyframes flip{from{opacity:0;transform:perspective(500px) rotateY(180deg) scale(.5)}}
+.need{display:inline-flex;align-items:center;gap:5px;color:#d9c2ff;margin-right:6px}.dc{display:flex;align-items:center;gap:4px;color:#d9c2ff;font-size:15px}#days li .dc .ic{display:block!important;font-size:17px}
 /* panels */
 #shop,#daily,#cards,#pause,#death{background:rgba(16,22,88,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .sheet{position:relative;width:min(560px,100%);max-height:100%;overflow:auto;padding:22px;border-radius:30px;background:#171c55;display:flex;flex-direction:column;gap:16px}
@@ -74,16 +79,26 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #days li .ic:not(:first-child){display:none}
 
 /* upgrade cards */
-.lvl{display:flex;align-items:center;gap:10px;font:800 54px/1 var(--big)}.lvl .ic{font-size:40px;color:var(--mint)}
-#cardRow{display:grid;grid-template-columns:repeat(3,minmax(0,212px));gap:18px;width:100%;justify-content:center}
-.card{--k:#35a8ff;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;min-height:250px;padding:40px 14px 26px;color:#fff;background:var(--k);border-radius:28px;box-shadow:inset 0 -8px 0 rgba(10,14,60,.22),0 14px 30px rgba(10,14,60,.35);transition:transform .13s,filter .13s;animation:deal .34s cubic-bezier(.2,1.3,.4,1) both}
-.card:nth-child(2){animation-delay:.05s}.card:nth-child(3){animation-delay:.1s}@keyframes deal{from{opacity:0;transform:translateY(40px) scale(.9)}}
-.card:hover,.card:focus-visible{transform:translateY(-8px);filter:brightness(1.1)}
-.card .art{font-size:92px}.badge{position:absolute;top:16px;left:18px;font-size:24px}.card kbd{position:absolute;right:18px;top:14px;font:800 18px "Outfit",sans-serif;opacity:.6}
-.card.new{--k:#ff7a2f}.card.pas{--k:#12b886}.card.trade{--k:#8a4dff}.card.fix{--k:#ff3f6c}.card.evo{--k:var(--sun);color:var(--ink)}
-.card.evo .art{animation:pul .6s infinite alternate ease-in-out}@keyframes pul{to{transform:scale(1.12)}}
-.tr{display:flex;flex-direction:column;gap:12px;font-size:54px}.tr>span{display:flex;align-items:center;gap:6px}.tr .s{font-size:28px}.tr .g{color:#9dffd0}.tr .b{color:#ffc0cf}
-.pips{display:flex;gap:6px}.pips i{width:20px;height:9px;border-radius:5px;background:rgba(10,14,60,.28)}.pips i.on{background:currentColor}.pips i.nx{background:#fff;animation:bl .6s infinite alternate}@keyframes bl{to{opacity:.25}}
+#cards{background:radial-gradient(120% 90% at 50% 50%,rgba(8,6,16,.62),rgba(6,4,12,.93));backdrop-filter:none;-webkit-backdrop-filter:none;gap:22px;overflow:hidden;animation:quake .42s}
+@keyframes quake{0%,100%{transform:none}15%{transform:translate(-9px,7px)}35%{transform:translate(8px,-6px)}55%{transform:translate(-6px,-4px)}75%{transform:translate(4px,3px)}}
+.lvl{display:flex;align-items:center;gap:12px;font:800 italic 60px/1 var(--big);text-shadow:0 0 26px rgba(255,90,20,.9),0 4px 0 #b32200}.lvl .ic{font-size:40px;color:#ff6a1f}
+#cardRow{display:flex;gap:0;width:min(1120px,100%);height:min(540px,64vh);justify-content:center}
+.card{--k:#35a8ff;position:relative;flex:1 1 0;max-width:350px;margin:0 -5px;color:#fff;transition:flex-grow .16s,filter .16s;animation:slam .3s cubic-bezier(.2,1.5,.4,1) both;filter:drop-shadow(0 0 16px color-mix(in srgb,var(--k) 55%,transparent))}
+.card:nth-child(1){animation-delay:.04s}.card:nth-child(2){animation-delay:.13s}.card:nth-child(3){animation-delay:.22s}
+@keyframes slam{from{opacity:0;transform:translateY(-60vh) scale(1.25)}60%{opacity:1}}
+/* a blade-cut frame: the coloured layer shows as the edge around the dark picture */
+.cut{--c:polygon(26px 0,100% 0,100% 0,calc(100% - 26px) 100%,0 100%,0 100%);position:absolute;inset:0;background:var(--k);clip-path:var(--c)}
+.cut canvas{inset:3px 4px;width:calc(100% - 8px);height:calc(100% - 6px);clip-path:var(--c)}
+.cut::after{content:"";position:absolute;inset:3px 4px;clip-path:var(--c);background:linear-gradient(180deg,transparent 58%,rgba(5,4,10,.94) 88%)}
+.card:hover,.card:focus-visible{flex-grow:1.22;filter:drop-shadow(0 0 34px var(--k)) brightness(1.15);z-index:2;outline:0}
+.cap{position:absolute;left:14px;right:34px;bottom:22px;display:flex;flex-direction:column;align-items:center;gap:11px;pointer-events:none}
+.cap b{font:800 italic clamp(18px,2.100vw,27px)/1 var(--big);letter-spacing:-.03em;text-transform:uppercase;text-shadow:0 0 18px var(--k),0 3px 0 rgba(0,0,0,.6);overflow-wrap:anywhere}.cap em{font:700 17px/1.1 "Outfit",sans-serif;color:var(--k)}
+.card kbd{position:absolute;left:40px;top:14px;font:800 italic 22px var(--big);color:var(--k)}
+.card.evo .cut{animation:evo .22s infinite alternate}@keyframes evo{to{background:#fff}}.card.evo{filter:drop-shadow(0 0 40px #ff9a00)}
+#cards.done .card:not(.hit){animation:gone .22s ease-in both}@keyframes gone{to{opacity:0;transform:translateY(70vh) rotate(7deg)}}
+.card.hit{z-index:3;animation:hit .3s cubic-bezier(.3,0,.8,.4) both}@keyframes hit{25%{filter:brightness(3.2);transform:scale(.96)}100%{opacity:0;filter:brightness(4);transform:scale(1.9)}}
+#cards.done .lvl,#cards.done #reroll{opacity:0}
+.pips{display:flex;gap:5px}.pips i{width:22px;height:10px;transform:skewX(-22deg);background:rgba(255,255,255,.2)}.pips i.on{background:currentColor}.cap .pips i.on{background:var(--k);box-shadow:0 0 10px var(--k)}.pips i.nx{background:#fff;animation:bl .3s infinite alternate}@keyframes bl{to{opacity:.25}}
 #reroll{display:flex;align-items:center;gap:12px;height:54px;padding:0 26px;font-size:24px;background:var(--pan);border-radius:18px}.dots{display:flex;gap:6px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--sun)}
 
 #build{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:600px}#build li{display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;border-radius:18px;background:var(--pan);font-size:38px}#build li.m{color:var(--mint)}#build li.evo{color:var(--ink);background:var(--sun)}#build .pips i{width:9px;height:6px}
@@ -92,7 +107,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #deadJet{width:min(190px,34vw);transform:rotate(8deg)}
 .dtop{display:flex;align-items:center;gap:18px}#dTime{font:800 clamp(54px,10vw,92px)/1 var(--big);letter-spacing:-.05em}
 #earned{font:800 44px/1 "Outfit",sans-serif}#earned .ic{font-size:42px}
-#nextPlane{display:grid;grid-template-columns:92px 1fr auto;align-items:center;gap:14px;width:min(440px,100%);padding:10px 18px 10px 12px;border-radius:22px;background:var(--pan)}#nextPlane img{width:92px;filter:brightness(0) invert(1);opacity:.45}#nextPlane.ready img{filter:none;opacity:1}#nextPlane>span:nth-child(2){height:14px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}#nextBar{display:block;height:100%;width:0;border-radius:9px;background:var(--sun)}#nextPlane.ready #nextBar{background:var(--mint)}#nextPlane.ready{box-shadow:0 0 0 3px var(--mint)}#nextPrice{font-size:20px}
+#nextPlane{display:grid;grid-template-columns:92px 1fr auto;align-items:center;gap:14px;width:min(440px,100%);padding:10px 18px 10px 12px;border-radius:22px;background:var(--pan)}#nextPlane img{width:92px;opacity:.85}#nextPlane.ready img{filter:none;opacity:1}#nextPlane>span:nth-child(2){height:14px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}#nextBar{display:block;height:100%;width:0;border-radius:9px;background:var(--sun)}#nextPlane.ready #nextBar{background:var(--mint)}#nextPlane.ready{box-shadow:0 0 0 3px var(--mint)}#nextPrice{font-size:20px}
 #stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;width:min(560px,100%)}#stats div{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px;border-radius:18px;background:var(--pan)}#stats .ic{font-size:22px;color:#b9c6ff}#stats b{font-size:24px;line-height:1}
 .newbest{display:flex;gap:4px;color:var(--sun);font-size:38px;animation:bl .6s infinite alternate}
 
@@ -105,13 +120,15 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   #title{padding-left:14px;padding-right:14px}.tbar{flex-wrap:wrap;padding-right:60px}.logo{font-size:29px}.tright{gap:8px}.tbar .sq,#tr .sq{width:48px;height:48px;font-size:22px;border-radius:15px}.wallet{height:48px;font-size:19px;padding:0 13px}.tright{width:calc(100% + 60px)}.tright .wallet{margin-right:auto}#tr{right:14px}
   #missions{left:14px;right:14px;top:132px;transform:none;flex-direction:row}#missions li{flex:1;width:auto;flex-direction:column;gap:7px;padding:10px 8px}.mb{width:100%;text-align:center;font-size:13px}.pay{font-size:14px}
   #pStats{display:grid;grid-template-columns:1fr 1fr;gap:9px 18px}#pStats span{width:104px}.go{min-width:168px;height:68px}.sl{width:78px;height:54px}.sl img{width:72px}
-  #cardRow{grid-template-columns:minmax(0,1fr);max-width:340px;gap:12px}.card{min-height:0;flex-direction:row;justify-content:flex-start;gap:20px;padding:18px 18px 22px 62px}.card .art{font-size:54px}.badge{top:50%;margin-top:-14px}.card kbd{display:none}.tr{flex-direction:row;font-size:38px}.pips i{width:15px}
+  #cards{gap:14px;padding:14px 10px}#cardRow{flex-direction:column;gap:9px;height:min(590px,70vh)}.card{max-width:none;margin:0}.cut{--c:polygon(0 0,100% 0,100% calc(100% - 22px),calc(100% - 22px) 100%,0 100%)}.cut::after{background:linear-gradient(90deg,rgba(5,4,10,.9) 0,rgba(5,4,10,.5) 34%,transparent 60%)}.cap{left:18px;right:auto;bottom:auto;top:0;height:100%;width:60%;align-items:flex-start;justify-content:center;text-align:left}.cap b{font-size:17px}.cap em{font-size:15px}.card kbd{display:none}.pips i{width:17px}.lvl{font-size:44px}@keyframes slam{from{opacity:0;transform:translateX(110%)}}
   .up{grid-template-columns:44px 1fr auto;padding-right:10px}.lv{grid-column:1/-1;order:5}.ui{width:44px;height:44px}#stats{grid-template-columns:repeat(3,minmax(0,1fr))}#stats div{flex-direction:row;justify-content:center}.dtop{gap:10px}
 }
-@media (max-height:640px) and (min-width:641px){#missions{top:76px;transform:none;gap:6px}#missions li{padding:6px 10px;width:178px;gap:9px}#pStats{gap:12px}#pStats div{font-size:17px;gap:6px}#pStats span{width:58px}#pName{font-size:25px}.hang{gap:9px}.pinfo{gap:7px}.go{height:60px}.sl{width:76px;height:50px}.sl img{width:68px}#title{padding-top:12px;padding-bottom:10px}#tr{top:12px}.card{min-height:190px;gap:14px;padding-top:32px}.card .art{font-size:70px}.ov{gap:12px}#stats div{padding:8px 4px;gap:5px}#deadJet{width:110px}}
+@media (max-height:640px) and (min-width:641px){#missions{top:76px;transform:none;gap:6px}#missions li{padding:6px 10px;width:178px;gap:9px}#pStats{gap:12px}#pStats div{font-size:17px;gap:6px}#pStats span{width:58px}#pName{font-size:25px}.hang{gap:9px}.pinfo{gap:7px}.go{height:60px}.sl{width:76px;height:50px}.sl img{width:68px}#title{padding-top:12px;padding-bottom:10px}#tr{top:12px}#cardRow{height:60vh}.ov{gap:12px}#stats div{padding:8px 4px;gap:5px}#deadJet{width:110px}}
 @media (max-height:430px) and (min-width:641px){#pPerks{display:none}.logo{font-size:24px}.sq{width:46px;height:46px;border-radius:15px;font-size:21px}.wallet{height:46px;font-size:19px}.go{height:50px;font-size:22px}.go .ic{font-size:26px}.sl{height:42px;width:64px}.sl img{width:56px}#missions{top:62px}#missions li{padding:4px 10px;width:150px}.lvl{font-size:30px}.lvl .ic{font-size:24px}#dTime{font-size:44px}#deadJet{display:none}#earned{font-size:30px}#stats{display:none}#reroll{height:42px}.row .sq{width:50px;height:50px}#ups{display:grid;grid-template-columns:1fr 1fr}.up{grid-template-columns:40px 1fr auto}.lv{grid-column:1/-1}.sheet{width:min(680px,100%);padding:14px}}
+@media (max-height:640px){.won li{width:62px;height:78px;padding:4px;border-width:2px}.won img{width:56px}.won b{font-size:15px}.won:not(:empty)~#stats{display:none}#death{gap:10px}#daily .sheet{gap:9px;padding:14px}#daily #days li{padding:7px 4px;gap:4px}#pCards{height:30px;font-size:16px}}
+@media (max-height:430px){#pCards{height:26px;font-size:15px}#nextPlane{padding:4px 14px}#nextPlane img{width:60px}#days{grid-template-columns:repeat(7,1fr)!important}#days li:last-child{grid-column:auto!important}#days li>.ic:first-child{font-size:20px!important}}
 @media (pointer:coarse){.card kbd{display:none}}
-@media (prefers-reduced-motion:reduce){.card,.card.evo .art,.pips i.nx,.newbest,#load svg,.go.buy,.dot::after,#title.new #pName{animation:none}}
+@media (prefers-reduced-motion:reduce){#cards,.card,.card.evo .cut,.won li,.pips i.nx,.newbest,#load svg,.go.buy,.dot::after,#title.new #pName{animation:none}}
 </style>
 </head>
 <body>
@@ -124,17 +141,17 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
   <div class="tbar"><h1 class="logo">Flareline</h1><div class="tright"><span class="wallet"></span><button id="giftBtn" class="sq" aria-label="Daily gift" data-ic="gift"></button><button id="shopBtn" class="sq" aria-label="Workshop" data-ic="wrench"></button></div></div>
   <ul id="missions"></ul>
   <div class="hang">
-    <div class="pinfo"><div class="pname"><h2 id="pName"></h2><span id="pCls"></span></div><div id="pStats"></div><ul id="pPerks"></ul></div>
+    <div class="pinfo"><div class="pname"><h2 id="pName"></h2><span id="pCls"></span></div><div id="pStats"></div><ul id="pPerks"></ul><div id="pCards" class="hide"></div></div>
     <div class="gorow"><button id="prev" class="sq" aria-label="Previous plane" data-ic="left"></button><button id="play" class="go"></button><button id="next" class="sq" aria-label="Next plane" data-ic="play"></button></div>
     <div id="strip"></div>
     <p id="titleBest" class="best hide"></p>
   </div>
 </div>
 <div id="shop" class="ov hide"><div class="sheet"><div class="sh" data-ic="wrench"><span class="wallet"></span><button id="shopX" class="sq" aria-label="Close" data-ic="check"></button></div><div id="ups"></div></div></div>
-<div id="daily" class="ov hide"><div class="sheet"><div class="sh" data-ic="gift"><button id="dailyX" class="sq" aria-label="Close" data-ic="check"></button></div><ul id="days"></ul><button id="claim" class="go" aria-label="Claim gift" data-ic="gift"></button></div></div>
+<div id="daily" class="ov hide"><div class="sheet"><div class="sh" data-ic="gift"><button id="dailyX" class="sq" aria-label="Close" data-ic="check"></button></div><ul id="days"></ul><ul id="giftCards" class="won"></ul><button id="claim" class="go" aria-label="Claim gift" data-ic="gift"></button></div></div>
 <div id="cards" class="ov hide"><div class="lvl" data-ic="chevrons"><span id="cardsLv">2</span></div><div id="cardRow"></div><button id="reroll" aria-label="Reroll"></button></div>
 <div id="pause" class="ov hide"><ul id="build"></ul><div class="row"><button id="home2" class="sq" aria-label="Hangar" data-ic="jet"></button><button id="resume" class="go" aria-label="Resume" data-ic="play"></button><button id="restart" class="sq" aria-label="Restart" data-ic="reload"></button></div></div>
-<div id="death" class="ov hide"><div class="dtop"><img id="deadJet" alt=""><div id="dTime">0:00</div></div><p id="bestLine" class="best"></p><div id="earned"></div><button id="nextPlane" aria-label="Next plane"><img id="nextImg" alt=""><span><i id="nextBar"></i></span><span id="nextPrice"></span></button><div id="stats"></div><div class="row"><button id="home" class="sq" aria-label="Hangar" data-ic="jet"></button><button id="again" class="go" aria-label="Fly again" data-ic="reload"></button></div></div>
+<div id="death" class="ov hide"><div class="dtop"><img id="deadJet" alt=""><div id="dTime">0:00</div></div><p id="bestLine" class="best"></p><div id="earned"></div><ul id="won" class="won"></ul><button id="nextPlane" aria-label="Next plane"><img id="nextImg" alt=""><span><i id="nextBar"></i></span><span id="nextPrice"></span></button><div id="stats"></div><div class="row"><button id="home" class="sq" aria-label="Hangar" data-ic="jet"></button><button id="again" class="go" aria-label="Fly again" data-ic="reload"></button></div></div>
 <div id="nogl" class="ov hide"><p>This game needs WebGL 2. Turn on hardware acceleration in your browser, then reload.</p></div>
 <script type="module" src="js/main.js"></script>
 </body>
