@@ -1,0 +1,3 @@
+FONTS (both SIL Open Font License 1.1, http://scripts.sil.org/OFL)
+Alexandria - Copyright 2022 The Alexandria Project Authors (https://github.com/Gue3bara/Alexandria)
+Unbounded - Copyright 2022 The Unbounded Project Authors (https://github.com/w3f/unbounded)

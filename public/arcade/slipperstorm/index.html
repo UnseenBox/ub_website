@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slipperstorm</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ff5a1f'/%3E%3Cellipse cx='32' cy='36' rx='12' ry='18' fill='%2315101c'/%3E%3Cpath d='M28 18q-4-10-12-9M36 18q4-10 12-9M20 30l-10-5M20 38H8M22 46l-9 7M44 30l10-5M44 38h12M42 46l9 7' stroke='%2315101c' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="description" content="You are a tiny cockroach and the slippers are enormous. Crawl, jump, eat everything, get out of the gas, turn into the next insect, and upgrade it for the next level.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage"><canvas id="game"></canvas><canvas id="hud"></canvas></div>
+<div id="load" aria-label="Loading"><svg class="ic" viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="32" cy="36" rx="12" ry="18"/><path d="M28 18q-4-10-12-9M36 18q4-10 12-9M20 30l-10-5M20 38H8M22 46l-9 7M44 30l10-5M44 38h12M42 46l9 7" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/></svg></div>
+<div id="tr"><button id="mute" class="rd" aria-label="Sound on"></button><button id="pauseBtn" class="rd hide" aria-label="Pause" data-ic="pause"></button></div>
+<button id="jump" class="hide" aria-label="Jump" data-ic="spring"></button>
+
+<div id="title" class="ov">
+  <h1 class="logo" data-ic="bug"><span>Slipperstorm</span></h1>
+  <div class="tright"><span class="wallet money"></span><button id="giftBtn" class="rd" aria-label="Daily gift" data-ic="gift"></button></div>
+  <ul id="missions"></ul>
+  <div id="info"><div id="stars"></div><div id="pStats"></div><ul id="pPerks"></ul></div>
+  <p id="titleBest" class="best"></p>
+  <div class="base">
+    <div id="slot"></div>
+    <div id="pCards" class="hide"></div>
+    <div class="gorow"><button id="prev" class="rd w" aria-label="Previous bug" data-ic="left"></button><button id="shopBtn" class="chip" data-ic="wrench"><b>Upgrade</b><em id="rank"></em></button><button id="play" class="go"></button><button id="mapBtn" class="chip" aria-label="Levels"><span id="path"></span></button><button id="next" class="rd w" aria-label="Next bug" data-ic="play"></button></div>
+    <div id="strip"></div>
+  </div>
+</div>
+<div id="shop" class="hide"><button id="sPrev" class="rd w" aria-label="Previous bug" data-ic="left"></button><button id="sNext" class="rd w" aria-label="Next bug" data-ic="play"></button><div class="sheet"><div class="sh"><button id="shopX" class="rd w" aria-label="Back" data-ic="left"></button><div id="sName"></div><span class="wallet money"></span></div><div id="ups"></div><button id="shopGo" class="go" aria-label="Play"></button></div></div>
+<div id="map" class="ov hide"><div class="mtop"><button id="mapX" class="rd w" aria-label="Back" data-ic="left"></button><span id="mapStars"></span></div><div id="places"></div><button id="endless"></button></div>
+<div id="daily" class="ov hide"><div class="sheet"><div class="sh" data-ic="gift"><button id="dailyX" class="rd" aria-label="Close" data-ic="check"></button></div><ul id="days"></ul><ul id="giftCards" class="won"></ul><button id="claim" class="go" aria-label="Claim gift" data-ic="gift"></button></div></div>
+<div id="cards" class="ov hide"><div class="lvl" id="cardsLv"></div><div id="cardRow"></div><button id="reroll" aria-label="Reroll"></button></div>
+<div id="pause" class="ov hide"><ul id="build"></ul><div class="row"><button id="home2" class="rd w" aria-label="Home" data-ic="home"></button><button id="resume" class="go buy" aria-label="Resume" data-ic="play"></button><button id="restart" class="rd w" aria-label="Restart" data-ic="reload"></button></div></div>
+<div id="death" class="ov hide"><div class="dtop"><div id="rStars"></div><img id="dead" alt=""><div id="dSize"></div><div id="rBar"><i></i><span></span></div></div><div class="dmid"><p id="bestLine" class="best"></p><div id="earned" class="money"></div><ul id="won" class="won"></ul><button id="nextBug" aria-label="Next bug"><img id="nextImg" alt=""><span><i id="nextBar"></i></span><span id="nextPrice"></span></button><div id="stats"></div><div class="row"><button id="home" class="rd" aria-label="Home" data-ic="home"></button><button id="again" class="go"></button><button id="toShop" class="chip big" data-ic="wrench"><b>Upgrade</b></button></div></div></div>
+<div id="nogl" class="ov hide"><p>This game needs WebGL 2. Turn on hardware acceleration in your browser, then reload.</p></div>
+<script defer src="game.js"></script>
+</body>
+</html>

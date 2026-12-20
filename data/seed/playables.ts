@@ -8,6 +8,38 @@ import { L, SEED_DATE } from "./helpers";
  */
 export const playables: Playable[] = [
   {
+    id: "play_slipperstorm",
+    slug: "slipperstorm",
+    title: "SLIPPERSTORM",
+    added: "2026-12-20",
+    moods: ["chaos", "quick", "phone"],
+    src: "/arcade/slipperstorm/index.html",
+    poster: "/arcade/slipperstorm/poster.jpg",
+    genre: L(
+      "Bug survival: dodge the slippers, eat, evolve",
+      "Survie d'insecte : esquivez les pantoufles, mangez, évoluez",
+      "نجاة حشرة: تفادَ النعال، كُل، وتطوّر",
+    ),
+    summary: L(
+      "You are a tiny cockroach and the slippers are enormous. Flip-flops, heels and boots slam down from above, their shadows warn you a split second before they land, and spray clouds and sticky traps fill the floor. Eat crumbs and whole dishes to grow, then evolve into a new insect with a body of its own: ants, beetles, mantises, scorpions and more, 24 species in all. Every few seconds something special appears: a golden dish that sends you into a sugar rush, a runaway bug to chase down, a glowing object to smash open, a trail of coins. Clear 20 levels across kitchens, living rooms and city streets, earn stars and coins, and spend them upgrading your bug's legs, jaws, wings and shell.",
+      "Vous êtes un minuscule cafard et les pantoufles sont énormes. Tongs, talons et bottes s'abattent d'en haut, leur ombre vous prévient juste avant l'impact, et les nuages d'insecticide et les pièges collants envahissent le sol. Mangez miettes et plats entiers pour grandir, puis évoluez en un nouvel insecte au corps bien à lui : fourmis, scarabées, mantes, scorpions et d'autres, 24 espèces en tout. Toutes les quelques secondes, une surprise apparaît : un plat doré qui déclenche une ruée sucrée, un insecte fuyard à rattraper, un objet brillant à briser, une traînée de pièces. Terminez 20 niveaux entre cuisines, salons et rues de la ville, gagnez étoiles et pièces, et dépensez-les pour améliorer les pattes, mâchoires, ailes et carapace de votre insecte.",
+      "أنت صرصور صغير والنعال عملاقة. الشباشب والكعوب والأحذية تهوي من الأعلى، وظلالها تحذّرك قبل لحظة من سقوطها، وسحب المبيد والفخاخ اللاصقة تملأ الأرض. كُل الفتات والأطباق الكاملة لتكبر، ثم تطوّر إلى حشرة جديدة بجسم مختلف: نمل وخنافس وفرس النبي وعقارب وغيرها، 24 نوعًا في المجموع. كل بضع ثوانٍ تظهر مفاجأة: طبق ذهبي يمنحك اندفاعة سكر، وحشرة هاربة تطاردها، وغرض لامع تحطّمه، ودرب من العملات. أنهِ 20 مستوى بين المطابخ وغرف الجلوس وشوارع المدينة، واجمع النجوم والعملات، وأنفقها على ترقية أرجل حشرتك وفكّيها وأجنحتها ودرعها.",
+    ),
+    desktopControls: L(
+      "Move the mouse to steer, or use WASD / arrows · Click or Space to jump, hold it to fly once you have wings · 1-3 or click picks a card · P or Esc pauses · M mutes",
+      "Bougez la souris pour diriger, ou les flèches / WASD · Clic ou Espace pour sauter, maintenez pour voler une fois les ailes obtenues · 1-3 ou clic choisit une carte · P ou Échap met en pause · M coupe le son",
+      "حرّك الفأرة للتوجيه، أو استخدم الأسهم / WASD · النقر أو المسافة للقفز، واضغط مطوّلًا للطيران بعد الحصول على الأجنحة · 1-3 أو النقر لاختيار بطاقة · P أو Esc للإيقاف المؤقت · M لكتم الصوت",
+    ),
+    phoneControls: L(
+      "Touch anywhere and drag to steer · Tap, or press the round button, to jump · Hold to fly once you have wings · Tap a card to pick it",
+      "Touchez l'écran n'importe où et glissez pour diriger · Touchez brièvement, ou le bouton rond, pour sauter · Maintenez pour voler une fois les ailes obtenues · Touchez une carte pour la choisir",
+      "المس أي مكان واسحب للتوجيه · نقرة سريعة أو الزر الدائري للقفز · اضغط مطوّلًا للطيران بعد الحصول على الأجنحة · المس بطاقة لاختيارها",
+    ),
+    enabled: true,
+    order: 0,
+    updatedAt: SEED_DATE,
+  },
+  {
     id: "play_flareline",
     slug: "flareline",
     title: "FLARELINE",
