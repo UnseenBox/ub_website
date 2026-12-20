@@ -1,0 +1,6 @@
+build/
+dist/
+third_party/
+tests/results/
+setup.log
+build_srv.log
