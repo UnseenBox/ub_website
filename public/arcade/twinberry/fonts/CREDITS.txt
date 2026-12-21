@@ -1,0 +1,2 @@
+FONTS (SIL Open Font License 1.1, http://scripts.sil.org/OFL)
+Alexandria - Copyright 2022 The Alexandria Project Authors (https://github.com/Gue3bara/Alexandria)

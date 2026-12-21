@@ -155,6 +155,15 @@ export const SCHEMA_STATEMENTS: string[] = [
   `alter table games add column if not exists screenshot_shape text not null default 'auto'`,
   `alter table playables add column if not exists apk_url text`,
 
+  // TWINBERRY shared farms: one packed document per six-character code.
+  `create table if not exists farms (
+     code text primary key,
+     rev bigint not null,
+     data text not null,
+     created_at timestamptz not null default now(),
+     updated_at timestamptz not null default now()
+   )`,
+
   `create index if not exists games_sort_order_idx on games (sort_order)`,
   `create index if not exists playables_sort_order_idx on playables (sort_order)`,
   `create index if not exists services_sort_order_idx on services (sort_order)`,

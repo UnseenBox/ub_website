@@ -8,6 +8,38 @@ import { L, SEED_DATE } from "./helpers";
  */
 export const playables: Playable[] = [
   {
+    id: "play_twinberry",
+    slug: "twinberry",
+    title: "TWINBERRY",
+    added: "2026-12-21", // the day it goes live
+    moods: ["friends", "phone"],
+    src: "/arcade/twinberry/index.html",
+    poster: "/arcade/twinberry/poster.jpg",
+    genre: L(
+      "Cozy farm for two, together online",
+      "Une ferme douillette à deux, en ligne",
+      "مزرعة دافئة لشخصين، معًا عبر الإنترنت",
+    ),
+    summary: L(
+      "A little island farm you build together. Grow 24 kinds of crops, plant orchards, raise animals, cook in workshops, fish off the pier and fill the trading boat. Share a six-letter code and your partner walks onto the same farm, live, from anywhere. Water what the other one planted, lift a log together or ride the tandem, and the farm rewards you both. The farm is saved, so you can go on another day.",
+      "Une petite ferme sur une île, à construire à deux. Cultivez 24 sortes de plantes, plantez des vergers, élevez des animaux, cuisinez dans les ateliers, pêchez sur le ponton et remplissez le bateau marchand. Partagez un code de six lettres et votre partenaire arrive sur la même ferme, en direct, où qu'il soit. Arrosez ce que l'autre a planté, soulevez un tronc ensemble ou montez sur le tandem : la ferme vous récompense tous les deux. Tout est sauvegardé pour continuer un autre jour.",
+      "مزرعة صغيرة على جزيرة تبنيانها معًا. ازرعا 24 نوعًا من المحاصيل، واغرسا البساتين، وربّيا الحيوانات، واطبخا في الورش، واصطادا من الرصيف، واملآ قارب التجارة. شارك رمزًا من ستة أحرف ليدخل شريكك المزرعة نفسها مباشرةً من أي مكان. اسقِ ما زرعه الآخر، أو ارفعا جذعًا معًا، أو اركبا الدراجة المزدوجة، فتكافئكما المزرعة. تُحفظ المزرعة لتكملا في يوم آخر.",
+    ),
+    desktopControls: L(
+      "Click where you want to go or what you want to use · Or WASD / arrows to walk and Space for the round button, held to keep going · Wheel zooms",
+      "Cliquez où aller ou sur ce que vous voulez utiliser · Ou WASD / flèches pour marcher et Espace pour le bouton rond, maintenu pour continuer · Molette pour zoomer",
+      "انقر على المكان أو الشيء الذي تريده · أو استخدم WASD / الأسهم للمشي والمسافة للزر الدائري مع الضغط المطوّل للاستمرار · العجلة للتكبير",
+    ),
+    phoneControls: L(
+      "Drag anywhere to walk · Tap a thing to use it, or hold the round button and sweep across the field · Pinch to zoom",
+      "Glissez n'importe où pour marcher · Touchez un objet pour l'utiliser, ou maintenez le bouton rond et balayez le champ · Pincez pour zoomer",
+      "اسحب في أي مكان للمشي · المس الشيء لاستخدامه، أو اضغط مطوّلًا على الزر الدائري ومرّ على الحقل · قرّب بإصبعين للتكبير",
+    ),
+    enabled: true,
+    order: 0,
+    updatedAt: SEED_DATE,
+  },
+  {
     id: "play_slipperstorm",
     slug: "slipperstorm",
     title: "SLIPPERSTORM",
