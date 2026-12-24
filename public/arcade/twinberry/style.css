@@ -277,3 +277,11 @@ img.g1{display:block;width:62%;height:62%;object-fit:contain;pointer-events:none
 .x img.g1{width:58%;height:58%}
 .bt.g{box-shadow:0 0 0 3px #93a964,0 4px 10px rgba(80,55,30,.25)}
 .bt[data-a=mus].w img{opacity:.4}
+/* home life: four little need rings under the chips, the dish cards at the stove */
+.needs{display:flex;gap:5px;align-items:center;padding:4px 7px;border-radius:22px;background:rgba(255,250,241,.82);box-shadow:0 2px 8px rgba(50,40,60,.16);pointer-events:none}
+.needs .nd{position:relative;width:32px;height:32px;display:grid;place-items:center}.needs .nd svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}.needs .nd svg circle{stroke-width:6}.needs .nd img{width:20px;height:20px}
+.needs .nd.low{animation:hop 1.2s infinite}.needs b{font-size:12px;font-weight:800;color:#5a9a3a;margin-left:2px}.needs.cozy{box-shadow:0 0 0 2px #f6d27a,0 0 16px rgba(246,200,90,.7)}
+.cd.ck{min-height:150px}.cd.ck>img{width:64px;height:64px}.ing{display:flex;gap:3px;justify-content:center}.ing span{position:relative}.ing img{width:26px;height:26px}.ing .miss img{filter:grayscale(1) opacity(.45)}.ing u,.gain u{text-decoration:none;font-size:11px;font-weight:800;color:var(--soft)}.ing u{position:absolute;right:-4px;bottom:-4px;background:#fff;border-radius:7px;padding:0 3px}
+.gain{display:flex;align-items:center;gap:2px}.gain img{width:18px;height:18px}
+.grow.job{width:46px;height:46px}
+@media (max-width:760px){.needs .nd{width:28px;height:28px}.needs .nd img{width:17px;height:17px}}
