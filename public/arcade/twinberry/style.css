@@ -290,3 +290,5 @@ img.g1{display:block;width:62%;height:62%;object-fit:contain;pointer-events:none
 #purse .pill.twin{filter:drop-shadow(0 0 6px rgba(246,200,90,.9)) drop-shadow(0 4px 6px rgba(80,55,30,.2))}
 .seed:not(:has(.c)){padding-bottom:0}
 .needs:has(.nd:only-child){padding:2px}
+/* the dish names on the stove cards: Algerian name, Arabic under it */
+.cd.ck{min-height:170px}.nm{display:flex;flex-direction:column;align-items:center;line-height:1.1;font-size:14px;font-weight:800;color:var(--ink);margin:-2px 0 4px}.nm i{font-style:normal;font-size:13px;font-weight:600;color:var(--soft);margin-top:2px}
