@@ -285,3 +285,8 @@ img.g1{display:block;width:62%;height:62%;object-fit:contain;pointer-events:none
 .gain{display:flex;align-items:center;gap:2px}.gain img{width:18px;height:18px}
 .grow.job{width:46px;height:46px}
 @media (max-width:760px){.needs .nd{width:28px;height:28px}.needs .nd img{width:17px;height:17px}}
+/* calmer HUD: coins and hearts share one pill, seeds without a price sit centred */
+#purse .pill{gap:12px}#purse .pill>span{display:inline-flex;align-items:center;gap:5px}
+#purse .pill.twin{filter:drop-shadow(0 0 6px rgba(246,200,90,.9)) drop-shadow(0 4px 6px rgba(80,55,30,.2))}
+.seed:not(:has(.c)){padding-bottom:0}
+.needs:has(.nd:only-child){padding:2px}
